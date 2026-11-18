@@ -1,23 +1,47 @@
-# Expected simulator gaps (Hoardmark)
+# Simulator gaps (Hoardmark)
 
-Recorded before any scenario work (task 0.2). Each line is a stand-in or an in-game check; the
-first `wow-ui-sim coverage --addon Hoardmark` run (task 7.1) replaces this expectation with the
-measured list.
+The simulator is the agents' to fix (`.agents/skills/wow-sim-self-improvement/SKILL.md`): a gap is closed
+in the simulator, and the shim only carries scenario data and test controls. This file has two tables.
+**Approximations** are class C: engine behavior the simulator can only model, so the in-game smoke list
+covers them for good. **Open gaps** are stand-ins and missing behavior that predate that rule; each has a
+class (A deterministic, B state-dependent, C engine truth, D renderer or storage core) and the next step
+that closes it. Remove a row when its API is implemented and its shim definition is deleted. No class A or B
+row may defer to an in-game check.
 
-| Area | Gap | Handling |
+Closed: `GetAverageItemLevel` and `C_AddOns.GetAddOnMetadata` now come from the simulator (the scenario's
+per-client `item_level` and the loaded manifests), and `sim/scenarios/standings-ilvl.toml` renders the
+numeric item level cells with them.
+
+## Approximations (class C)
+
+| Area | Approximation | Why it stays |
 | --- | --- | --- |
-| Items | `C_Item.GetItemInfo` dummies, `C_Item.GetItemInventoryTypeByID`, `C_Item.GetItemInfoInstant` stat overrides, `GET_ITEM_INFO_RECEIVED` | in-game check; scenarios feed fixed item data |
-| Chat | `INSTANCE_CHAT`, `IsInGroup(category)` arguments, `SendResult` throttle and lockdown codes | unit tests cover the pacer; in-game check |
-| Codec | `C_EncodingUtil` | pcall-guarded; in-game export and import round trip |
-| Professions | `C_SkillInfo`, `GetProfessions`, `GetProfessionInfo`, `C_TradeSkillUI.GetProfessionSkillLineID`, `SKILL_LINES_CHANGED` | in-game check of self-attested professions |
-| Loot window | loot APIs, `LOOT_OPENED`, `LOOT_CLOSED` | shim stubs; in-game check |
-| Combat | `UnitAffectingCombat`, `InCombatLockdown`, `PLAYER_REGEN_*`, `canaccessvalue`, `C_Secrets.*` | shim stubs and `/simcombat`; in-game check |
-| Identity | `UnitFullName`, `GetNormalizedRealmName`, `GetRaidRosterInfo`, `UnitIsConnected`, `IsTrialAccount`, `IsVeteranTrialAccount` | shim stubs; in-game surname check |
-| Loot method | `PARTY_LOOT_METHOD_CHANGED`, `ADDON_RESTRICTION_STATE_CHANGED` | scenario dispatchers; in-game check |
-| Widgets | `SetMaxBytes`, `SetMaxLetters`, `EditBox:SetEnabled`, `EnableKeyboard`, `EnableMouseWheel`, `CopyToClipboard` | shim stubs; in-game paste hitch check |
-| Cross-client combat | `UnitAffectingCombat` of another client's unit stays false, so a fight on one client never freezes the others in a scenario | unit tests (`test_combat_epoch.lua`) cover the freeze across clients; in-game check |
-| Input | `GetCurrentKeyBoardFocus` (bracket typing guard), `GetCursorPosition` (minimap drag) | shim stubs; in-game drag and typing check |
-| Item level and metadata | `GetAverageItemLevel`, `C_AddOns.GetAddOnMetadata` | shim stand-ins answer "unknown" (`0` level, `nil` metadata); the "ok" state is covered by the headless tests and the in-game smoke list |
-| Rendering | non-alpha animation pixels, ScrollFrame focus scroll-into-view, pad connect and disconnect, `UISpecialFrames` | in-game motion and controller checks |
-| Scenario roster | No TOML scenario actions exist for mid-run group join (`join-mid-draw`) or mid-run master-looter transfer (`mastership-transfer abort`) | covered by unit tests (`test_draw.lua`, `test_election.lua`) and in-game smoke list |
-| API coverage (`coverage --addon Hoardmark`) | `0` Forever engine `gap` APIs; `3` `absent` FrameXML globals (`CLASS_SORT_ORDER` in `chipgrid.lua:174`, `PixelUtil` in `style.lua:145`, `UIErrorsFrame` in `style.lua:128-129`), all guarded at runtime | verified via `wow-ui-sim coverage --addon Hoardmark` |
+| Chat throttle | `SendResult` throttle and lockdown codes | server-side limits; unit tests cover the pacer, in-game check |
+| Combat lockdown | `InCombatLockdown`, `canaccessvalue`, `canaccessallvalues`, `C_Secrets.*`, `/simcombat` | engine enforcement of secrets and protected actions; in-game check |
+| Cross-client combat | `UnitAffectingCombat` of another client's unit stays false, so a fight on one client never freezes the others | no shared combat model; `test_combat_epoch.lua` covers the freeze across clients; in-game check |
+
+## Open gaps
+
+| Area | Gap | Class | Next step |
+| --- | --- | --- | --- |
+| Items | `C_Item.GetItemInfo` dummies, `C_Item.GetItemInventoryTypeByID`, `C_Item.GetItemIconByID`, `C_Item.GetItemInfoInstant` stat overrides, `GET_ITEM_INFO_RECEIVED` | B | extend the item fixtures (a new fixture field is a contract change: propose it) |
+| Chat | `INSTANCE_CHAT`, `IsInGroup(category)` arguments | A | implement in the simulator, delete the `IsInGroup` stand-in |
+| Codec | `C_EncodingUtil` | A | implement in the simulator, delete the shim table |
+| Professions | `C_SkillInfo`, `GetProfessions`, `GetProfessionInfo`, `C_TradeSkillUI.GetProfessionSkillLineID`, `SKILL_LINES_CHANGED` | B | profession fixtures (contract change: propose) |
+| Loot window | `GetNumLootItems`, `GetLootSlotLink`, `LOOT_OPENED`, `LOOT_CLOSED` | B | loot fixtures (contract change: propose); `/simloot` stays as a test control |
+| Combat state | `UnitAffectingCombat`, `InCombatLockdown` state, `PLAYER_REGEN_*` | B | derive from scenario state; `/simcombat` stays as a test control |
+| Identity | `UnitFullName`, `GetNormalizedRealmName`, `GetRaidRosterInfo`, `UnitIsConnected`, `UnitGroupRolesAssigned`, `UnitFactionGroup`, `GetGuildInfo`, `IsTrialAccount`, `IsVeteranTrialAccount` | B | derive from the roster and client spec |
+| Loot method events | `PARTY_LOOT_METHOD_CHANGED`, `ADDON_RESTRICTION_STATE_CHANGED` | B | dispatch from the scenario |
+| Widgets | `SetMaxBytes`, `SetMaxLetters`, `EditBox:SetEnabled`, `EnableKeyboard`, `EnableMouseWheel`, `CopyToClipboard` | A | implement the widget methods, delete the stub |
+| Input | `GetCurrentKeyBoardFocus`, `GetCursorPosition`, `IsShiftKeyDown`, `GetMouseFoci` | B | cursor, focus, and key state from the live session |
+| Colour helper | `IsRGBAEqualToColor` | A | implement or boot the Blizzard Lua that defines it, delete the stand-in |
+| Frame tables | `UISpecialFrames` | A | provide the table in the simulator, delete the stand-in |
+| Rendering | non-alpha animation pixels, ScrollFrame focus scroll-into-view, pad connect and disconnect | D | in-game motion and controller checks; unbounded renderer work |
+| Scenario roster | no scenario actions for a mid-run group join (`join-mid-draw`) or a mid-run master-looter transfer (`mastership-transfer abort`) | D | new scenario actions are a contract change: propose; unit tests (`test_draw.lua`, `test_election.lua`) cover them meanwhile |
+
+## Measured coverage
+
+`wow-ui-sim coverage --addon Hoardmark` (needs a running simulator): `0` Forever engine `gap` APIs and `3`
+`absent` FrameXML globals (`CLASS_SORT_ORDER` in `chipgrid.lua:174`, `PixelUtil` in `style.lua:145`,
+`UIErrorsFrame` in `style.lua:128-129`), all guarded at runtime. The gap count is `0` only because the shim
+defines the names in the Open gaps table; closing those rows moves the work into the simulator.

@@ -273,20 +273,6 @@ SlashCmdList["SIMLOOT"] = function(input)
 	fire(shim.loot and "LOOT_OPENED" or "LOOT_CLOSED")
 end
 
--- Item level and addon metadata: the simulator has neither, so the stand-ins answer as a client whose
--- item level cache is still warming up (0) and whose addon metadata is unreadable (nil). Hoardmark treats
--- both as "unknown", exactly as it did while these names were missing; the "ok" level state is covered by
--- the headless tests and the in-game smoke list.
-fill("GetAverageItemLevel", function()
-	return 0, 0
-end)
-local addons = _G.C_AddOns
-if type(addons) == "table" and rawget(addons, "GetAddOnMetadata") == nil then
-	rawset(addons, "GetAddOnMetadata", function()
-		return nil
-	end)
-end
-
 fill("IsGamePadCursorControlEnabled", function()
 	return false
 end)

@@ -1,8 +1,8 @@
 # Standings item level: Sync and Verify buttons, waiting/no-addon marks, peer 1-pane.
-# Bots run the real addon but the simulator provides no GetAverageItemLevel, so no
-# member ever reports a level: Sync leaves every row on the no-addon mark, Verify
-# collects version-only replies and flips addon holders to the waiting mark. The
-# numeric cell and mismatch badge are pinned headless (tests/test_ilvl_rows.lua).
+# Every client runs the real addon and reports the item_level its [[clients]] entry
+# declares (the simulator feeds GetAverageItemLevel from it): Sync collects the levels
+# into numeric cells, Verify collects the versions. The cell states and mismatch badge
+# are also pinned headless (tests/test_ilvl_rows.lua).
 #   wow-ui-sim run sim/scenarios/standings-ilvl.toml --addon sim/SimShim --out <dir> --fail-on-error
 format_version = 1
 seed = 20261118
@@ -19,18 +19,21 @@ master_looter = "Host"
 name = "Host"
 class = "WARRIOR"
 kind = "user"
+item_level = 412.355
 addons = ["SimShim", "Hoardmark"]
 
 [[clients]]
 name = "Bob"
 class = "MAGE"
 kind = "user"
+item_level = 409.0
 addons = ["SimShim", "Hoardmark"]
 
 [[clients]]
 name = "Cat"
 class = "PRIEST"
 kind = "user"
+item_level = 500.0
 addons = ["SimShim", "Hoardmark"]
 
 [[steps]]
@@ -46,13 +49,13 @@ text = "/hoardmark"
 action = "advance"
 seconds = 0.5
 
-# Bare table: nobody heard, every row carries the no-addon mark.
+# Bare table: nobody has reported yet, every row carries the no-addon mark.
 [[steps]]
 action = "snapshot"
 client = "Host"
 name = "standings-bare"
 
-# Sync pulls levels; with no item-level API in the sim nothing answers.
+# Sync pulls levels: every client answers with its declared item_level.
 [[steps]]
 action = "click"
 client = "Host"
@@ -67,7 +70,7 @@ action = "snapshot"
 client = "Host"
 name = "standings-synced"
 
-# Verify pulls versions; empty-version replies flip holders to waiting.
+# Verify pulls versions from the manifests the clients run.
 [[steps]]
 action = "click"
 client = "Host"
