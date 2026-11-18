@@ -1,0 +1,144 @@
+# Queue hover repro: two queued rows, hover each body and each remove control.
+#   wow-ui-sim run sim/scenarios/queue-hover.toml --addon sim/SimShim --out <dir> --fail-on-error
+format_version = 1
+seed = 20261116
+start_epoch = 1794918600
+resolution = [1920, 1080]
+
+[group]
+kind = "raid"
+leader = "Host"
+loot_method = "master"
+master_looter = "Host"
+
+[[clients]]
+name = "Host"
+class = "WARRIOR"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients.items]]
+id = 18803
+name = "Second Test Blade"
+quality = "rare"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[steps]]
+action = "advance"
+seconds = 3.0
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019 18803"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.rail.create"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.lootList.row1"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.enqueue"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.lootList.row2"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.enqueue"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "queue-2rows"
+
+[[steps]]
+action = "hover"
+client = "Host"
+path = "HoardmarkTool.create.queueList.row1"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "queue-hover-row1"
+
+[[steps]]
+action = "hover"
+client = "Host"
+path = "HoardmarkTool.create.queueList.row2"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "queue-hover-row2"
+
+[[steps]]
+action = "hover"
+client = "Host"
+path = "HoardmarkTool.create.queueList.row1.remove"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "queue-hover-remove1"
+
+[[steps]]
+action = "hover"
+client = "Host"
+path = "HoardmarkTool.create.queueList.row2.remove"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "queue-hover-remove2"

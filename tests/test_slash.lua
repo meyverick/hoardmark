@@ -1,0 +1,129 @@
+-- test_slash.lua -- the /hoardmark commands: parity with the buttons, host-only refusals,
+-- in-combat refusals and retired verbs reporting unknown.
+local S = assert(loadfile("tests/stub.lua"))()
+local W = assert(loadfile("tests/world.lua"))()(S)
+
+local function check(label, ok)
+	if not ok then
+		error("FAIL: " .. label, 2)
+	end
+end
+
+local SWORD = "|cffa335ee|Hitem:19019::::::::60:::::|h[Thunderfury]|h|r"
+
+local world = W.new({ "Me", "Bob" }, "Me")
+world.classes = { Me = "WARRIOR", Bob = "MAGE" }
+for _, name in ipairs({ "Me", "Bob" }) do
+	world.fire(name, "GROUP_ROSTER_UPDATE")
+end
+world.advance(4)
+
+local function say(name, text)
+	local ns, client = world.as(name)
+	S.chat = {}
+	client.slash(text)
+	return ns, S.chat[#S.chat]
+end
+
+-- Bare and `open` show the tool window on its default tab.
+local ns, line = say("Me", "")
+check("bare command opens the window", ns.tool.window:IsShown() and ns.tool.active == "standings")
+ns.tool.window:Hide()
+say("Me", "open")
+check("open opens it too", ns.tool.window:IsShown())
+
+-- hide and show.
+say("Me", "hide")
+world.advance(0.25)
+check("hide tucks every window away", not ns.tool.window:IsShown())
+say("Me", "show")
+check("show brings the tool back", ns.tool.window:IsShown())
+
+-- start: nothing queued is refused; a queued item starts a draw; `start queue` is an alias.
+ns, line = say("Me", "start")
+check("start with an empty queue is refused", line:find("queue is empty", 1, true) ~= nil)
+ns, line = say("Me", "start nonsense")
+check("bad start argument prints usage", line:find("usage", 1, true) ~= nil)
+ns.queue.add(assert(ns.lootintake.stage(SWORD, { specs = {}, professions = {} }, "")))
+ns, line = say("Me", "start queue")
+check("start queue opens the draw", ns.draw.current ~= nil and line:find("draw started", 1, true) ~= nil)
+world.flush()
+world.advance(1)
+
+-- Non-host refusals match the buttons and send nothing; retired verbs are unknown.
+local peer, refusal = say("Bob", "start")
+check("non-host start refused", refusal:find("only the Master Looter", 1, true) ~= nil)
+S.sent = {}
+for _, command in ipairs({ "validate", "reroll", "dismiss", "resume" }) do
+	_, refusal = say("Bob", command)
+	check("retired " .. command .. " is unknown", refusal:find("unknown command", 1, true) ~= nil)
+end
+check("refusals send no message", #S.sent == 0)
+
+-- Seals are automatic: unanimity seals at once with no validate step.
+world.as("Bob").peerstate.declare("N")
+world.as("Me").peerstate.declare("R")
+world.flush()
+world.advance(2)
+ns = world.as("Me")
+check("unanimity auto-seals", ns.draw.current == nil)
+world.flush()
+world.advance(1)
+check("the winner was charged on the peer too", world.as("Bob").session.row("Bob-Realm").ip > 0)
+ns, line = say("Me", "validate")
+check("retired validate is unknown", line:find("unknown command", 1, true) ~= nil)
+S.combat = true
+ns, line = say("Me", "start")
+check("start refused in combat", line:find("not available in combat", 1, true) ~= nil)
+ns, line = say("Me", "open")
+check("open obeys UIStyle.Locked in combat", line:find("not available in combat", 1, true) ~= nil)
+S.combat = false
+
+-- Combat cancels the open draw; start stays locked until all clear.
+ns = world.as("Me")
+ns.queue.add(assert(ns.lootintake.stage(SWORD, { specs = {}, professions = {} }, "")))
+say("Me", "start")
+world.flush()
+world.advance(1)
+say("Me", "hide")
+S.combatNames = { Bob = true }
+world.advance(2)
+ns, line = say("Me", "start")
+check("start locked while a member fights", line:find("waiting on combat", 1, true) ~= nil)
+ns, line = say("Me", "debug")
+check("debug prints", line:find("UnitName", 1, true) ~= nil)
+ns, line = say("Me", "recover")
+check("nothing to recover is reported", line:find("nothing to recover", 1, true) ~= nil)
+ns, line = say("Me", "bogus")
+check("unknown commands are named", line:find("unknown command: bogus", 1, true) ~= nil)
+
+-- Combat-safe slash commands never emit Locked in combat error messages; remote COMBAT_FREEZE locks edits while permitting resume.
+S.combat = true
+S.errors = {}
+say("Me", "hide")
+say("Me", "debug")
+check("combat-safe commands never fire Locked in combat banner", #S.errors == 0)
+S.combat = false
+ns = world.as("Me")
+ns.queue.add(assert(ns.lootintake.stage(SWORD, { specs = {}, professions = {} }, "")))
+say("Me", "start")
+world.flush()
+world.advance(1)
+S.combatNames = { Bob = true }
+world.advance(2)
+ns, line = say("Me", "start")
+check("start names the fighting member", line:find("waiting on combat", 1, true) ~= nil)
+S.errors = {}
+S.combatNames = {}
+world.advance(1)
+
+-- Unknown verbs report through the single `/hoardmark` handler.
+ns, line = say("Me", "bogus")
+ns = world.as("Me")
+S.chat = {}
+SlashCmdList.HOARDMARK("bogus")
+check("single slash handler registered", SlashCmdList.HOARDMARK ~= nil and SlashCmdList.LOOTROLL == nil)
+check("handler reports unknown verbs", S.chat[#S.chat] == line)
+
+print = S.realPrint
+io.write("test_slash ok\n")

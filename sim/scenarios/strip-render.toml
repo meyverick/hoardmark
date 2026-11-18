@@ -1,0 +1,237 @@
+# Strip render states for meyverick/hoardmark#11: an uncommon item with no note and a 1-digit cost,
+# the tab junction at zoom 4, a declared state, and a 4-digit cost; plus the loot rows' sockets.
+#   wow-ui-sim run sim/scenarios/strip-render.toml --addon sim/SimShim --out <dir> --fail-on-error
+# `/simcost` (SimShim) prices the second draw at 1250 IP: fixtures carry no item level, so the
+# formula alone prices every simulator item in single digits.
+format_version = 1
+seed = 20261117
+start_epoch = 1794918600
+resolution = [1920, 1080]
+
+[group]
+kind = "raid"
+leader = "Host"
+loot_method = "master"
+master_looter = "Host"
+
+[[clients]]
+name = "Host"
+class = "WARRIOR"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+
+[[clients.items]]
+id = 12361
+name = "Citrine"
+quality = "uncommon"
+icon = "Interface\\Icons\\INV_Misc_Gem_Opal_01"
+tooltip = ["Gem"]
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients]]
+name = "Bob"
+class = "DRUID"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+
+[[clients.items]]
+id = 12361
+name = "Citrine"
+quality = "uncommon"
+icon = "Interface\\Icons\\INV_Misc_Gem_Opal_01"
+tooltip = ["Gem"]
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[steps]]
+action = "advance"
+seconds = 3.0
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.rail.create"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 12361 19019"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+# Loot rows: 20-unit sockets of two qualities keep their icons inside their borders.
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "loot-rows"
+frame = "HoardmarkTool.create.lootList"
+zoom = 4
+annotate = true
+backdrops = ["black", "grey", "white"]
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.lootList.row1"
+
+# Staged socket blocks Start: queue the socketed item first, then start the queue.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.enqueue"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.start"
+
+[[steps]]
+action = "advance"
+seconds = 1.5
+
+# Uncommon item, no note, 5 IP: icon inside the green border, centred name, large centred cost.
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "strip-no-note"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+backdrops = ["black", "grey", "white"]
+
+# The dock at zoom 4: the cost block centred on the visible body beside the strip's right border.
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "strip-junction"
+frame = "HoardmarkVoteCard.tab"
+zoom = 4
+annotate = true
+backdrops = ["black", "grey", "white"]
+
+# Uncropped and unannotated: the tab's top and bottom edges (outside the tab's own rect, so no frame
+# crop holds them) meet the strip's right border as a T, and no backdrop shows between any
+# background and its border line. The only unannotated step: annotation labels sit on the T.
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "strip-full"
+annotate = false
+backdrops = ["black", "grey", "white"]
+
+# Declared: the second line appears and the name moves to the top of the inset.
+[[steps]]
+action = "click"
+client = "Bob"
+path = "HoardmarkVoteCard.content.need"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "strip-declared"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+backdrops = ["black", "grey", "white"]
+
+# The host's vote makes it unanimous and seals the draw.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "advance"
+seconds = 2.0
+
+# A second draw at 1250 IP: the cost steps down only as far as it must and stays centred.
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.rail.create"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simcost 1250"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.lootList.row1"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.enqueue"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.start"
+
+[[steps]]
+action = "advance"
+seconds = 1.5
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "strip-long-cost"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+backdrops = ["black", "grey", "white"]
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "strip-long-cost-dock"
+frame = "HoardmarkVoteCard.tab"
+zoom = 4
+annotate = true
+backdrops = ["black", "grey", "white"]

@@ -1,0 +1,83 @@
+# Attribution focus: ForeverDB field in Settings preselects on mouse click, reverts typed edits, and clears on gamepad PAD2 with zero protected calls.
+#   wow-ui-sim run sim/scenarios/attribution-focus.toml --addon sim/SimShim --out <dir> --fail-on-error
+format_version = 1
+seed = 20261115
+start_epoch = 1794918600
+resolution = [1920, 1080]
+
+[group]
+kind = "raid"
+leader = "Host"
+loot_method = "master"
+master_looter = "Host"
+
+[[clients]]
+name = "Host"
+class = "WARRIOR"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+
+[[clients]]
+name = "Bob"
+class = "MAGE"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+
+[[steps]]
+action = "advance"
+seconds = 3.0
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.rail.settings"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+# Mouse path: click focuses the read-only field and preselects the URL.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.settings.attribution"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+# Read-only path: typed edits revert to the URL instead of persisting.
+[[steps]]
+action = "type"
+client = "Host"
+path = "HoardmarkTool.settings.attribution"
+text = "junk"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "attribution-settings-focused"
+
+# Gamepad path: PAD2 clears field focus without any protected call.
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PAD2"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "attribution-blurred"

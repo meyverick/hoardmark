@@ -1,0 +1,39 @@
+<Frame id="HoardmarkTool" width="780" height="520" template="dialog" layout="column" padding="10" gap="6" frame-strata="MEDIUM">
+  <Frame id="titleStrip" height="48" width="760" layout="row" justify="space-between" align="center">
+    <Frame id="portraitSlot" width="44" height="44" template="plain" />
+    <FontString id="title" text="Hoardmark" font-size="14" text-align="left" width="640" height="20" />
+    <Button id="close" width="28" height="28" template="close" />
+  </Frame>
+  <Frame id="body" height="408" width="760" layout="row" gap="8">
+    <Frame id="leftPane" width="292" height="408" template="inset" layout="column" padding="10" gap="6">
+      <FontString id="leftHeader" text="Saved Templates" font-size="12" text-align="left" width="272" height="20" />
+      <Frame id="scrollList" width="272" height="328" layout="column" gap="4">
+        <Button id="row1" text="1. T2 Chestplate (EPGP)" width="272" height="32" template="button" />
+        <Button id="row2" text="2. Ashkandi (MS &gt; OS)" width="272" height="32" template="button" />
+        <Button id="row3" text="3. Enchanting Formula" width="272" height="32" template="button" />
+      </Frame>
+      <Frame id="leftFooter" width="272" height="28" layout="row" gap="6">
+        <Button id="btnNew" text="New" width="84" height="28" template="button" />
+        <Button id="btnQueue" text="Queue" width="84" height="28" template="button" />
+        <Button id="btnDelete" text="Forget" width="84" height="28" template="button" />
+      </Frame>
+    </Frame>
+    <Frame id="rightPane" width="460" height="408" template="inset" layout="column" padding="12" gap="8">
+      <Frame id="itemHeader" width="436" height="40" layout="row" gap="8" align="center">
+        <Frame id="itemSocket" width="36" height="36" template="inset" />
+        <FontString id="itemName" text="Drop an item or load preset" font-size="13" text-align="left" width="280" height="20" />
+        <Button id="itemDrop" text="Pick Item" width="104" height="28" template="button" />
+      </Frame>
+      <FontString id="specLabel" text="Eligible Specs (Class:Spec)" font-size="11" text-align="left" width="436" height="18" />
+      <Frame id="specChips" width="436" height="96" template="plain" />
+      <FontString id="profLabel" text="Professions" font-size="11" text-align="left" width="436" height="18" />
+      <Frame id="profChips" width="436" height="68" template="plain" />
+      <Frame id="noteField" width="436" height="30" template="plain" />
+      <Frame id="actionRow" width="436" height="32" layout="row" justify="space-between" align="center">
+        <FontString id="attribution" text="Data: https://foreverdb.net" font-size="11" text-align="left" width="220" height="18" />
+        <Button id="btnStart" text="Start Draw" width="120" height="28" template="button" />
+      </Frame>
+    </Frame>
+  </Frame>
+  <Frame id="legend" width="760" height="24" template="plain" />
+</Frame>

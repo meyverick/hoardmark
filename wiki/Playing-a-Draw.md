@@ -1,0 +1,47 @@
+---
+okf_version: "0.2"
+type: WikiPage
+title: "Hoardmark: Playing a Draw"
+tier: practitioner
+generated: { by: "agent:coding-agent", at: "2026-11-15T00:00:00Z" }
+status: stable
+---
+
+# Playing a Draw
+
+## The tool window (`HoardmarkTool`)
+
+A Blizzard Forever **Track B** `PortraitFrameTemplateNoCloseButton` shell (`InsetFrameTemplate`, external `LargeSideTabButtonTemplate` rail, `PanelDragBarTemplate`, bottom-right `PanelResizeButtonTemplate`, `UIPanelCloseButtonNoScripts`, resting `0.92` alpha). Hosts see five side tabs, everyone else sees three (`Standings`, `Logs`, `Settings`), plus an inline `120ms` cross-faded `Envelope` sub-page inside the same frame.
+
+| Tab | For | What it does |
+| --- | --- | --- |
+| Create (host) | Staging | Scrollable loot-window rows (`WowScrollBoxList`), rarity item socket, 3x3 icon-backed `Class:Spec` and profession pills, 42-char note, queue controls (row click edits, `x` removes) |
+| Config (host) | Templates | Split item list (`WowScrollBoxList`, rows rest brown and hover blue) + saved template editor (`Save`, `Forget`) |
+| Standings | Everyone | Resizable split table (`Raider`, `EP`, `IP`, `PR`) + right-hand Master Looter Inspector (1-pane wide table for peers) |
+| Logs | Everyone | Responsive `WowScrollBoxList` (`200` sealed entries, `PAD3` filter cycling, Live / Archive toggle) |
+| Settings | Everyone | `Realm Palette Pin`, `HUD Scale` (`150%` pad start / `9px` floor), `TV Safe Margin`, `Reduced Motion`, `Audio Cues`, `Reset Positions` (stepper rows rest brown and hover blue) |
+
+## The vote strip (`HoardmarkVoteCard`)
+
+A compact prompt in the native **loot-roll** look (a `DefaultDialogPanelTemplate` frame dressed with Blizzard's `LootToast` art, no title bar and no close control, `TOPRIGHT`, resting `0.92` alpha): a `56px` rarity-bordered item icon socket (with `?` fallback, the icon always inside its border) beside a name inset holding the item name, centred when there is no Master Looter note and above the quoted note when there is, a grid of `28`-unit tier icons (**Need** dice, **Specs** class crest over **Profession** profession icon in bronze minimap rings, **Roll** coin, then one centred **Pass** icon), a countdown capsule with seconds and the casting-bar countdown (shifting red inside `10s`), and an IP cost tab docked to the right edge showing the cost in large text over a gold `IP`. The legend appears below the strip only for controller or focus. Drag the strip body (or `PADBACK` Move mode) to place it.
+
+Tiers lock on the first declaration: the chosen icon shows a checkmark and the rest dim, and the name inset's second line reads "You voted <tier>"; ineligible tiers sit dimmed with the reason in their tooltip. Clicking or pressing `PAD1` casts the vote. Chat announce lines (`wins`, `No award for`, `cancelled ... re-queued`) are the audit trail: no tally, no presets, no confirmations anywhere on the strip.
+
+## After the seal
+
+| State | Everyone sees |
+| --- | --- |
+| Winner present | Result line (`<winner> wins <tier>`) and the chat announce with the charge; the strip hides as the next draw opens |
+| Nobody voted | Result line (`No votes.`) and the `No award` chat line; the strip hides as the next draw opens |
+| Draw cancelled | Strip hides at once; the cancel chat line names the cause and the item re-queues at head; the ML restarts via `Start` once all clear |
+
+## Commands & Controller
+
+| Command | Does |
+| --- | --- |
+| `/hoardmark` / `/hoardmark open` | Open the tool window |
+| `/hoardmark start` | Start the next queued draw (locked with a named reason unless the queue is non-empty and everyone is out of combat and connected) |
+| `/hoardmark show`, `/hoardmark hide` | Show or tuck away every window |
+| `/hoardmark resume <reason>` | Master Looter: resume a stuck combat freeze after `30s` |
+
+Step into `HoardmarkVoteCard` from its live legend (`Step in`), walk the tier grid via `Left Stick` (`>= 0.45`) or `D-Pad` (right and down reach every icon, `Pass` last), press `PAD1` to vote (on a disabled tier it says why), `PADBACK` to Move, and `PAD2` / `Escape` to release focus while the strip stays on screen for mouse voting. Combat cancels the open draw and hides the strip; the ML restarts via `Start` once all clear.

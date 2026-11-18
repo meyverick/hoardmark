@@ -1,0 +1,71 @@
+---
+okf_version: "0.2"
+type: WikiPage
+title: "Hoardmark: Verification"
+tier: master
+generated: { by: "agent:coding-agent", at: "2026-11-14T00:00:00Z" }
+status: stable
+---
+
+# Verification
+
+## Unit tests
+
+Headless LuaJIT suites under `tests/`, loaded through `tests/stub.lua` (which follows the `.toc`) and, for group behaviour, `tests/world.lua` (several clients in one Lua state, messages delivered as `CHAT_MSG_ADDON` would). Run the whole gate from `modules/`:
+
+```
+cargo -Zscript scripts/check.rs --quick
+```
+
+| Suite | Covers |
+| --- | --- |
+| `test_engine`, `test_focus`, `test_widgets` | Adopted ui-craft engine: realm-clock palette blends, `Tween` easing, scale floor, nine-point placement bounds, spatial focus, legend stability |
+| `test_group` | Master Looter resolve (party id 0 is the player), the injected override, `Name-Realm` identity, trial refusal, forged senders |
+| `test_protocol`, `test_sync_tx` | Every kind round-trips, byte-level chunking, interleaved senders, tally coalescing, routing trust, pacing, backoff, request limits |
+| `test_cost`, `test_session` | The cost formula and every weight, epochs, merge adoption, keying and persistence, log order and window |
+| `test_mutations`, `test_envelopes` | Every mutation path, refusals, peers applying once, gap replay and watermarks, the `HDM1` codec, templates, a 100-member round trip |
+| `test_election`, `test_eligibility` | Tier and per-tier keys, exact ties, tag gating, professions, announcer chat lines and pacing |
+| `test_draw`, `test_combat_epoch` | The full draw lifecycle across clients, reroll fencing, leavers, reconvergence, combat freeze and forced resume, mastership change, recovery |
+| `test_views`, `test_toolwindow`, `test_tabs`, `test_slash`, `test_cards`, `test_votecard_shell`, `test_votecard_tiers`, `test_dialogs` | Pure view helpers, Track B 5-tab `PortraitFrameTemplateNoCloseButton` + `LargeSideTabButtonTemplate` shell, inline Standings confirm & Envelope sub-page, Settings calibration, Track B `DefaultPanelTemplate` Recovery Prompt, Minimap-chrome Beacon (`UI-HUD-Minimap-Frame-Cycle` + `frame.onHot` parity), native loot-roll vote strip (shell, tier icons, grid focus, legend), `0.25` combat mute |
+
+Also run all 4 `wow-forever-ui-craft` static scripts (`gen-textures.rs --out modules/Hoardmark/media --check`, `check-contrast.rs --file modules/Hoardmark/palette.lua`, `check-parity.rs --dir modules/Hoardmark`, `verify-atlases.rs --dir modules/Hoardmark`) via `cargo -Zscript` from the repository root.
+
+## Simulator scenarios
+
+Run any scenario from `modules/`:
+
+```
+.\wow-ui-compiler\target\release\wow-ui-sim.exe run --ui-source ..\references\wow-ui-source --interface-resources ..\references\blizzard-interface-resources --addon Hoardmark/sim/SimShim --addon Hoardmark --art real Hoardmark/sim/scenarios/vote-flow.toml --out <dir> --fail-on-error
+```
+
+| Scenario | Shows |
+| --- | --- |
+| `tool-smoke` | The Track B five-tab shell (`Create`, `Config`, `Standings`, `Logs`, `Settings`) on Master Looter and peer |
+| `vote-flow` | Stage, socket, start, tier-icon voting (grid focus + mouse), Beacon tooltip, declared and sealed strip states, and logs |
+| `standings-adjust` | Sorting, inline Standings confirmation with presets, bulk award, Logs Live and Archive, Envelope import/export |
+| `config-editor` | Select, tag, save, socket tracking, forget |
+| `attribution-focus` | Settings ForeverDB attribution field mouse-focus preselect, typed-edit revert, gamepad `PAD2` blur, zero protected calls |
+| `draw-edge-cases` | Combat `0.25` alpha mute & freeze, absent-winner banner, reroll |
+| `recovery-reload` | Track B `DIALOG` Recovery Prompt (`DefaultPanelTemplate` + `InsetFrameTemplate`) shown while the tool window hides (single chrome), Minimap Beacon hover tooltip, peers abort stale draw, queued item restored |
+
+Read the annotated snapshots (`snapshot --annotate --art real`) across `1280x720`, `1920x1080`, `2560x1440`, pinned `dawn`/`day`/`dusk`/`night` palettes, `1.5x` controller scale, and `0.25` combat mute before trusting layout changes.
+
+### Simulator gaps
+
+`sim/SimShim/GAPS.md` lists every stand-in (including `GetPhysicalScreenSize`, `IsGamePadCursorControlEnabled`, `C_Item.GetItemIconByID`, `IsInGroup(category)`, and `C_EncodingUtil`). Running `wow-ui-sim coverage --addon Hoardmark` reports `0` Forever engine `gap` APIs and `3` `absent` FrameXML globals (`CLASS_SORT_ORDER`, `PixelUtil`, `UIErrorsFrame`, all guarded at runtime). Cross-client combat propagation, mid-run group join, and mid-run mastership transfer are unit-tested (`test_combat_epoch.lua`, `test_draw.lua`, `test_election.lua`) and confirmed in the live smoke list below.
+
+## In-game smoke list
+
+Run with at least three characters, one on a controller if possible.
+
+1. **Mouse path.** Master Looter: loot a boss, stage a row, start a draw; two raiders click tier icons on the vote strip. Confirm winner's IP rises by the card's cost on all clients.
+2. **Keyboard boundaries.** Step into the vote strip (`Click`), verify there are zero `1`-`4` custom hotkeys, walk the tier grid (right, down, down reaches `Pass`), confirm a disabled tier says why on `PAD1`, press `Escape` to release focus without hiding the strip, and confirm typing into note/reason/envelope `CreateTextField` boxes suspends focus cleanly.
+3. **Controller grid & legends.** Walk the tier grid via `Left Stick` (`>= 0.45`) and `D-Pad`, read each tooltip, vote with `PAD1`, enter Move mode with `PADBACK`, and confirm `PAD2` backs out without casting a vote and the legend shows below the strip only while the controller is active.
+4. **Beacon & Recovery Prompt.** Hover `HoardmarkBeacon` (`onHot` tooltip + non-looping `300ms` swell), drag/clamp to screen edge, and verify one-press recovery on a transferred Master Looter.
+5. **Combat mute & freeze.** Have one member enter combat mid-draw: windows mute smoothly to `0.25` alpha (`UIStyle.Watch`), countdown freezes naming the member, controller unlocks cleanly, `/hoardmark` edits/moves lock (`UIStyle.Locked()`), and on all-clear everything returns to `0.92` (`Rest`). Test `/hoardmark resume test` after 30 seconds.
+6. **Longest names & clipping.** Draw `Thunderfury, Blessed Blade of the Windseeker`; inspect single-line truncation in Create socket, voter rows, and logs, and that the vote strip name wraps to two lines inside its inset. Test a surnamed Forever character across `UnitName`, `UnitFullName`, and `CHAT_MSG_ADDON`.
+7. **Party loot id.** Run `/hoardmark debug` as party Master Looter and verify `masterLootPartyID` (`0` = player, `1+` = party members).
+8. **Throttle & restriction.** Test a 40-person group burst and encounter restriction pause/resume.
+9. **Paste & large round-trip.** Export Session and Archive via inline Envelope (`Copy` on controller) and import 100+ members cleanly.
+10. **INSTANCE_CHAT & trial accounts.** Confirm LFG draw propagation and read-only trial standings with zero Lua errors.
+11. **Palettes, Scale & Motion.** Pin `Auto / Dawn / Day / Dusk / Night` in **Settings** (`1.2s` palette blend, clock blends at 05:00/08:00/17:00/20:00), sweep **HUD Scale** (`70%..150%`, checking >= `9px` text floor + `1.5` pad first-run scale), toggle **TV Safe Margin** (`0% / 3.5% / 5%`), **Reduced Motion**, and **Reset Window Placements**.

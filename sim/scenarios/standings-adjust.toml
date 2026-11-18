@@ -1,0 +1,299 @@
+# Standings: sort, adjust inline inside Inspector (preset + Step-seeded Amount), Settings calibration,
+# Import/Export sub-page, and Logs WowScrollBoxList.
+#   wow-ui-sim run sim/scenarios/standings-adjust.toml --addon sim/SimShim --out <dir> --fail-on-error
+format_version = 1
+seed = 20261114
+start_epoch = 1794918600
+resolution = [1920, 1080]
+
+[group]
+kind = "raid"
+leader = "Host"
+loot_method = "master"
+master_looter = "Host"
+
+[[clients]]
+name = "Host"
+class = "WARRIOR"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+
+[[clients]]
+name = "Bob"
+class = "MAGE"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+
+[[clients]]
+name = "Cat"
+class = "PRIEST"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+
+[[steps]]
+action = "advance"
+seconds = 3.0
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.standings.sortColDrop"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.standings.sortDirDrop"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings-sorted"
+
+# Selecting a row focuses that raider in the right-pane Inspector; +EP arms inline confirmation seeded from Step.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.standings.list.row1"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.standings.inspector.epUp"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "inspector-open"
+
+# CreateValueRow stepper + preset pill selection; confirm broadcasts the adjustment inline.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.standings.inspector.amount.inc"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.standings.inspector.preset2"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "inspector-preset"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.standings.inspector.confirm"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "peer-sees-adjust"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.standings.inspector.bulkIp"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.standings.inspector.preset1"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.standings.inspector.confirm"
+
+# Settings tab calibrates realm palette pin and reduced motion before returning to Standings.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.rail.settings"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.settings.palette.inc"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.settings.resetPos"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "settings-calibrated"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.rail.standings"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+# Export (session, then archive) and empty import via inline Envelope sub-page.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.standings.inspector.export"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "export-session"
+
+# Copy from the envelope: guarded clipboard call, select-all fallback, zero errors.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.envelope.copy"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "export-copied"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.envelope.archive"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "export-archive"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.envelope.close"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.standings.inspector.import"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "import-empty"
+
+[[steps]]
+action = "type"
+client = "Host"
+path = "HoardmarkTool.envelope.field"
+text = "LVR1:32524f4243"
+
+[[steps]]
+action = "advance"
+seconds = 0.1
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "import-pasted"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.envelope.apply"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "import-applied"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.envelope.close"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.rail.logs"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "logs-live"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.logs.archive"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "logs-archive"

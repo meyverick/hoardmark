@@ -1,0 +1,6 @@
+-- luacov: measure the addon, not the test harness.
+return {
+	statsfile = "luacov.stats.out",
+	reportfile = "luacov.report.out",
+	exclude = { "^tests/", "tests/", "stub%.lua$" },
+}

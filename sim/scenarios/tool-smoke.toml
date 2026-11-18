@@ -1,0 +1,108 @@
+# First load of the tool window: the Master Looter opens it and visits every tab.
+#   wow-ui-sim run sim/scenarios/tool-smoke.toml --addon sim/SimShim --out <dir> --fail-on-error
+format_version = 1
+seed = 20261114
+start_epoch = 1794918600
+resolution = [1920, 1080]
+
+[group]
+kind = "raid"
+leader = "Host"
+loot_method = "master"
+master_looter = "Host"
+
+[[clients]]
+name = "Host"
+class = "WARRIOR"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+
+[[clients]]
+name = "Ash"
+class = "PRIEST"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.rail.logs"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "logs"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.rail.create"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "create"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.rail.config"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "config"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.rail.settings"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "settings"
+
+[[steps]]
+action = "slash"
+client = "Ash"
+text = "/hoardmark"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Ash"
+name = "standings-peer"

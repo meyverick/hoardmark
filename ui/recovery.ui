@@ -1,0 +1,15 @@
+<Frame id="HoardmarkRecovery" width="380" height="204" template="dialog" layout="column" padding="12" gap="8" frame-strata="DIALOG">
+  <Frame id="titleStrip" width="356" height="28" layout="row" justify="space-between" align="center">
+    <FontString id="title" text="Recover Standings" font-size="13" text-align="left" width="280" height="20" />
+    <Button id="close" width="28" height="28" template="close" />
+  </Frame>
+  <Frame id="well" width="356" height="78" template="inset" layout="column" padding="10" gap="4">
+    <FontString id="line1" text="You are now the Master Looter." font-size="12" text-align="left" width="336" height="20" />
+    <FontString id="line2" text="Recover night standings before first draw?" font-size="12" text-align="left" width="336" height="20" />
+  </Frame>
+  <Frame id="actions" width="356" height="30" layout="row" justify="end" gap="8">
+    <Button id="recover" text="Recover" width="112" height="28" template="button" />
+    <Button id="later" text="Not Now" width="96" height="28" template="button" />
+  </Frame>
+  <Frame id="legend" width="356" height="22" template="plain" />
+</Frame>

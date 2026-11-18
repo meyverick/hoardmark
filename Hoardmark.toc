@@ -1,0 +1,72 @@
+## Interface: 16001
+## AllowLoadGameType: forever
+## ExcludeLoadGameType: standard, classic
+## Title: Hoardmark
+## Notes: Persistent cross-night EPGP loot for Master Loot groups. The Master Looter queues drops, the group declares Need, Specs, Profession or Roll, and the standings carry over every raid night.
+## Author: meyverick
+## Version: 0.1.0
+## IconTexture: Interface\AddOns\Hoardmark\media\icon.tga
+## SavedVariables: HoardmarkDB
+
+core.lua
+style.lua
+motion.lua
+palette.lua
+layout.lua
+widgets.lua
+widgets_more.lua
+blizzard_controls.lua
+scrolllist.lua
+focus.lua
+legend.lua
+dev.lua
+group.lua
+protocol.lua
+sync_tx.lua
+cost.lua
+session.lua
+logs.lua
+mutations.lua
+mutwire.lua
+data/items.lua
+templates.lua
+importexport.lua
+data/professions.lua
+eligibility.lua
+election.lua
+announcer.lua
+queue.lua
+lootintake.lua
+draw.lua
+drawhost.lua
+peerstate.lua
+combat.lua
+sync.lua
+recovery.lua
+sound.lua
+settings.lua
+actions.lua
+standings_rows.lua
+toolwindow_rail.lua
+toolwindow.lua
+toolwindow_focus.lua
+standings_confirm.lua
+standings_inspector.lua
+standings_view.lua
+logs_view.lua
+chipgrid.lua
+tagpanel.lua
+tooltips.lua
+create_rows.lua
+create_panes.lua
+create_view.lua
+config_view.lua
+importexport_view.lua
+minimap.lua
+slash.lua
+recovery_prompt.lua
+votecard.lua
+votecard_shell.lua
+votecard_tiers.lua
+votecard_view.lua
+votecard_focus.lua

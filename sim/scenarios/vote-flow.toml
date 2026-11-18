@@ -1,0 +1,336 @@
+# Stage -> vote -> unanimous auto-seal with a Master Looter and two raiders.
+#   wow-ui-sim run sim/scenarios/vote-flow.toml --addon sim/SimShim --out <dir> --fail-on-error
+# The group is a raid so the Master Looter resolves through `raid1`.
+format_version = 1
+seed = 20261114
+start_epoch = 1794918600
+resolution = [1920, 1080]
+
+[group]
+kind = "raid"
+leader = "Host"
+loot_method = "master"
+master_looter = "Host"
+
+[[clients]]
+name = "Host"
+class = "WARRIOR"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients.items]]
+id = 19021
+name = "Scaled Leather Tunic of Power of the Whale"
+quality = "epic"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "Chest"]
+
+[[clients]]
+name = "Bob"
+class = "MAGE"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients.items]]
+id = 19021
+name = "Scaled Leather Tunic of Power of the Whale"
+quality = "epic"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "Chest"]
+
+[[clients]]
+name = "Cat"
+class = "PRIEST"
+kind = "user"
+controller = true
+addons = ["SimShim", "Hoardmark"]
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients.items]]
+id = 19021
+name = "Scaled Leather Tunic of Power of the Whale"
+quality = "epic"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "Chest"]
+
+# Let the handshake settle, then the Master Looter opens the tool and stages from the loot list.
+[[steps]]
+action = "advance"
+seconds = 3.0
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.rail.create"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.lootList.row1"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "socketed"
+
+# Staged socket blocks Start: queue the socketed item first, then start the queue.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.enqueue"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.start"
+
+[[steps]]
+action = "advance"
+seconds = 1.5
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "card-open"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+backdrops = ["black", "grey", "white"]
+
+# Hovering Need lights the tier icon; the tooltip names it below the strip.
+[[steps]]
+action = "hover"
+client = "Bob"
+path = "HoardmarkVoteCard.content.need"
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "need-hover"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+backdrops = ["black", "grey", "white"]
+
+# A disabled tier explains itself on hover; the minimap button names the next press.
+[[steps]]
+action = "hover"
+client = "Bob"
+path = "HoardmarkVoteCard.content.profession"
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "tier-tooltip"
+backdrops = ["black", "grey", "white"]
+
+# Pass names itself too, below the strip.
+[[steps]]
+action = "hover"
+client = "Bob"
+path = "HoardmarkVoteCard.content.pass"
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "pass-tooltip"
+backdrops = ["black", "grey", "white"]
+
+[[steps]]
+action = "hover"
+client = "Host"
+path = "HoardmarkBeacon"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "minimap-tooltip"
+
+# Votes: Bob rolls Need, Cat takes Specs by controller focus plus confirm, the host takes Roll.
+# Unanimity auto-seals at once: no lock screen, no Validate button.
+[[steps]]
+action = "click"
+client = "Bob"
+path = "HoardmarkVoteCard.content.need"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "card-declared"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+backdrops = ["black", "grey", "white"]
+
+# Cat walks the tier grid by controller: down to Profession (disabled but focusable), back up, then right to Specs.
+[[steps]]
+action = "click"
+client = "Cat"
+path = "HoardmarkVoteCard"
+
+[[steps]]
+action = "pad"
+client = "Cat"
+button = "PADDDOWN"
+
+[[steps]]
+action = "snapshot"
+client = "Cat"
+name = "card-grid-focus"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+backdrops = ["black", "grey", "white"]
+
+# Same pad state uncropped: the legend plate sits below the strip with live bindings.
+[[steps]]
+action = "snapshot"
+client = "Cat"
+name = "card-pad-legend"
+backdrops = ["black", "grey", "white"]
+
+[[steps]]
+action = "pad"
+client = "Cat"
+button = "PADDUP"
+
+[[steps]]
+action = "pad"
+client = "Cat"
+button = "PADDRIGHT"
+
+[[steps]]
+action = "pad"
+client = "Cat"
+button = "PAD1"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkVoteCard.content.roll"
+
+# Seal lands within a few ticks: catch the winner line before the ease-out dims it.
+[[steps]]
+action = "advance"
+seconds = 0.05
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "card-sealed"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+backdrops = ["black", "grey", "white"]
+
+[[steps]]
+action = "advance"
+seconds = 1.95
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.rail.logs"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "logs-after"
+
+# A second draw with a very long epic name proves the header fits without brackets.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.rail.create"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19021"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.lootList.row1"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.enqueue"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.start"
+
+[[steps]]
+action = "advance"
+seconds = 1.5
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "card-long-name"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+backdrops = ["black", "grey", "white"]

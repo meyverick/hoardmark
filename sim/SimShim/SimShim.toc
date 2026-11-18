@@ -1,0 +1,10 @@
+## Interface: 16001
+## AllowLoadGameType: forever
+## ExcludeLoadGameType: standard, classic
+## Title: Hoardmark Simulator Shim
+## Notes: Simulator only, never shipped. Stands in for the client APIs wow-ui-sim does not implement yet, so Hoardmark's scenarios can run; every stand-in is a recorded simulator gap with an in-game smoke check.
+## Author: meyverick
+## Version: 0.1.0
+
+shim.lua
+cost.lua
