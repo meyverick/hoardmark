@@ -1,0 +1,102 @@
+-- test_ilvl_triggers.lua -- live engine triggers: gear-change pushes, join
+-- pushes, host login/takeover pulls, Sync/Verify windows, and leave resets.
+-- PLAYER_AVG_ITEM_LEVEL_UPDATE must be registered by core.lua for pushes to fire.
+local S = assert(loadfile("tests/stub.lua"))()
+
+local function check(label, ok)
+	if not ok then
+		error("FAIL: " .. label, 2)
+	end
+end
+
+local ns = S.load("core.lua", "group.lua", "protocol.lua", "sync_tx.lua", "ilvl.lua")
+local ilvl = ns.ilvl
+S.setGroup({ "Alice", "Bob" })
+S.lootMethod = { 2, 0, nil } -- player hosts
+S.avgIlvl = 400.0
+S.addonVersion = "0.1.0"
+
+local function sentKinds()
+	local kinds = {}
+	for _, message in ipairs(S.sent) do
+		kinds[#kinds + 1] = message.text:match("^HDM1|([A-Z]+)|")
+	end
+	return kinds
+end
+
+-- Gear change pushes once; repeats stay silent.
+S.fire("PLAYER_AVG_ITEM_LEVEL_UPDATE")
+check("gear change pushes", #S.sent == 1 and sentKinds()[1] == "ILVL")
+S.fire("PLAYER_AVG_ITEM_LEVEL_UPDATE")
+check("repeat silent", #S.sent == 1)
+S.avgIlvl = 401.25
+S.fire("PLAYER_AVG_ITEM_LEVEL_UPDATE")
+check("new value pushes", #S.sent == 2 and S.sent[2].text == "HDM1|ILVL|401.25|0.1.0")
+
+-- Warmup zero never pushes, even forced through the event.
+S.avgIlvl = 0
+S.fire("PLAYER_AVG_ITEM_LEVEL_UPDATE")
+check("warmup silent", #S.sent == 2)
+S.avgIlvl = 401.25
+
+-- A fresh joiner (nothing sent yet) announces unasked; repeats stay silent.
+ilvl.reset()
+S.sent = {}
+S.fire("GROUP_ROSTER_UPDATE")
+check("join pushes", #S.sent == 1 and sentKinds()[1] == "ILVL")
+S.fire("GROUP_ROSTER_UPDATE")
+S.fire("PLAYER_ENTERING_WORLD")
+check("roster repeats quiet when unchanged", #S.sent == 1)
+
+-- Host login and takeover pull both kinds.
+S.sent = {}
+S.fire("PLAYER_LOGIN")
+check("login pulls", #S.sent == 2 and sentKinds()[1] == "REQILVL" and sentKinds()[2] == "REQVER")
+check("windows open", ilvl.syncUntil == S.clock + 5 and ilvl.verifyUntil == S.clock + 5)
+S.sent = {}
+S.advance(2)
+S.fire("PARTY_LOOT_METHOD_CHANGED")
+check("takeover pulls", #S.sent == 2)
+
+-- Non-host stays quiet on method change.
+S.sent = {}
+S.lootMethod = { 2, 1, nil } -- Alice-Realm hosts now
+S.fire("PARTY_LOOT_METHOD_CHANGED")
+check("non-host pulls nothing", #S.sent == 0)
+S.fire("PLAYER_LOGIN")
+check("non-host login quiet", #S.sent == 0)
+S.lootMethod = { 2, 0, nil }
+
+-- Version-only entries dispatch once; repeats stay quiet.
+local ilvlChanged = 0
+ns.on("ILVL_CHANGED", function()
+	ilvlChanged = ilvlChanged + 1
+end)
+ilvl.onVer("Zed-Realm", { "0.4.0" })
+check("ver dispatches on new entry", ilvlChanged == 1)
+ilvl.onVer("Zed-Realm", { "0.4.0" })
+check("same version quiet", ilvlChanged == 1)
+ilvl.reset()
+check("reset dispatches", ilvlChanged == 2)
+check("reset clears entries", next(ilvl.entries) == nil)
+
+-- A full round trip records the member and clears pending silence.
+S.sent = {}
+ns.route(assert(ns.encode("ILVL", { "377.50", "0.1.0" })), "Bob-Realm")
+check("member recorded", ilvl.entries["Bob-Realm"].cur == 377.5)
+check("version recorded", ilvl.entries["Bob-Realm"].version == "0.1.0")
+
+-- Leaving the group clears entries, windows, and dedupe state.
+S.setGroup({})
+S.fire("GROUP_ROSTER_UPDATE")
+check("leave clears entries", next(ilvl.entries) == nil)
+check("leave clears windows", ilvl.syncUntil == nil and ilvl.verifyUntil == nil)
+S.fire("PLAYER_ENTERING_WORLD")
+check("solo world quiet", #S.sent == 0)
+
+-- Rejoin rebuilds from scratch.
+S.setGroup({ "Alice", "Bob" })
+S.fire("GROUP_ROSTER_UPDATE")
+check("rejoin pushes", #S.sent == 1 and sentKinds()[1] == "ILVL")
+
+S.realPrint("test_ilvl_triggers ok\n")

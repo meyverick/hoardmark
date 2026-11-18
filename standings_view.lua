@@ -16,19 +16,23 @@ local NUM_COLS = {
 	{ "pr", "PR", 52, 6, 0 },
 	{ "ip", "IP", 54, 6, 56 },
 	{ "ep", "EP", 54, 6, 118 },
+	{ "ilvl", "iLvl", 86, 6, 184 },
 }
 
 local SORT_COLS = {
 	{ key = "pr", label = "PR" },
 	{ key = "ep", label = "EP" },
 	{ key = "ip", label = "IP" },
+	{ key = "ilvlCur", label = "iLvl: current" },
+	{ key = "ilvlMax", label = "iLvl: max" },
 	{ key = "name", label = "Name" },
 }
 local SORT_DIRS = {
 	{ key = "desc", label = "Descending" },
 	{ key = "asc", label = "Ascending" },
 }
-local SORT_COL_LABEL = { pr = "PR", ep = "EP", ip = "IP", name = "Name" }
+local SORT_COL_LABEL =
+	{ pr = "PR", ep = "EP", ip = "IP", ilvlCur = "iLvl: current", ilvlMax = "iLvl: max", name = "Name" }
 local SORT_DIR_LABEL = { desc = "Descending", asc = "Ascending" }
 
 local function canEdit()
@@ -82,6 +86,12 @@ function view.layout()
 		return
 	end
 	local host = ns.canHost()
+	if page.syncBtn then
+		page.syncBtn:SetShown(host)
+	end
+	if page.verifyBtn then
+		page.verifyBtn:SetShown(host)
+	end
 	page.leftPane:SetShown(host)
 	page.rightPane:SetShown(host)
 	ns.tool.syncInset("standings")
@@ -134,6 +144,26 @@ function view.build(page)
 		end,
 	})
 	page.sortColDrop:SetPoint("RIGHT", page.sortDirDrop, "LEFT", -6, 0)
+	page.syncBtn = UIStyle.CreateButton(wrap, "Sync", 52, function()
+		if UIStyle.Locked() then
+			ns.print("not available in combat")
+			return
+		end
+		if ns.ilvl and ns.ilvl.requestSync() then
+			view.refresh()
+		end
+	end)
+	page.syncBtn:SetPoint("RIGHT", page.sortColDrop, "LEFT", -6, 0)
+	page.verifyBtn = UIStyle.CreateButton(wrap, "Verify", 60, function()
+		if UIStyle.Locked() then
+			ns.print("not available in combat")
+			return
+		end
+		if ns.ilvl and ns.ilvl.requestVerify() then
+			view.refresh()
+		end
+	end)
+	page.verifyBtn:SetPoint("RIGHT", page.syncBtn, "LEFT", -6, 0)
 	ns.tool.alignActions(page.sortDirDrop, page.sortColDrop)
 	local header = CreateFrame("Frame", nil, wrap)
 	header:SetHeight(rowH)
@@ -225,11 +255,15 @@ end
 function view.zones()
 	local page, fm = view.page, ns.toolfocus and ns.toolfocus.fm
 	local zones = {
-		{ name = "sort", controls = { page.sortColDrop, page.sortDirDrop }, columns = 2 },
+		{
+			name = "sort",
+			controls = { page.syncBtn, page.verifyBtn, page.sortColDrop, page.sortDirDrop },
+			columns = 4,
+		},
 		{
 			name = "headers",
-			controls = { page.colHitep, page.colHitip, page.colHitpr },
-			columns = 3,
+			controls = { page.colHitep, page.colHitip, page.colHitpr, page.colHitilvl },
+			columns = 4,
 		},
 	}
 	if #page.list.items > 0 then
@@ -250,7 +284,10 @@ end
 
 function view.legend()
 	if ns.canHost() then
-		return { { button = "PADLTRIGGER", key = "Wheel", verb = "Step x10 / Scroll" } }
+		return {
+			{ button = "PADLTRIGGER", key = "Wheel", verb = "Step x10 / Scroll" },
+			{ button = "PAD1", key = "Enter", verb = "Sync, Verify selected" },
+		}
 	end
 	return {}
 end

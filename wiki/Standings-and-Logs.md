@@ -19,7 +19,11 @@ Item cost follows the mockup formula, `100 * (itemLevel / 81)^2.2 * slotWeight *
 
 ## The Standings tab
 
-Rows show present members only, with class colours, inside a `WowScrollBoxList` table. Rows rest as parchment bands over the marble inset and wash blue on hover or focus: the mouse hover wash and the gamepad focus wash are the same `groupfinder-highlightbar-blue` highlight, and `PAD1` selects the focused row. Click a column header to sort: Raider starts ascending, EP, IP and PR start descending. Hover or focus a header for what EP, IP and PR mean. Non-host peers see a full-width single-pane read-only table (`1-pane`).
+Rows show present members only, with class colours, inside a `WowScrollBoxList` table. Rows rest as parchment bands over the marble inset and wash blue on hover or focus: the mouse hover wash and the gamepad focus wash are the same `groupfinder-highlightbar-blue` highlight, and `PAD1` selects the focused row. Click a column header to sort: Raider starts ascending, EP, IP, PR, `iLvl: current` and `iLvl: max` start descending; the two item-level keys compare parsed levels numerically with members lacking data pinned last in both directions. Hover or focus a header for what EP, IP, PR and iLvl mean. Non-host peers see a full-width single-pane read-only table (`1-pane`).
+
+The `iLvl` cell reads session `current/max` in full two-decimal form. A question mark means the member's addon answered but sent no level yet; a red X means the member never answered at all (including trial accounts, which cannot send); the corner badge on the role icon means that member's addon is older than the newest version heard in the group, yours included. Hover or focus a row for the exact numbers and cause; no version strings are shown anywhere. Item levels live only for the session, are reported honestly without authentication, and never feed loot cost math.
+
+The Master Looter's header carries `Sync` and `Verify` beside the sort dropdowns (controller-reachable through the sort focus zone with a live footer legend, refused in combat). `Sync` pulls overall levels, `Verify` pulls addon versions; each completes within five seconds and silent members resolve to the waiting or no-addon mark. Gear changes, joins, takeovers and logins also trigger automatically, so the buttons are a fallback, not the only path.
 
 For the Master Looter, Standings uses a 50/50 Track B split: the left `InsetFrameTemplate` pane shows the live sortable `WowScrollBoxList`, while the right `InsetFrameTemplate` pane houses the **Standings Inspector**:
 

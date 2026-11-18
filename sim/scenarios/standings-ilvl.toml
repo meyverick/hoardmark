@@ -1,0 +1,98 @@
+# Standings item level: Sync and Verify buttons, waiting/no-addon marks, peer 1-pane.
+# Bots run the real addon but the simulator provides no GetAverageItemLevel, so no
+# member ever reports a level: Sync leaves every row on the no-addon mark, Verify
+# collects version-only replies and flips addon holders to the waiting mark. The
+# numeric cell and mismatch badge are pinned headless (tests/test_ilvl_rows.lua).
+#   wow-ui-sim run sim/scenarios/standings-ilvl.toml --addon sim/SimShim --out <dir> --fail-on-error
+format_version = 1
+seed = 20261118
+start_epoch = 1794918600
+resolution = [1920, 1080]
+
+[group]
+kind = "raid"
+leader = "Host"
+loot_method = "master"
+master_looter = "Host"
+
+[[clients]]
+name = "Host"
+class = "WARRIOR"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+
+[[clients]]
+name = "Bob"
+class = "MAGE"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+
+[[clients]]
+name = "Cat"
+class = "PRIEST"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+
+[[steps]]
+action = "advance"
+seconds = 3.0
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+# Bare table: nobody heard, every row carries the no-addon mark.
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings-bare"
+
+# Sync pulls levels; with no item-level API in the sim nothing answers.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.standings.syncBtn"
+
+[[steps]]
+action = "advance"
+seconds = 2.0
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings-synced"
+
+# Verify pulls versions; empty-version replies flip holders to waiting.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.standings.verifyBtn"
+
+[[steps]]
+action = "advance"
+seconds = 2.0
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings-verified"
+
+# Peer 1-pane: no inspector, no Sync/Verify buttons, same marks.
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/hoardmark"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "standings-peer"

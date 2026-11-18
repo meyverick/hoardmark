@@ -40,6 +40,7 @@ lootintake.lua
 draw.lua
 drawhost.lua
 peerstate.lua
+ilvl.lua
 combat.lua
 sync.lua
 recovery.lua

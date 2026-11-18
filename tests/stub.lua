@@ -118,6 +118,25 @@ UnitFactionGroup = function()
 	return S.faction or "Alliance"
 end
 
+-- This client's overall item level; tests drive it through S.avgIlvl (0 mimics
+-- an uncached item record, which the engine must not broadcast).
+GetAverageItemLevel = function()
+	return S.avgIlvl or 0, S.avgEquipped or 0
+end
+
+-- Addon metadata; tests drive the version through S.addonVersion.
+C_AddOns = {
+	GetAddOnMetadata = function(_, variable)
+		if variable == "Version" then
+			if S.addonVersion ~= nil then
+				return S.addonVersion
+			end
+			return "0.1.0"
+		end
+		return nil
+	end,
+}
+
 GetNormalizedRealmName = function()
 	return S.realm
 end

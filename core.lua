@@ -24,6 +24,7 @@ ns.EVENTS = {
 	"PLAYER_ENTERING_WORLD",
 	"GROUP_ROSTER_UPDATE",
 	"CHAT_MSG_ADDON",
+	"PLAYER_AVG_ITEM_LEVEL_UPDATE",
 }
 -- Events registered under pcall so one unknown name can never abort the load.
 ns.OPTIONAL_EVENTS = {

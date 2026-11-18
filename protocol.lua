@@ -13,6 +13,10 @@ local SINGLE = {
 	REQLOGS = true,
 	COMBAT_ENTER = true,
 	COMBAT_EXIT = true,
+	ILVL = true,
+	VER = true,
+	REQILVL = true,
+	REQVER = true,
 }
 -- Always chunked: HDM1|KIND|<nonce>|<i>/<n>|<slice of the joined fields>
 local CHUNKED = {
@@ -281,6 +285,9 @@ end
 local RECOVERY = { STATE = true, STATEFULL = true, QUEUESTATE = true, LOGSYNC = true }
 -- Requests and hints any group member may send.
 local OPEN = { HELLO = true, DECLARE = true, REQSTATE = true, REQLOGS = true, COMBAT_ENTER = true, COMBAT_EXIT = true }
+-- Member-origin presence traffic: accepted from any group member (membership is
+-- authenticated upstream in onAddonMessage). Pull requests stay host-only.
+local MEMBER = { ILVL = true, VER = true }
 
 ns.solicited = {}
 ns.msgHandlers = {}
@@ -303,13 +310,25 @@ function ns.route(text, sender)
 		deliver(kind, sender, message.fields)
 		return
 	end
-	local isHost = ns.isHostSender(sender)
-	if kind == "TALLY" then
-		if isHost and ns.activeDrawId ~= nil and message.fields[1] == ns.activeDrawId then
+	-- Single-message kinds never enter the chunk assembler (it indexes part
+	-- numbers that singles do not carry), so every single branches here.
+	if SINGLE[kind] then
+		if MEMBER[kind] then
+			deliver(kind, sender, message.fields)
+			return
+		end
+		if kind == "TALLY" then
+			if ns.isHostSender(sender) and ns.activeDrawId ~= nil and message.fields[1] == ns.activeDrawId then
+				deliver(kind, sender, message.fields)
+			end
+			return
+		end
+		if ns.isHostSender(sender) then
 			deliver(kind, sender, message.fields)
 		end
 		return
 	end
+	local isHost = ns.isHostSender(sender)
 	if not isHost and not RECOVERY[kind] then
 		return
 	end

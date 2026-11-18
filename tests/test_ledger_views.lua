@@ -88,8 +88,8 @@ check(
 	(function()
 		local zones = sv.zones()
 		return #zones == 7
-			and zones[1].columns == 2
-			and zones[2].columns == 3
+			and zones[1].columns == 4
+			and zones[2].columns == 4
 			and zones[3].columns == 1
 			and zones[4].columns == 4
 			and zones[5].columns == 1
@@ -106,7 +106,21 @@ check(
 check("non-host legend is empty", #sv.legend() == 0)
 S.lootMethod = { 2, 0, nil }
 sv.refresh()
-check("host legend names stepping and scroll", #sv.legend() == 1)
+check(
+	"host legend names stepping, scroll, and sync",
+	#sv.legend() == 2 and sv.legend()[2].verb == "Sync, Verify selected"
+)
+S.combat = true
+local sentBefore = #S.sent
+spage.syncBtn:Click()
+check("sync refused in combat", #S.sent == sentBefore)
+spage.verifyBtn:Click()
+check("verify refused in combat", #S.sent == sentBefore)
+S.combat = false
+spage.syncBtn:Click()
+check("sync pulls outside combat", #S.sent == sentBefore + 1 and S.sent[#S.sent].text:find("REQILVL", 1, true) ~= nil)
+spage.verifyBtn:Click()
+check("verify pulls outside combat", #S.sent == sentBefore + 2 and S.sent[#S.sent].text:find("REQVER", 1, true) ~= nil)
 
 -- Logs: live and archive modes, PAD3 filter cycle, empty text, focus.
 tool.open("logs")

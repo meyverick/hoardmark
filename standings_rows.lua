@@ -11,7 +11,7 @@ local ROLE_ATLAS = {
 
 local rows = {
 	-- Per-column starting direction: Raider ascending, the numbers descending (PR first by default).
-	START_DIR = { name = "asc", ep = "desc", ip = "desc", pr = "desc" },
+	START_DIR = { name = "asc", ep = "desc", ip = "desc", pr = "desc", ilvlCur = "desc", ilvlMax = "desc" },
 	DEFAULT_SORT = { key = "pr", dir = "desc" },
 }
 ns.standingsRows = rows
@@ -26,17 +26,58 @@ function rows.priorityText(row)
 end
 
 -- One entry per present member (the player included); tracked-but-absent members never show.
+-- Item-level state derives from the ephemeral presence map: no entry means no
+-- answer ever arrived, an entry without a level means the addon is present but
+-- silent, otherwise the cell renders session current over session max.
 function rows.build(present)
 	local list = {}
+	local map = ns.ilvl and ns.ilvl.entries
 	for _, name in ipairs(present) do
 		local row = ns.session.row(name) or { ep = ns.session.DEFAULT_EP, ip = ns.session.DEFAULT_IP }
-		list[#list + 1] = { name = name, ep = row.ep, ip = row.ip, pr = row.ep / (row.ip + ns.session.PR_BASE) }
+		local entry = map and map[name]
+		local cur = entry and entry.cur
+		local state = entry == nil and "noaddon" or (cur == nil and "waiting" or "ok")
+		list[#list + 1] = {
+			name = name,
+			ep = row.ep,
+			ip = row.ip,
+			pr = row.ep / (row.ip + ns.session.PR_BASE),
+			ilvlCur = cur,
+			ilvlMax = entry and entry.max,
+			ilvlState = state,
+			outdated = state == "ok" and ns.ilvl and ns.ilvl.isOutdated(name) or false,
+		}
 	end
 	return list
 end
 
 function rows.sort(list, key, dir)
 	local sign = dir == "asc" and 1 or -1
+	-- Item-level keys compare parsed numbers with members lacking data pinned
+	-- below every ranked member in both directions.
+	local ilvlKey = key == "ilvlCur" and "ilvlCur" or key == "ilvlMax" and "ilvlMax" or nil
+	if ilvlKey then
+		table.sort(list, function(a, b)
+			local left, right = a[ilvlKey], b[ilvlKey]
+			if left == nil and right == nil then
+				return a.name < b.name
+			end
+			if left == nil then
+				return false
+			end
+			if right == nil then
+				return true
+			end
+			if left ~= right then
+				if sign == 1 then
+					return left < right
+				end
+				return left > right
+			end
+			return a.name < b.name
+		end)
+		return list
+	end
 	table.sort(list, function(a, b)
 		local left, right = a[key], b[key]
 		if key == "name" then
@@ -90,6 +131,10 @@ rows.HEADER_TIPS = {
 	ip = { "Item Points", "Spent when you win loot with Need, Specs or Profession. Roll wins are free." },
 	pr = { "Priority", "PR = EP / (IP + 100). The higher ratio wins within a tier." },
 	name = { "Raider", "Present group members only." },
+	ilvl = {
+		"Item Level",
+		"Session current over session max average item level, two decimals. The badge marks an outdated addon; version strings are never shown.",
+	},
 }
 
 local function clipName(fs, text, maxW)
@@ -126,19 +171,39 @@ function rows.buildRow(row)
 	row.roleIcon:Hide()
 	row.name = UIStyle.Text(row, "body")
 	row.name:SetPoint("LEFT", row, "LEFT", PAD_LEFT + 22, 0)
-	row.name:SetPoint("RIGHT", row, "RIGHT", -190, 0)
+	row.name:SetPoint("RIGHT", row, "RIGHT", -284, 0)
 	row.name:SetJustifyH("LEFT")
 	row.ep = UIStyle.Number(row, 54, "text")
 	row.ip = UIStyle.Number(row, 54, "text")
 	row.pr = UIStyle.Number(row, 52, "voice")
+	row.ilvl = UIStyle.Number(row, 86, "text")
 	row.ep:SetPoint("RIGHT", row, "RIGHT", -128, 0)
 	row.ip:SetPoint("RIGHT", row, "RIGHT", -66, 0)
 	row.pr:SetPoint("RIGHT", row, "RIGHT", -PAD_RIGHT, 0)
+	row.ilvl:SetPoint("RIGHT", row, "RIGHT", -190, 0)
+	row.waitMark = row:CreateTexture(nil, "OVERLAY")
+	row.waitMark:SetSize(16, 16)
+	row.waitMark:SetPoint("CENTER", row.ilvl, "CENTER", 0, 0)
+	row.waitMark:SetAtlas("worldquest-questmarker-questionmark", false)
+	row.waitMark:Hide()
+	row.noAddonMark = row:CreateTexture(nil, "OVERLAY")
+	row.noAddonMark:SetSize(16, 16)
+	row.noAddonMark:SetPoint("CENTER", row.ilvl, "CENTER", 0, 0)
+	row.noAddonMark:SetAtlas("adventureguide-redx", false)
+	row.noAddonMark:Hide()
+	row.outBadge = row:CreateTexture(nil, "OVERLAY")
+	row.outBadge:SetSize(12, 12)
+	row.outBadge:SetPoint("BOTTOMRIGHT", row.roleIcon, "BOTTOMRIGHT", 4, -4)
+	row.outBadge:SetAtlas("uitools-icon-warning", false)
+	row.outBadge:Hide()
 	row.onHot = function(self, hot)
 		if hot and self.target then
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 			GameTooltip:SetText(rows.displayName(self.target))
 			GameTooltip:AddLine("EP " .. self.epValue .. "  IP " .. self.ipValue)
+			if self.ilvlLine then
+				GameTooltip:AddLine(self.ilvlLine)
+			end
 			GameTooltip:Show()
 		else
 			GameTooltip:Hide()
@@ -148,6 +213,27 @@ end
 
 function rows.bindRow(row, item, selectedTarget, rowWidth)
 	row.target, row.epValue, row.ipValue = item.name, item.ep, item.ip
+	if item.ilvlState == "ok" then
+		row.ilvl:SetText(string.format("%.2f/%.2f", item.ilvlCur, item.ilvlMax))
+		row.waitMark:Hide()
+		row.noAddonMark:Hide()
+		row.ilvlLine = "iLvl "
+			.. string.format("%.2f", item.ilvlCur)
+			.. " / "
+			.. string.format("%.2f", item.ilvlMax)
+			.. (item.outdated and " (addon outdated)" or "")
+	elseif item.ilvlState == "waiting" then
+		row.ilvl:SetText("")
+		row.waitMark:Show()
+		row.noAddonMark:Hide()
+		row.ilvlLine = "iLvl: waiting for data"
+	else
+		row.ilvl:SetText("")
+		row.waitMark:Hide()
+		row.noAddonMark:Show()
+		row.ilvlLine = "iLvl: no addon reply"
+	end
+	row.outBadge:SetShown(item.ilvlState == "ok" and item.outdated == true)
 	local token = ns.senderToken(item.name)
 	local class = token and ns.eligibility.classToken(token)
 	local role = ns.groupRole and ns.groupRole(item.name)
@@ -159,7 +245,7 @@ function rows.bindRow(row, item, selectedTarget, rowWidth)
 		row.roleIcon:Hide()
 	end
 	local UIStyle = ns.UIStyle
-	clipName(row.name, rows.displayName(item.name), math.max(54, (rowWidth or row:GetWidth() or 320) - 226))
+	clipName(row.name, rows.displayName(item.name), math.max(54, (rowWidth or row:GetWidth() or 320) - 320))
 	row.name:SetTextColor(UIStyle.Class(class))
 	row.ep:SetText(tostring(item.ep))
 	row.ip:SetText(tostring(item.ip))

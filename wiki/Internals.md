@@ -25,11 +25,17 @@ One shared table, `_G.Hoardmark`, created by `core.lua`; every file reads it bac
 
 ## Wire protocol `LRR1`
 
-Prefix `Hoardmark`, group channels only (`PARTY`, `RAID`, `INSTANCE_CHAT`), every message at or under 255 bytes, fields `%`-escaped and `|`-delimited. Single-message kinds are `HELLO`, `DECLARE`, `TALLY`, `REQSTATE`, `REQLOGS`, `COMBAT_ENTER` and `COMBAT_EXIT`. Every other kind (`START`, `STATE`, `CLOSE`, `VALIDATE`, `DISMISS`, `REROLL`, `ADJUST`, `OP`, `LOGENTRY`, `STATEFULL`, `QUEUESTATE`, `LOGSYNC`, `COMBAT_RESUME`) always travels chunked: the fields are joined into one byte string, sliced to fit, and reassembled by sender and nonce.
+Prefix `Hoardmark`, group channels only (`PARTY`, `RAID`, `INSTANCE_CHAT`), every message at or under 255 bytes, fields `%`-escaped and `|`-delimited. Single-message kinds are `HELLO`, `DECLARE`, `TALLY`, `REQSTATE`, `REQLOGS`, `COMBAT_ENTER`, `COMBAT_EXIT`, `ILVL`, `VER`, `REQILVL` and `REQVER`. Every other kind (`START`, `STATE`, `CLOSE`, `VALIDATE`, `DISMISS`, `REROLL`, `ADJUST`, `OP`, `LOGENTRY`, `STATEFULL`, `QUEUESTATE`, `LOGSYNC`, `COMBAT_RESUME`) always travels chunked: the fields are joined into one byte string, sliced to fit, and reassembled by sender and nonce.
 
-Trust: the router accepts control traffic only from the resolved Master Looter, except `STATE`, `STATEFULL`, `QUEUESTATE` and `LOGSYNC` replies that carry a nonce this client solicited. `HELLO`, `DECLARE`, `REQSTATE`, `REQLOGS` and the combat hints are open requests. The host validates every declaration itself.
+Trust: the router accepts control traffic only from the resolved Master Looter, except `STATE`, `STATEFULL`, `QUEUESTATE` and `LOGSYNC` replies that carry a nonce this client solicited. `HELLO`, `DECLARE`, `REQSTATE`, `REQLOGS` and the combat hints are open requests, as are member-origin `ILVL` (`{overall2dp, version}`) and `VER` (`{version}`) reports from any group member; `REQILVL` and `REQVER` pull requests are honored only from the Master Looter. `HELLO` carries `{epoch}` plus an optional trailing `{version}` from new senders; epoch-only decodes are unchanged. Measured worst-case payloads via `ns.encode`: `ILVL` 28 bytes, `VER` 20 bytes, `REQILVL` 21 bytes, versioned `HELLO` 33 bytes — each with 220+ bytes of headroom under the ceiling (`tests/test_ilvl_wire.lua` asserts the budget and the oversize refusal).
 
 The paced sender has three lanes (tally, control, logs), a burst of 6 and a refill of 4 a second, exponential backoff on throttle or lockdown results, a pause while the client restricts addon traffic, and a per-sender request limit.
+
+## Item level and version presence
+
+The Master Looter keeps one entry per present raider (`ns.ilvl`): latest reported overall level as current and the highest seen this session as max, plus the reported addon version and arrival time. The map is rebuilt every session and never persisted or snapshotted: leaving the group clears it, and late evidence is covered by pulls, never by stored rows.
+
+Members broadcast `ILVL` when `PLAYER_AVG_ITEM_LEVEL_UPDATE` fires with a changed `%.2f` value above zero (warmup zeros stay silent), once on joining the group, and on every `REQILVL`; they answer `REQVER` with `VER`. The host pulls both on login and on loot-method takeover, and Sync/Verify open a five-second window after which silent members render waiting or no-addon marks. Duplicate pull nonces are answered once (last eight remembered). Reports are format-checked only (positive level under 100000, strict `MAJOR.MINOR.PATCH` for versions, unknown versions never move the group max) on the honest-reporter assumption, and never feed cost math (`tests/test_ilvl.lua`, `tests/test_ilvl_triggers.lua` pin every trigger above).
 
 ## Versioning
 
