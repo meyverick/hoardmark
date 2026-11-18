@@ -32,10 +32,10 @@ Also run all 4 `wow-forever-ui-craft` static scripts (`gen-textures.rs --out mod
 
 ## Simulator scenarios
 
-Run any scenario from `modules/`:
+Set the four simulator variables once (`WOW_INSTALL_DIR`, `WOW_LISTFILE_DIR`, `WOW_UI_SOURCE`, `WOW_INTERFACE_RESOURCES`; see the Simulator Input Contract in `AGENTS.md`), then run any scenario from `modules/Hoardmark`:
 
 ```
-.\wow-ui-compiler\target\release\wow-ui-sim.exe run --ui-source ..\references\wow-ui-source --interface-resources ..\references\blizzard-interface-resources --addon Hoardmark/sim/SimShim --addon Hoardmark --art real Hoardmark/sim/scenarios/vote-flow.toml --out <dir> --fail-on-error
+wow-ui-sim run sim/scenarios/vote-flow.toml --addon sim/SimShim --out <dir> --fail-on-error
 ```
 
 | Scenario | Shows |
