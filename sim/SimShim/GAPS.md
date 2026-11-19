@@ -23,7 +23,7 @@ queries come from the simulator, answering from the per-client `spec`, `professi
 | Combat lockdown | `InCombatLockdown`, `canaccessvalue`, `canaccessallvalues`, `C_Secrets.*`, `/simcombat` | engine enforcement of secrets and protected actions; in-game check |
 | Cross-client combat | `UnitAffectingCombat` of another client's unit stays false, so a fight on one client never freezes the others | no shared combat model; `test_combat_epoch.lua` covers the freeze across clients; in-game check |
 | Normalized realm | `GetNormalizedRealmName` returns the client's realm with spaces removed; the real client returns an internal id that differs from the realm `UnitFullName` shows | the simulator has one realm string per client; `test_group.lua` pins a divergent id in the stub; in-game check |
-| Group sender form | `CHAT_MSG_ADDON` senders read `Name Realm` on every channel; the real form was observed on whisper, guild and channel traffic only | `PARTY` and `RAID` unobserved until the second-client check (`openspec/changes/hoardmark-sender-identity`, task 1.1) |
+| Group sender form | `CHAT_MSG_ADDON` senders read `Name Realm` on every channel; the real form was observed on whisper, guild, channel and `PARTY` traffic | `RAID` unobserved (it needs six players) and assumed to match `PARTY` |
 
 ## Open gaps
 
