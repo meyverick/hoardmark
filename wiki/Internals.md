@@ -43,7 +43,7 @@ Every mutation takes the next `seq` under the current `epoch`. A claiming host o
 
 ## Identity
 
-Characters are keyed `Name-Realm`, built from `UnitFullName` with `GetNormalizedRealmName()` as the fallback, so surnamed characters never merge with a realm and cross-realm duplicates never merge with each other. Unit reads that the client seals fail closed through `ns.readable`.
+Characters are keyed `Name-Server`, built from the two values `UnitFullName` returns; when a unit has no server value the key takes the local player's own server component, never the internal `GetNormalizedRealmName()` id (the real client's id differs from the component names carry). Senders arrive in several forms: the real client presents addon senders space-joined (`First Second`), while the stored key is hyphen-joined (`First-Second`). `ns.resolveSender` is the one resolution: it compares keys ignoring case and treating each hyphen or whitespace run as the same separator, and a bare first name matches only when exactly one member carries it. `ns.onAddonMessage` resolves once and hands the router the canonical roster name, so no handler sees a raw sender. Unit reads that the client seals fail closed through `ns.readable`.
 
 ## Draw lifecycle
 

@@ -13,7 +13,7 @@ do
 	local ns = S.fullLoad()
 	_G.LootRollDB = {
 		profiles = {
-			["guild:G-Realm-Alliance"] = {
+			["guild:G-Cluster9Realm-Alliance"] = {
 				epoch = 3,
 				rows = { ["Alice-Realm"] = { ep = 500, ip = 140, seq = 7 } },
 			},
@@ -23,12 +23,12 @@ do
 	S.login()
 	local db = _G.HoardmarkDB
 	check("migration creates the new key", type(db) == "table")
-	local profile = db.profiles and db.profiles["guild:G-Realm-Alliance"]
+	local profile = db.profiles and db.profiles["guild:G-Cluster9Realm-Alliance"]
 	check("migration copies the profile", type(profile) == "table")
 	local row = profile and profile.rows and profile.rows["Alice-Realm"]
 	check("migration copies the row", row and row.ep == 500 and row.ip == 140 and row.seq == 7)
 	row.ep = 999
-	local legacy = _G.LootRollDB.profiles["guild:G-Realm-Alliance"].rows["Alice-Realm"]
+	local legacy = _G.LootRollDB.profiles["guild:G-Cluster9Realm-Alliance"].rows["Alice-Realm"]
 	check("migration deep-copies, legacy untouched", legacy.ep == 500)
 	check("session binds the migrated profile", ns.session.state == profile)
 end
@@ -38,10 +38,10 @@ do
 	S.guild = nil
 	S.fullLoad()
 	_G.HoardmarkDB = { profiles = {} }
-	_G.LootRollDB = { profiles = { ["guild:G-Realm-Alliance"] = { epoch = 9 } } }
+	_G.LootRollDB = { profiles = { ["guild:G-Cluster9Realm-Alliance"] = { epoch = 9 } } }
 	S.login()
 	check("established key keeps its table", _G.HoardmarkDB.profiles ~= nil)
-	check("legacy rows never merge in", _G.HoardmarkDB.profiles["guild:G-Realm-Alliance"] == nil)
+	check("legacy rows never merge in", _G.HoardmarkDB.profiles["guild:G-Cluster9Realm-Alliance"] == nil)
 end
 
 -- Fresh player: both keys absent initializes an empty new key and no legacy key.

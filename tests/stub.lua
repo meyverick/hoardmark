@@ -11,6 +11,8 @@ local S = {
 	members = { player = "Me" },
 	realms = {},
 	realm = "Realm",
+	-- The real client's internal realm id differs from the server component UnitFullName returns.
+	normalizedRealm = "Cluster9Realm",
 	bareNames = false,
 	lootMethod = { 2, 0, nil },
 	sendResult = 0,
@@ -78,7 +80,7 @@ UnitFullName = function(token)
 	if name == nil then
 		return nil
 	end
-	if S.bareNames then
+	if S.bareNames and token ~= "player" then
 		return name, nil
 	end
 	return name, S.realms[token] or S.realm
@@ -138,7 +140,7 @@ C_AddOns = {
 }
 
 GetNormalizedRealmName = function()
-	return S.realm
+	return S.normalizedRealm
 end
 
 UnitIsUnit = function(a, b)

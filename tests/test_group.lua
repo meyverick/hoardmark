@@ -64,9 +64,11 @@ S.setGroup({ "Thrall Stormrage" }, { party1 = "Area52" })
 check("surname kept apart from realm", ns.fullName("party1") == "Thrall Stormrage-Area52")
 S.bareNames = true
 S.setGroup({ "Jaina" })
-check("bare server names fall back to the normalized realm", ns.fullName("party1") == "Jaina-Realm")
+check("bare server names take the player's own server component", ns.fullName("party1") == "Jaina-Realm")
+check("the internal realm id is never appended", not ns.fullName("party1"):find("Cluster9Realm", 1, true))
 S.bareNames = false
-check("canonical adds the local realm", ns.canonical("Jaina") == "Jaina-Realm")
+S.members = { player = "Me" }
+check("canonical adds the local server component", ns.canonical("Jaina") == "Jaina-Realm")
 check("same name different realm never merges", not ns.sameCharacter("Jaina-Realm", "Jaina-Other"))
 check("case-insensitive match", ns.sameCharacter("jaina-realm", "Jaina"))
 check(
@@ -76,6 +78,55 @@ check(
 		return ns.isGroupMember("Thrall Stormrage-Area52") and not ns.isGroupMember("Thrall-Area52")
 	end)()
 )
+
+-- Sender forms: the real client presents "First Second" while the roster identity is "First-Second",
+-- and its internal normalized realm id (Cluster9Realm) is not the second component.
+S.setGroup({ "Brann", "Cora" }, { party1 = "Stormvale", party2 = "Stormvale" })
+local routedTo = {}
+ns.route = function(_, who)
+	routedTo[#routedTo + 1] = who
+end
+ns.onAddonMessage("Hoardmark", "x", "PARTY", "Brann Stormvale")
+check("space-joined sender matches the roster", routedTo[1] == "Brann-Stormvale")
+ns.onAddonMessage("Hoardmark", "x", "PARTY", "brann-stormvale")
+check("hyphen sender matches regardless of case", routedTo[2] == "Brann-Stormvale")
+ns.onAddonMessage("Hoardmark", "x", "PARTY", "Me Realm")
+check("own message matches in the space-joined form", routedTo[3] == "Me-Realm")
+ns.onAddonMessage("Hoardmark", "x", "PARTY", "Cora")
+check("a bare name resolves when exactly one member has it", routedTo[4] == "Cora-Stormvale")
+S.setGroup({ "Brann", "Brann" }, { party1 = "Stormvale", party2 = "Moonvale" })
+ns.onAddonMessage("Hoardmark", "x", "PARTY", "Brann")
+check("an ambiguous bare name matches nobody", #routedTo == 4)
+ns.onAddonMessage("Hoardmark", "x", "PARTY", "Brann Moonvale")
+check("same first name with another second component stays separate", routedTo[5] == "Brann-Moonvale")
+ns.onAddonMessage("Hoardmark", "x", "PARTY", "Cora Stormvale")
+check("a sender matching no member is ignored", #routedTo == 5)
+check(
+	"sameCharacter keeps different second components apart",
+	not ns.sameCharacter("Brann Stormvale", "Brann Moonvale")
+)
+check(
+	"canonical never appends the internal realm id",
+	not ns.canonical("Brann Stormvale"):find("Cluster9Realm", 1, true)
+)
+S.setGroup({ "Brann" }, { party1 = "Stormvale" })
+S.lootMethod = { 2, 1, nil }
+check("host authority holds in the space-joined form", ns.isHostSender("Brann Stormvale") == true)
+check("another member's space-joined form is not the host", ns.isHostSender("Me Realm") == false)
+check("senderToken resolves the space-joined form", ns.senderToken("Brann Stormvale") == "party1")
+check("an absent bare name takes the local server component", ns.canonical("Zed") == "Zed-Realm")
+
+-- One entry per member across forms.
+local ilvlNs = S.load("core.lua", "group.lua", "protocol.lua", "sync_tx.lua", "ilvl.lua")
+S.setGroup({ "Brann" }, { party1 = "Stormvale" })
+ilvlNs.ilvl.record("Brann Stormvale", 100, "0.1.0")
+ilvlNs.ilvl.record("Brann-Stormvale", 101, "0.1.0")
+local entryCount = 0
+for _ in pairs(ilvlNs.ilvl.entries) do
+	entryCount = entryCount + 1
+end
+check("reports under both forms share one entry", entryCount == 1)
+ns = S.load("core.lua", "group.lua")
 
 -- Trial roles refuse hosting even with the loot method.
 S.setGroup({ "Alice" })

@@ -111,11 +111,16 @@ function ns.onAddonMessage(prefix, text, channel, sender)
 	if channel ~= "PARTY" and channel ~= "RAID" and channel ~= "INSTANCE_CHAT" then
 		return
 	end
-	if type(sender) ~= "string" or sender == "" or not ns.isGroupMember(sender) then
+	if type(sender) ~= "string" or sender == "" then
+		return
+	end
+	-- Resolve once: handlers receive the canonical roster name whatever form the client presented.
+	local member = ns.resolveSender(sender)
+	if not member then
 		return
 	end
 	if ns.route then
-		ns.route(text, sender)
+		ns.route(text, member.name)
 	end
 end
 

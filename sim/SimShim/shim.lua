@@ -7,7 +7,7 @@
 -- Chat commands that drive what the simulator cannot:
 --   /simcombat on|off   starts or ends a fight (InCombatLockdown plus the regen events)
 
-local shim = { combat = false, trial = false, realm = "Forever", flagged = {}, offline = {} }
+local shim = { combat = false, trial = false, flagged = {}, offline = {} }
 _G.HoardmarkSim = shim
 
 local function fill(name, value)
@@ -31,16 +31,6 @@ fill("IsTrialAccount", function()
 end)
 fill("IsVeteranTrialAccount", function()
 	return false
-end)
-fill("GetNormalizedRealmName", function()
-	return shim.realm
-end)
-fill("UnitFullName", function(unit)
-	local name = UnitName(unit)
-	if name == nil then
-		return nil
-	end
-	return name, shim.realm
 end)
 fill("issecretvalue", function()
 	return false

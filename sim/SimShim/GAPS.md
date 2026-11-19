@@ -8,7 +8,7 @@ class (A deterministic, B state-dependent, C engine truth, D renderer or storage
 that closes it. Remove a row when its API is implemented and its shim definition is deleted. No class A or B
 row may defer to an in-game check.
 
-Closed: `GetAverageItemLevel` and `C_AddOns.GetAddOnMetadata` now come from the simulator (the scenario's
+Closed: `UnitFullName` and `GetNormalizedRealmName` now come from the simulator (the client's realm; addon senders read `Name Realm`). Also closed: `GetAverageItemLevel` and `C_AddOns.GetAddOnMetadata` now come from the simulator (the scenario's
 per-client `item_level` and the loaded manifests), and `sim/scenarios/standings-ilvl.toml` renders the
 numeric item level cells with them. Also closed: `GetProfessions`, `GetProfessionInfo`, `IsPlayerSpell`, the
 spec queries (`C_SpecializationInfo`, `GetSpecializationInfoForClassID`), and the mount, toy, and heirloom
@@ -22,6 +22,8 @@ queries come from the simulator, answering from the per-client `spec`, `professi
 | Chat throttle | `SendResult` throttle and lockdown codes | server-side limits; unit tests cover the pacer, in-game check |
 | Combat lockdown | `InCombatLockdown`, `canaccessvalue`, `canaccessallvalues`, `C_Secrets.*`, `/simcombat` | engine enforcement of secrets and protected actions; in-game check |
 | Cross-client combat | `UnitAffectingCombat` of another client's unit stays false, so a fight on one client never freezes the others | no shared combat model; `test_combat_epoch.lua` covers the freeze across clients; in-game check |
+| Normalized realm | `GetNormalizedRealmName` returns the client's realm with spaces removed; the real client returns an internal id that differs from the realm `UnitFullName` shows | the simulator has one realm string per client; `test_group.lua` pins a divergent id in the stub; in-game check |
+| Group sender form | `CHAT_MSG_ADDON` senders read `Name Realm` on every channel; the real form was observed on whisper, guild and channel traffic only | `PARTY` and `RAID` unobserved until the second-client check (`openspec/changes/hoardmark-sender-identity`, task 1.1) |
 
 ## Open gaps
 
@@ -33,7 +35,7 @@ queries come from the simulator, answering from the per-client `spec`, `professi
 | Professions | `C_SkillInfo`, `C_TradeSkillUI.GetProfessionSkillLineID`, `SKILL_LINES_CHANGED` | B | derive from the client's declared professions (`GetProfessions` and `GetProfessionInfo` now come from the simulator) |
 | Loot window | `GetNumLootItems`, `GetLootSlotLink`, `LOOT_OPENED`, `LOOT_CLOSED` | B | loot fixtures (contract change: propose); `/simloot` stays as a test control |
 | Combat state | `UnitAffectingCombat`, `InCombatLockdown` state, `PLAYER_REGEN_*` | B | derive from scenario state; `/simcombat` stays as a test control |
-| Identity | `UnitFullName`, `GetNormalizedRealmName`, `GetRaidRosterInfo`, `UnitIsConnected`, `UnitGroupRolesAssigned`, `UnitFactionGroup`, `GetGuildInfo`, `IsTrialAccount`, `IsVeteranTrialAccount` | B | derive from the roster and client spec |
+| Identity | `GetRaidRosterInfo`, `UnitIsConnected`, `UnitGroupRolesAssigned`, `UnitFactionGroup`, `GetGuildInfo`, `IsTrialAccount`, `IsVeteranTrialAccount` | B | derive from the roster and client spec |
 | Loot method events | `PARTY_LOOT_METHOD_CHANGED`, `ADDON_RESTRICTION_STATE_CHANGED` | B | dispatch from the scenario |
 | Widgets | `SetMaxBytes`, `SetMaxLetters`, `EditBox:SetEnabled`, `EnableKeyboard`, `EnableMouseWheel`, `CopyToClipboard` | A | implement the widget methods, delete the stub |
 | Input | `GetCurrentKeyBoardFocus`, `GetCursorPosition`, `IsShiftKeyDown`, `GetMouseFoci` | B | cursor, focus, and key state from the live session |

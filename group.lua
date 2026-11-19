@@ -25,16 +25,24 @@ local function readable(value)
 end
 ns.readable = readable
 
-local function realmOrDefault(realm)
-	realm = readable(realm)
-	if type(realm) == "string" and realm ~= "" then
-		return realm
+-- The local player's own server component as UnitFullName reports it, nil when unreadable. The
+-- internal normalized realm id is never used: it differs from the component names carry.
+local function ownServer()
+	if type(_G.UnitFullName) ~= "function" then
+		return nil
 	end
-	local normalized = _G.GetNormalizedRealmName and readable(GetNormalizedRealmName())
-	if type(normalized) == "string" and normalized ~= "" then
-		return normalized
+	local _, server = UnitFullName("player")
+	server = readable(server)
+	if type(server) == "string" and server ~= "" then
+		return server
 	end
 	return nil
+end
+
+-- Separator-insensitive comparison key: case folds and each hyphen or whitespace run is one hyphen,
+-- so "First Second" and "First-Second" compare equal.
+local function matchKey(text)
+	return (text:lower():gsub("[%s%-]+", "-"))
 end
 
 -- Canonical "Name-Realm" for a unit token, nil when unknown or sealed. UnitFullName keeps
@@ -48,14 +56,18 @@ function ns.fullName(token)
 	if type(name) ~= "string" or name == "" or name == "Unknown" then
 		return nil
 	end
-	realm = realmOrDefault(realm)
+	realm = readable(realm)
+	if type(realm) ~= "string" or realm == "" then
+		realm = ownServer()
+	end
 	if realm then
 		return name .. "-" .. realm
 	end
 	return name
 end
 
--- Canonical key of an arbitrary sender string: add the local realm to a bare name.
+-- Canonical key of an arbitrary name text: a hyphenated text is kept; a bare text names the roster
+-- member it resolves to, else takes the local server component.
 function ns.canonical(name)
 	if type(name) ~= "string" or name == "" then
 		return nil
@@ -63,13 +75,28 @@ function ns.canonical(name)
 	if name:find("-", 1, true) then
 		return name
 	end
-	local realm = realmOrDefault(nil)
-	return realm and (name .. "-" .. realm) or name
+	local member = ns.resolveSender(name)
+	if member then
+		return member.name
+	end
+	local server = ownServer()
+	return server and (name .. "-" .. server) or name
+end
+
+-- The comparison key of a text, with a bare text completed by the local server component.
+local function completedKey(name)
+	if name:find("-", 1, true) then
+		return matchKey(name)
+	end
+	local server = ownServer()
+	return matchKey(server and (name .. "-" .. server) or name)
 end
 
 function ns.sameCharacter(a, b)
-	a, b = ns.canonical(a), ns.canonical(b)
-	return a ~= nil and b ~= nil and a:lower() == b:lower()
+	if type(a) ~= "string" or type(b) ~= "string" or a == "" or b == "" then
+		return false
+	end
+	return matchKey(a) == matchKey(b) or completedKey(a) == completedKey(b)
 end
 
 function ns.bareName(name)
@@ -121,28 +148,45 @@ function ns.roster()
 	return members
 end
 
-function ns.isGroupMember(name)
-	if ns.sameCharacter(name, ns.playerName()) then
-		return true
+-- The group member a sender text names, as { name, token } with the canonical roster name, or nil.
+-- A text with a hyphen matches by comparison key; a text without one also matches the one member whose
+-- key starts with it (a bare first name). Two or more matches mean nobody, so a shared bare name is
+-- never guessed.
+function ns.resolveSender(text)
+	if type(text) ~= "string" or text == "" then
+		return nil
+	end
+	local key, bare = matchKey(text), not text:find("-", 1, true)
+	local me = ns.playerName()
+	local candidates = {}
+	if me then
+		candidates[1] = { name = me, token = "player" }
 	end
 	for _, member in ipairs(ns.roster()) do
-		if ns.sameCharacter(name, member.name) then
-			return true
+		if not (me and matchKey(member.name) == matchKey(me)) then
+			candidates[#candidates + 1] = member
 		end
 	end
-	return false
+	local found
+	for _, member in ipairs(candidates) do
+		local memberKey = matchKey(member.name)
+		if memberKey == key or (bare and memberKey:sub(1, #key + 1) == key .. "-") then
+			if found then
+				return nil
+			end
+			found = member
+		end
+	end
+	return found and { name = found.name, token = found.token } or nil
+end
+
+function ns.isGroupMember(name)
+	return ns.resolveSender(name) ~= nil
 end
 
 function ns.senderToken(name)
-	if ns.sameCharacter(name, ns.playerName()) then
-		return "player"
-	end
-	for _, member in ipairs(ns.roster()) do
-		if ns.sameCharacter(name, member.name) then
-			return member.token
-		end
-	end
-	return nil
+	local member = ns.resolveSender(name)
+	return member and member.token or nil
 end
 
 -- Trial accounts cannot send addon messages or override Blizzard's loot assignment.

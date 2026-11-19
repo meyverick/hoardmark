@@ -20,7 +20,7 @@ cargo -Zscript scripts/check.rs --quick
 | Suite | Covers |
 | --- | --- |
 | `test_engine`, `test_focus`, `test_widgets` | Adopted ui-craft engine: realm-clock palette blends, `Tween` easing, scale floor, nine-point placement bounds, spatial focus, legend stability |
-| `test_group` | Master Looter resolve (party id 0 is the player), the injected override, `Name-Realm` identity, trial refusal, forged senders |
+| `test_group` | Master Looter resolve (party id 0 is the player), the injected override, `Name-Server` identity, space-joined, hyphen and bare sender forms, the internal realm id never appended, trial refusal, forged senders |
 | `test_protocol`, `test_sync_tx` | Every kind round-trips, byte-level chunking, interleaved senders, tally coalescing, routing trust, pacing, backoff, request limits |
 | `test_cost`, `test_session` | The cost formula and every weight, epochs, merge adoption, keying and persistence, log order and window |
 | `test_mutations`, `test_envelopes` | Every mutation path, refusals, peers applying once, gap replay and watermarks, the `HDM1` codec, templates, a 100-member round trip |
@@ -69,4 +69,5 @@ Run with at least three characters, one on a controller if possible.
 8. **Throttle & restriction.** Test a 40-person group burst and encounter restriction pause/resume.
 9. **Paste & large round-trip.** Export Session and Archive via inline Envelope (`Copy` on controller) and import 100+ members cleanly.
 10. **INSTANCE_CHAT & trial accounts.** Confirm LFG draw propagation and read-only trial standings with zero Lua errors.
-11. **Palettes, Scale & Motion.** Pin `Auto / Dawn / Day / Dusk / Night` in **Settings** (`1.2s` palette blend, clock blends at 05:00/08:00/17:00/20:00), sweep **HUD Scale** (`70%..150%`, checking >= `9px` text floor + `1.5` pad first-run scale), toggle **TV Safe Margin** (`0% / 3.5% / 5%`), **Reduced Motion**, and **Reset Window Placements**.
+11. **Second-client identity.** With a second player in a party, then a raid, confirm the sender strings that `CHAT_MSG_ADDON` delivers on `PARTY` and `RAID` (space-joined `First Second` was observed on whisper, guild, and channel traffic), start a draw, have the other player declare, and check that the vote lands once and nothing is dropped as not a handshake respondent.
+12. **Palettes, Scale & Motion.** Pin `Auto / Dawn / Day / Dusk / Night` in **Settings** (`1.2s` palette blend, clock blends at 05:00/08:00/17:00/20:00), sweep **HUD Scale** (`70%..150%`, checking >= `9px` text floor + `1.5` pad first-run scale), toggle **TV Safe Margin** (`0% / 3.5% / 5%`), **Reduced Motion**, and **Reset Window Placements**.
