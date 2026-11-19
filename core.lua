@@ -14,7 +14,7 @@ ns.PROTOCOL = "HDM1"
 ns.LEGACY_PROTOCOL = "LRR1"
 ns.MAX_MESSAGE_BYTES = 255
 ns.DEFAULT_DURATION = 60
-ns.TIER = { NEED = "N", SPECS = "S", PROFESSION = "P", ROLL = "R" }
+ns.TIER = { NEED = "N", GREED = "G", ROLL = "R" }
 ns.RESULT_SUCCESS = 0
 
 -- Events that exist on every Forever build. A wrong name here would abort file load.

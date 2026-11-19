@@ -115,12 +115,10 @@ _G.IsInGroup = function(category)
 	end
 	return realIsInGroup()
 end
-fill("GetProfessions", function() end)
 fill("GetCurrentKeyBoardFocus", function() end)
 fill("GetCursorPosition", function()
 	return 0, 0
 end)
-fill("GetProfessionInfo", function() end)
 
 -- The client's codec, stood in for: serialization is an in-memory handle, compression reverses the
 -- bytes and base64 is hex. It proves Hoardmark's export and import flow, never the real codec.

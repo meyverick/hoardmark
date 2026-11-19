@@ -1,13 +1,13 @@
--- election.lua -- host-only winner election. Tier order Need > Specs > Profession > Roll; inside
--- Need/Specs/Profession the exact priority ratio comes first then the host roll; inside Roll the
--- roll comes first then the ratio; a hash over the draw id plus the tied names ends every tie.
+-- election.lua -- host-only winner election. Tier order Need > Greed > Roll. Inside Need the exact
+-- priority ratio comes first, then the host roll; inside Greed and Roll the host roll alone decides.
+-- A hash over the draw id plus the tied names ends every tie.
 
 local ns = _G.Hoardmark
 
 local election = {}
 ns.election = election
 
-local TIER_RANK = { N = 4, S = 3, P = 2, R = 1 }
+local TIER_RANK = { N = 3, G = 2, R = 1 }
 election.TIER_RANK = TIER_RANK
 
 -- Stable 31-bit string hash (draw id plus tied names); no creature or object GUID involved.
@@ -25,15 +25,11 @@ end
 
 -- Compare two tally rows of the same tier: negative when a ranks ahead of b.
 local function compareWithin(a, b)
-	local ratio = ns.session.compare(ledgerRow(a.voter), ledgerRow(b.voter))
-	if a.tier == "R" then
-		if a.roll ~= b.roll then
-			return a.roll > b.roll and -1 or 1
+	if a.tier == ns.TIER.NEED then
+		local ratio = ns.session.compare(ledgerRow(a.voter), ledgerRow(b.voter))
+		if ratio ~= 0 then
+			return -ratio
 		end
-		return -ratio
-	end
-	if ratio ~= 0 then
-		return -ratio
 	end
 	if a.roll ~= b.roll then
 		return a.roll > b.roll and -1 or 1

@@ -1,6 +1,6 @@
 -- votecard_view.lua -- the vote strip's layout and refresh, built on the native loot-roll shell
 -- (votecard_shell) and the tier icons (votecard_tiers): rarity socket, name inset with the note or
--- result line, a 2x2 tier grid, seconds plus casting bar plus Pass, and the docked IP tab. Every
+-- result line, a 2x2 grid of Need, Greed, Roll and Pass, the seconds plus casting bar, and the docked IP tab. Every
 -- control hangs off frame.content so the scenarios and tests keep their paths.
 
 local ns = _G.Hoardmark
@@ -18,7 +18,7 @@ local view = {
 ns.cardView = view
 
 local NAME_ROOM = 166
-local GRID = { N = { 266, -8 }, S = { 298, -8 }, P = { 266, -40 }, R = { 298, -40 }, X = { 282, -72 } }
+local GRID = { N = { 266, -8 }, G = { 298, -8 }, R = { 266, -40 }, X = { 298, -40 } }
 
 local function inset(parent, width, height, x, y)
 	local plate = CreateFrame("Frame", nil, parent, "InsetFrameTemplate")
@@ -90,10 +90,10 @@ local function layoutName(frame, hasLine)
 end
 
 local function buildTimer(frame, content)
-	frame.timerPlate = inset(content, 246, 24, 12, -76)
+	frame.timerPlate = inset(content, 314, 24, 12, -76)
 	frame.timerText = UIStyle.Text(frame.timerPlate, "number", "voice")
 	frame.timerText:SetPoint("LEFT", frame.timerPlate, "LEFT", 8, 0)
-	frame.bar = UIStyle.CreateBar(frame.timerPlate, 192, 10)
+	frame.bar = UIStyle.CreateBar(frame.timerPlate, 260, 10)
 	frame.bar:SetPoint("LEFT", frame.timerPlate, "LEFT", 46, 0)
 	frame.bar.spark:SetSize(18, 18)
 	frame.bar.spark.tint = "accent"
@@ -137,8 +137,7 @@ end
 local MIRROR = {
 	"tiers",
 	"need",
-	"specs",
-	"profession",
+	"greed",
 	"roll",
 	"pass",
 	"status",
@@ -238,7 +237,6 @@ function view.refresh()
 	-- SetFontObject (inside FitText) resets the colour to the font's own, so colour last.
 	frame.itemName:SetTextColor(UIStyle.Quality(quality or 1))
 	paintCost(frame, d.cost)
-	tiers.refreshArt(frame.tiers, d.tags)
 	tiers.paint(frame.tiers, card.tierState(d))
 	view.paintStatus()
 	ns.cardFocus.rebuild()

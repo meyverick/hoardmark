@@ -139,7 +139,8 @@ function wire.onValidate(_, fields)
 		return
 	end
 	local cost, tier = tonumber(fields[6]), fields[5]
-	local delta = (tier ~= ns.TIER.ROLL and cost and cost > 0) and ("+" .. cost .. " IP") or "free roll"
+	local charged = (tier == ns.TIER.NEED and cost and cost > 0) and cost or 0
+	local delta = ns.mut.deltaText(tier, charged)
 	local entry = {
 		epoch = epoch,
 		seq = seq,

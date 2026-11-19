@@ -1,10 +1,7 @@
 -- votecard_focus.lua -- controller and keyboard focus on the compact vote strip. Focus steps
--- in on card click and never on spawn. D-pad, arrows, or stick glide across the one tier row
--- (Need, Specs, Profession, Roll, Pass); PAD1 votes the focused tier, PADBACK enters Move mode,
--- and PAD2 / Escape only releases focus, leaving the strip on screen for mouse voting.
--- The tiers form a two-column grid (Need Specs / Profession Roll) with Pass centered below as one
--- merged control reachable by moving down from either column; moving up from Pass returns to the
--- column last visited.
+-- in on card click and never on spawn. D-pad, arrows, or stick walk the two-by-two tier grid
+-- (Need Greed / Roll Pass); PAD1 votes the focused tier, PADBACK enters Move mode, and PAD2 / Escape
+-- only releases focus, leaving the strip on screen for mouse voting.
 
 local ns = _G.Hoardmark
 local UIStyle, UIFocus = ns.UIStyle, ns.UIFocus
@@ -52,62 +49,15 @@ function focus.refreshLegend()
 	end
 end
 
--- Need, Specs, Profession, Roll fill the grid; Pass is one centered control below them, reached by
--- moving down from either column and returning up to the column last visited.
+-- Need, Greed, Roll, Pass in reading order fill the grid; the zone's two columns walk it.
 local function tierControls(frame)
 	local controls = {}
-	for _, key in ipairs({ "N", "S", "P", "R", "X" }) do
+	for _, key in ipairs({ "N", "G", "R", "X" }) do
 		if frame.tiers[key] then
 			controls[#controls + 1] = frame.tiers[key]
 		end
 	end
 	return controls
-end
-
--- Merged-last-row move for the 2-column tier zone: rows are N S / P R / X, so down from
--- either second-row column lands on Pass and up from Pass restores the last column.
-local function tierMove(zone, fm, dx, dy)
-	if dx ~= 0 then
-		local target = fm.index + dx
-		if target >= 1 and target <= #zone.controls then
-			local row = math.floor((fm.index - 1) / 2) + 1
-			local trow = math.floor((target - 1) / 2) + 1
-			if row == trow and row <= 2 then
-				fm:Focus(zone.controls[target])
-				zone.lastCol = ((target - 1) % 2) + 1
-			end
-		end
-		return true
-	end
-	if dy == 1 then
-		if fm.index == 5 then
-			local target = (zone.lastCol == 2) and 4 or 3
-			fm:Focus(zone.controls[target])
-			return true
-		end
-		if fm.index == 3 or fm.index == 4 then
-			local target = fm.index - 2
-			fm:Focus(zone.controls[target])
-			zone.lastCol = ((target - 1) % 2) + 1
-			return true
-		end
-		return true
-	end
-	if dy == -1 then
-		if fm.index == 1 or fm.index == 2 then
-			local target = fm.index + 2
-			fm:Focus(zone.controls[target])
-			zone.lastCol = ((target - 1) % 2) + 1
-			return true
-		end
-		if fm.index == 3 or fm.index == 4 then
-			zone.lastCol = ((fm.index - 1) % 2) + 1
-			fm:Focus(zone.controls[5])
-			return true
-		end
-		return true
-	end
-	return false
 end
 
 function focus.rebuild()
@@ -118,10 +68,6 @@ function focus.rebuild()
 	local keep = fm:Current()
 	fm.zones, fm.zone, fm.index = {}, 1, 1
 	fm:AddZone("tiers", tierControls(frame), 2)
-	local zone = fm.zones[1]
-	zone.move = function(self, dx, dy)
-		return tierMove(zone, self, dx, dy)
-	end
 	local def = frame.pass
 	for _, control in ipairs(fm.zones[1].controls) do
 		if control:IsEnabled() then

@@ -5,6 +5,10 @@ seed = 20261114
 start_epoch = 1794918600
 resolution = [1920, 1080]
 
+[class_specs]
+WARRIOR = ["Arms", "Fury", "Protection"]
+MAGE = ["Arcane", "Fire", "Frost"]
+
 [group]
 kind = "raid"
 leader = "Host"
@@ -16,6 +20,7 @@ name = "Host"
 class = "WARRIOR"
 kind = "user"
 addons = ["SimShim", "Hoardmark"]
+spec = "Fury"
 
 [[clients.items]]
 id = 19019
@@ -77,6 +82,17 @@ path = "HoardmarkTool.config.tags.specs.Warrior"
 action = "click"
 client = "Host"
 path = "HoardmarkTool.config.tags.professions.Mining"
+
+# Spec chips of one class, then the collectible choice: every rule is a plain button.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.config.tags.specGridWarrior.Fury"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.config.tags.collectBtn"
 
 [[steps]]
 action = "type"

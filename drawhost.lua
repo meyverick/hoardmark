@@ -6,8 +6,8 @@ local ns = _G.Hoardmark
 local host = {}
 ns.drawhost = host
 
-local VALID_TIERS = { N = true, S = true, P = true, R = true, X = true }
-local TIER_NAME = { N = "Need", S = "Specs", P = "Profession", R = "Roll", X = "Pass" }
+local VALID_TIERS = { N = true, G = true, R = true, X = true }
+local TIER_NAME = { N = "Need", G = "Greed", R = "Roll", X = "Pass" }
 host.TIER_NAME = TIER_NAME
 
 -- Declarations that arrive before the voter's HELLO: held per voter until presence
@@ -113,21 +113,13 @@ function host.start(item)
 		name = item.name,
 		quality = item.quality,
 		cost = item.cost,
-		tags = item.tags,
+		filter = item.filter,
 		note = item.note,
 		host = true,
 	})
 	ns.draw.respondents[ns.playerName()] = true
 	broadcast("START", ns.draw.fields())
-	say(
-		"Roll open for "
-			.. item.link
-			.. " ("
-			.. item.cost
-			.. " IP): Need, Specs, Profession or Roll in "
-			.. d.duration
-			.. "s"
-	)
+	say("Roll open for " .. item.link .. " (" .. item.cost .. " IP): Need, Greed or Roll in " .. d.duration .. "s")
 	if ns.dispatch then
 		ns.dispatch("DRAW_STARTED", d)
 	end
@@ -175,7 +167,7 @@ function host.accept(voter, tier, drawId)
 	if d.tally[voter] then
 		return false, "already declared"
 	end
-	if not ns.eligibility.hostAllows(d.tags, voter, tier) then
+	if not ns.eligibility.hostAllows(d.filter, voter, tier) then
 		return false, "ineligible tier"
 	end
 	local row = { voter = voter, tier = tier, roll = ns.draw.random(1, 100), order = d.order + 1 }
@@ -227,7 +219,7 @@ function host.lock()
 		local awarded = ns.mut.award(d.winner, d.winnerTier, d.cost, d.link)
 		if awarded then
 			broadcast("VALIDATE", ns.mutwire.validateFields(awarded, d.id, d.link))
-			local charge = awarded.charged > 0 and (awarded.charged .. " IP") or "free roll"
+			local charge = awarded.charged > 0 and (awarded.charged .. " IP") or "free"
 			say(d.winner .. " wins " .. d.link .. " with " .. TIER_NAME[d.winnerTier] .. " (" .. charge .. ")")
 			if ns.lootintake then
 				ns.lootintake.drop(d.link)
@@ -283,7 +275,7 @@ function host.cancel(cause)
 		name = d.name,
 		quality = d.quality,
 		cost = d.cost,
-		tags = { specs = d.tags.specs, professions = d.tags.professions },
+		filter = ns.filter.copy(d.filter),
 		note = d.note,
 	})
 	broadcast("CANCEL", { d.id, cause or "interrupted" })

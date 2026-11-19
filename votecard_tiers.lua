@@ -1,74 +1,38 @@
--- votecard_tiers.lua -- the strip's five tier icons: a pure art resolver plus the button builder and
--- painter. Need, Roll and Pass wear the native loot-roll icons, Specs the player's class crest and
--- Profession the matching profession icon; names and reasons live in tooltips, never on the icons.
+-- votecard_tiers.lua -- the strip's four tier icons: a pure art resolver plus the button builder and
+-- painter. Need, Greed, Roll and Pass each wear a distinct native loot-roll icon at one shared size;
+-- names, rules and the failed tests live in tooltips, never on the icons.
 
 local ns = _G.Hoardmark
 local UIStyle = ns.UIStyle
 
-local tiers = { ICON = 28, HIGHLIGHT = "lootroll-toast-icon-greed-highlight", CHECK = "lootroll-icon-checkmark" }
+local tiers = { ICON = 28, CHECK = "lootroll-icon-checkmark" }
 ns.cardTiers = tiers
 
--- The crest and profession icon sit in the minimap button's anti-aliased bronze ring. The 42 texel
--- atlas shows its outer outline across 36 texels and its opening across 27 (spike 1.2), so RING puts
--- the visible outer edge on the 28 unit footprint and MASK puts the art's edge under the inner line.
-tiers.RING_ATLAS = "UI-HUD-Minimap-Frame-Cycle"
-tiers.RING = tiers.ICON * 42 / 36
-tiers.MASK = 23
+tiers.FIELD = { N = "need", G = "greed", R = "roll", X = "pass" }
 
-tiers.FIELD = { N = "need", S = "specs", P = "profession", R = "roll", X = "pass" }
-
-local NATIVE = {
+-- Roll has no icon of its own in the native set; the disenchant icon reads "anyone, nothing you need".
+local ART = {
 	N = "lootroll-toast-icon-need-up",
-	R = "lootroll-toast-icon-greed-up",
+	G = "lootroll-toast-icon-greed-up",
+	R = "lootroll-toast-icon-disenchant-up",
 	X = "lootroll-toast-icon-pass-up",
 }
-local PROFESSION_FALLBACK = "lootroll-toast-icon-disenchant-up"
+local HIGHLIGHT = {
+	N = "lootroll-toast-icon-need-highlight",
+	G = "lootroll-toast-icon-greed-highlight",
+	R = "lootroll-toast-icon-disenchant-highlight",
+	X = "lootroll-toast-icon-pass-highlight",
+}
+local HIGHLIGHT_FALLBACK = "lootroll-toast-icon-greed-highlight"
 
 local function hasAtlas(name)
 	return name ~= nil and _G.C_Texture ~= nil and C_Texture.GetAtlasInfo ~= nil and C_Texture.GetAtlasInfo(name) ~= nil
 end
 
--- A token is a Forever class when CLASS_SORT_ORDER lists it; without that table the atlas check decides.
-local function knownClass(token)
-	local order = _G.CLASS_SORT_ORDER
-	if type(order) ~= "table" then
-		return true
-	end
-	for _, class in ipairs(order) do
-		if class == token then
-			return true
-		end
-	end
-	return false
-end
-
--- The art of one tier: { atlas = name } or { texture = FileDataID }. ctx: classToken, professionIcon.
-function tiers.art(key, ctx)
-	ctx = ctx or {}
-	if NATIVE[key] then
-		return { atlas = NATIVE[key] }
-	end
-	if key == "S" then
-		local atlas = ctx.classToken and knownClass(ctx.classToken) and ("classicon-" .. ctx.classToken:lower())
-		if atlas and hasAtlas(atlas) then
-			return { atlas = atlas }
-		end
-		return { atlas = NATIVE.R }
-	end
-	if ctx.professionIcon then
-		return { texture = ctx.professionIcon }
-	end
-	return { atlas = PROFESSION_FALLBACK }
-end
-
-local function paintArt(texture, art)
-	texture:SetTexCoord(0, 1, 0, 1)
-	if art.atlas then
-		texture:SetAtlas(art.atlas)
-	else
-		texture:SetTexture(art.texture)
-		texture:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-	end
+-- The art of one tier: { atlas = name, highlight = name }.
+function tiers.art(key)
+	local highlight = HIGHLIGHT[key]
+	return { atlas = ART[key], highlight = hasAtlas(highlight) and highlight or HIGHLIGHT_FALLBACK }
 end
 
 -- Tooltips open below the strip and its legend, or above it when the strip rests in the lower half.
@@ -90,31 +54,16 @@ local function build(content, card, tier)
 	local size = tiers.ICON
 	button:SetSize(size, size)
 	button.tier = tier.key
+	local art = tiers.art(tier.key)
 	button.art = button:CreateTexture(nil, "ARTWORK")
 	button.art:SetSize(size, size)
 	button.art:SetPoint("CENTER", button, "CENTER", 0, 0)
-	if tier.key == "S" or tier.key == "P" then
-		local mask = button.CreateMaskTexture and button.art.AddMaskTexture and button:CreateMaskTexture()
-		if mask then
-			button.art:SetSize(tiers.MASK, tiers.MASK)
-			mask:SetSize(tiers.MASK, tiers.MASK)
-			mask:SetPoint("CENTER", button.art, "CENTER", 0, 0)
-			mask:SetTexture(130924)
-			button.art:AddMaskTexture(mask)
-			button.mask = mask
-			if hasAtlas(tiers.RING_ATLAS) then
-				local ring = UIStyle.NoSnap(button:CreateTexture(nil, "OVERLAY", nil, 1))
-				ring:SetAtlas(tiers.RING_ATLAS)
-				ring:SetSize(tiers.RING, tiers.RING)
-				ring:SetPoint("CENTER", button, "CENTER", 0, 0)
-				button.ring = ring
-			end
-		end
-	end
+	button.art:SetAtlas(art.atlas)
 	button.highlight = button:CreateTexture(nil, "OVERLAY")
-	button.highlight:SetAtlas(tiers.HIGHLIGHT)
+	button.highlight:SetAtlas(art.highlight)
 	button.highlight:SetBlendMode("ADD")
 	button.highlight:SetAllPoints(button)
+	-- snap-ok: the resting value of the hover wash, set once at build
 	button.highlight:SetAlpha(0)
 	button.check = button:CreateTexture(nil, "OVERLAY", nil, 2)
 	button.check:SetAtlas(tiers.CHECK)
@@ -125,6 +74,7 @@ local function build(content, card, tier)
 		button:SetMotionScriptsWhileDisabled(true)
 	end
 	UIStyle.Interactive(button, function(self, hot)
+		-- snap-ok: `hot` is the eased hover value UIStyle.Interactive hands over each frame
 		self.highlight:SetAlpha(self:IsEnabled() and hot or 0)
 	end)
 	UIStyle.Pressable(button, button.art)
@@ -148,24 +98,13 @@ local function build(content, card, tier)
 	return button
 end
 
--- Build the five icons under `content`; returns them keyed by tier key.
+-- Build the four icons under `content`; returns them keyed by tier key.
 function tiers.build(content, card)
 	local buttons = {}
 	for _, tier in ipairs(card.TIERS) do
 		buttons[tier.key] = build(content, card, tier)
 	end
 	return buttons
-end
-
--- Choose the Specs crest and Profession icon for the current player and item.
-function tiers.refreshArt(buttons, tags)
-	local ctx = {
-		classToken = ns.eligibility.classToken("player"),
-		professionIcon = ns.eligibility.professionIcon(tags),
-	}
-	for key, button in pairs(buttons) do
-		paintArt(button.art, tiers.art(key, ctx))
-	end
 end
 
 -- Chosen shows the checkmark; disabled and unchosen dim; state comes from card.tierState.
@@ -177,11 +116,8 @@ function tiers.paint(buttons, state)
 		button:SetEnabled(s.enabled == true)
 		local dim = not s.enabled and not s.chosen
 		button.art:SetDesaturated(dim)
+		-- snap-ok: the dim paints a declared or locked state, repainted once per refresh
 		button.art:SetAlpha(dim and 0.4 or 1)
-		if button.ring then
-			button.ring:SetDesaturated(dim)
-			button.ring:SetAlpha(dim and 0.4 or 1)
-		end
 		button.check:SetShown(s.chosen == true)
 	end
 end

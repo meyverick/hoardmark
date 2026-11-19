@@ -102,6 +102,12 @@ action = "click"
 client = "Host"
 path = "HoardmarkTool.create.lootList.row1"
 
+# The Master Looter limits the item to Mages: Need and Greed then close for everyone else.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specs.Mage"
+
 [[steps]]
 action = "snapshot"
 client = "Host"
@@ -150,15 +156,15 @@ zoom = 2
 annotate = true
 backdrops = ["black", "grey", "white"]
 
-# A disabled tier explains itself on hover; the minimap button names the next press.
+# A disabled tier explains itself on hover: a Priest cannot Need an item limited to Mages.
 [[steps]]
 action = "hover"
-client = "Bob"
-path = "HoardmarkVoteCard.content.profession"
+client = "Cat"
+path = "HoardmarkVoteCard.content.need"
 
 [[steps]]
 action = "snapshot"
-client = "Bob"
+client = "Cat"
 name = "tier-tooltip"
 backdrops = ["black", "grey", "white"]
 
@@ -184,7 +190,7 @@ action = "snapshot"
 client = "Host"
 name = "minimap-tooltip"
 
-# Votes: Bob rolls Need, Cat takes Specs by controller focus plus confirm, the host takes Roll.
+# Votes: Bob (a Mage) takes Need, Cat takes Roll by controller focus plus confirm, the host takes Roll.
 # Unanimity auto-seals at once: no lock screen, no Validate button.
 [[steps]]
 action = "click"
@@ -204,7 +210,7 @@ zoom = 2
 annotate = true
 backdrops = ["black", "grey", "white"]
 
-# Cat walks the tier grid by controller: down to Profession (disabled but focusable), back up, then right to Specs.
+# Cat walks the tier grid by controller: steps in on Roll, up to Need (disabled but focusable), back down to Roll.
 [[steps]]
 action = "click"
 client = "Cat"
@@ -213,7 +219,7 @@ path = "HoardmarkVoteCard"
 [[steps]]
 action = "pad"
 client = "Cat"
-button = "PADDDOWN"
+button = "PADDUP"
 
 [[steps]]
 action = "snapshot"
@@ -234,12 +240,7 @@ backdrops = ["black", "grey", "white"]
 [[steps]]
 action = "pad"
 client = "Cat"
-button = "PADDUP"
-
-[[steps]]
-action = "pad"
-client = "Cat"
-button = "PADDRIGHT"
+button = "PADDDOWN"
 
 [[steps]]
 action = "pad"

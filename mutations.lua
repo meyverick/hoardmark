@@ -92,6 +92,14 @@ local function sealed(category, target, delta, reason, row)
 	return entry
 end
 
+-- The log text of an award: "+40 IP" for a charge, "free greed" or "free roll" for a free win.
+function mut.deltaText(tier, charged)
+	if charged > 0 then
+		return "+" .. charged .. " IP"
+	end
+	return tier == ns.TIER.GREED and "free greed" or "free roll"
+end
+
 -- Validate and award: charge the winner and log it. Allowed while the draw is still open.
 function mut.award(winner, tier, cost, link)
 	local why = refusal(true)
@@ -99,7 +107,7 @@ function mut.award(winner, tier, cost, link)
 		return nil, why
 	end
 	local epoch, seq, row, charged = ns.session.charge(winner, tier, cost)
-	local delta = charged > 0 and ("+" .. charged .. " IP") or "free roll"
+	local delta = mut.deltaText(tier, charged)
 	local entry = sealed("award", winner, delta, link, row)
 	return { epoch = epoch, seq = seq, row = row, charged = charged, entry = entry, tier = tier, cost = cost }
 end

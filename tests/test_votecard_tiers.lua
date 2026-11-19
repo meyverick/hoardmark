@@ -1,5 +1,5 @@
--- test_votecard_tiers.lua -- the strip's tier icons: art resolver, fallbacks, icon-only buttons,
--- and the chosen, dimmed and disabled paint states.
+-- test_votecard_tiers.lua -- the strip's four tier icons: art resolver, icon-only buttons of one
+-- footprint with no mask or ring, and the chosen, dimmed and disabled paint states.
 local S = assert(loadfile("tests/stub.lua"))()
 
 local function check(label, ok)
@@ -11,102 +11,50 @@ end
 local ns = S.fullLoad()
 local tiers, card = ns.cardTiers, ns.votecard
 
--- Native icons for Need, Roll and Pass.
+-- Four distinct native loot-roll icons.
 check("Need art", tiers.art("N").atlas == "lootroll-toast-icon-need-up")
-check("Roll art is the Greed icon", tiers.art("R").atlas == "lootroll-toast-icon-greed-up")
+check("Greed art", tiers.art("G").atlas == "lootroll-toast-icon-greed-up")
+check("Roll art is its own icon", tiers.art("R").atlas == "lootroll-toast-icon-disenchant-up")
 check("Pass art", tiers.art("X").atlas == "lootroll-toast-icon-pass-up")
-
--- Specs is the player's own class crest, one per Forever class.
-for _, class in ipairs(_G.CLASS_SORT_ORDER) do
-	check("Specs crest for " .. class, tiers.art("S", { classToken = class }).atlas == "classicon-" .. class:lower())
+local seen = {}
+for _, key in ipairs({ "N", "G", "R", "X" }) do
+	check("art is distinct for " .. key, not seen[tiers.art(key).atlas])
+	seen[tiers.art(key).atlas] = true
 end
-check(
-	"unknown class falls back to the Greed icon",
-	tiers.art("S", { classToken = "DEATHKNIGHT" }).atlas == "lootroll-toast-icon-greed-up"
-)
-check("missing class falls back to the Greed icon", tiers.art("S", {}).atlas == "lootroll-toast-icon-greed-up")
+check("each tier has its own highlight", tiers.art("N").highlight == "lootroll-toast-icon-need-highlight")
 S.atlases = {}
 check(
-	"missing crest atlas falls back to the Greed icon",
-	tiers.art("S", { classToken = "WARRIOR" }).atlas == "lootroll-toast-icon-greed-up"
+	"a missing highlight atlas falls back to Greed",
+	tiers.art("R").highlight == "lootroll-toast-icon-greed-highlight"
 )
 S.atlases = nil
-
--- Profession is the matching profession's icon, else the native Disenchant icon.
-check("profession icon texture", tiers.art("P", { professionIcon = 136248 }).texture == 136248)
-check("no match uses Disenchant", tiers.art("P", {}).atlas == "lootroll-toast-icon-disenchant-up")
+check("no Specs or Profession art remains", tiers.art("S").atlas == nil and tiers.art("P").atlas == nil)
 
 -- Buttons are icon-only, 28 units, with the checkmark and highlight children.
 local content = CreateFrame("Frame", nil, UIParent)
 local buttons = tiers.build(content, card)
+check("four buttons", buttons.N and buttons.G and buttons.R and buttons.X and not buttons.S and not buttons.P)
 for _, tier in ipairs(card.TIERS) do
 	local button = buttons[tier.key]
 	check(tier.key .. " is a 28 unit icon", button.width == 28 and button.height == 28)
 	check(tier.key .. " has no text label", button.label == nil and button.text == "")
 	check(tier.key .. " has art, highlight and checkmark", button.art and button.highlight and button.check)
+	check(tier.key .. " has no mask or ring", button.mask == nil and button.ring == nil)
+	check(tier.key .. " art keeps the full footprint", button.art.width == 28 and button.art.height == 28)
 end
 check(
-	"masks exist on S and P only",
-	buttons.S.mask ~= nil
-		and buttons.P.mask ~= nil
-		and buttons.N.mask == nil
-		and buttons.R.mask == nil
-		and buttons.X.mask == nil
+	"field names for the scenarios",
+	tiers.FIELD.N == "need" and tiers.FIELD.G == "greed" and tiers.FIELD.R == "roll" and tiers.FIELD.X == "pass"
 )
-check("masks use the TempPortraitAlphaMask", buttons.S.mask.texture == 130924 and buttons.P.mask.texture == 130924)
-check(
-	"rings exist on S and P only",
-	buttons.S.ring ~= nil
-		and buttons.P.ring ~= nil
-		and buttons.N.ring == nil
-		and buttons.R.ring == nil
-		and buttons.X.ring == nil
-)
--- The crest and profession icon wear the minimap button's atlas ring around a smaller masked art.
-for _, key in ipairs({ "S", "P" }) do
-	local b = buttons[key]
-	check(
-		key .. " ring is the minimap atlas at the ring size",
-		b.ring.atlas == "UI-HUD-Minimap-Frame-Cycle"
-			and b.ring.atlas == tiers.RING_ATLAS
-			and b.ring.width == tiers.RING
-			and b.ring.height == tiers.RING
-			and b.ring.points[1][1] == "CENTER"
-			and b.ring.texture == nil
-	)
-	check(key .. " ring renders unsnapped", b.ring.snap == false and b.ring.bias == 0)
-	check(
-		key .. " art and mask shrink to the ring opening",
-		b.art.width == tiers.MASK and b.mask.width == tiers.MASK and b.mask.points[1][2] == b.art
-	)
-end
-check("ring visible edge matches the 28 unit footprint", math.abs(tiers.RING * 36 / 42 - tiers.ICON) < 1e-9)
-check("native icons keep the full footprint", buttons.N.art.width == 28 and buttons.X.art.width == 28)
 do
 	local source = assert(io.open("votecard_tiers.lua")):read("*a")
-	check("tiers no longer use ring.tga", source:find("ring.tga", 1, true) == nil)
+	check(
+		"tiers carry no crest, profession, mask or ring code",
+		source:find("classicon", 1, true) == nil
+			and source:find("Mask", 1, true) == nil
+			and source:find("RING", 1, true) == nil
+	)
 end
-S.atlases = { ["lootroll-toast-icon-greed-highlight"] = true, ["lootroll-icon-checkmark"] = true }
-local ringless = tiers.build(CreateFrame("Frame", nil, UIParent), card)
-S.atlases = nil
-check(
-	"missing ring atlas leaves a masked icon with no ring",
-	ringless.S.mask ~= nil and ringless.S.ring == nil and ringless.P.mask ~= nil and ringless.P.ring == nil
-)
-local origCreate = _G.CreateFrame
-_G.CreateFrame = function(...)
-	local frame = origCreate(...)
-	frame.CreateMaskTexture = function()
-		return nil
-	end
-	return frame
-end
-local bare = tiers.build(CreateFrame("Frame", nil, UIParent), card)
-_G.CreateFrame = origCreate
-check(
-	"guard path leaves square icons with no ring",
-	bare.S.mask == nil and bare.S.ring == nil and bare.P.mask == nil and bare.P.ring == nil
-)
 
 -- Paint: no draw disables and dims everything; a declaration shows exactly one checkmark.
 tiers.paint(buttons, card.tierState(nil))
@@ -114,10 +62,9 @@ check(
 	"no draw dims every icon",
 	buttons.N.art.alpha == 0.4 and buttons.N.enabled == false and not buttons.N.check:IsShown()
 )
-check("a disabled tier's ring dims with its icon", buttons.S.ring.alpha == 0.4 and buttons.P.ring.alpha == 0.4)
 local d = {
 	phase = "open",
-	tags = { specs = {}, professions = {} },
+	filter = { specs = {}, professions = {} },
 	myTier = "R",
 }
 tiers.paint(buttons, card.tierState(d))
@@ -131,15 +78,22 @@ check(
 )
 d.myTier = nil
 tiers.paint(buttons, card.tierState(d))
-check("open undeclared enables eligible tiers at full strength", buttons.N.enabled and buttons.N.art.alpha == 1)
+check("open undeclared enables Need at full strength", buttons.N.enabled and buttons.N.art.alpha == 1)
 check(
-	"untagged Profession is disabled with its reason",
-	buttons.P.enabled == false and buttons.P.reason:find("no profession tag", 1, true) ~= nil
+	"an unrestricted item disables Greed with the Roll pointer",
+	buttons.G.enabled == false and buttons.G.reason:find("use Roll", 1, true) ~= nil and buttons.G.art.alpha == 0.4
 )
+check("Roll and Pass stay open", buttons.R.enabled and buttons.X.enabled)
+S.classes.player = "MAGE"
+d.filter = { specs = { "Warrior:All" }, professions = {} }
+tiers.paint(buttons, card.tierState(d))
 check(
-	"an enabled tier's ring is at full strength, a disabled one dims",
-	buttons.S.ring.alpha == 1 and buttons.P.ring.alpha == 0.4
+	"a class the item excludes loses Need and Greed with the reason",
+	not buttons.N.enabled and not buttons.G.enabled and buttons.N.reason:find("Needs Warrior", 1, true) ~= nil
 )
+check("Roll and Pass stay open then", buttons.R.enabled and buttons.X.enabled)
+
+-- Tooltip placement clears the legend plate.
 local tipStrip = CreateFrame("Frame", nil, UIParent)
 tipStrip.legendPlate = CreateFrame("Frame", nil, tipStrip)
 local tip = tiers.tipPlacement(tipStrip)
@@ -147,6 +101,12 @@ check(
 	"tooltip placement clears the legend plate",
 	tip.point == "TOP" and tip.relativePoint == "BOTTOM" and tip.y == -(ns.cardShell.legendDepth() + 10)
 )
+
+-- Every tier names itself in its tooltip.
+for key, name in pairs({ N = "Need", G = "Greed", R = "Roll", X = "Pass" }) do
+	check(name .. " has a tooltip entry", ns.tooltips.TIER[key] and ns.tooltips.TIER[key][1] == name)
+end
+check("no Specs or Profession tooltip entry", ns.tooltips.TIER.S == nil and ns.tooltips.TIER.P == nil)
 
 print = S.realPrint
 io.write("test_votecard_tiers ok\n")

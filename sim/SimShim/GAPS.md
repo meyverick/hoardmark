@@ -10,7 +10,10 @@ row may defer to an in-game check.
 
 Closed: `GetAverageItemLevel` and `C_AddOns.GetAddOnMetadata` now come from the simulator (the scenario's
 per-client `item_level` and the loaded manifests), and `sim/scenarios/standings-ilvl.toml` renders the
-numeric item level cells with them.
+numeric item level cells with them. Also closed: `GetProfessions`, `GetProfessionInfo`, `IsPlayerSpell`, the
+spec queries (`C_SpecializationInfo`, `GetSpecializationInfoForClassID`), and the mount, toy, and heirloom
+queries come from the simulator, answering from the per-client `spec`, `professions`, `known_spells`, and
+`collected` fields, the item `collectible` kind, and the scenario `class_specs` table.
 
 ## Approximations (class C)
 
@@ -27,7 +30,7 @@ numeric item level cells with them.
 | Items | `C_Item.GetItemInfo` dummies, `C_Item.GetItemInventoryTypeByID`, `C_Item.GetItemIconByID`, `C_Item.GetItemInfoInstant` stat overrides, `GET_ITEM_INFO_RECEIVED` | B | extend the item fixtures (a new fixture field is a contract change: propose it) |
 | Chat | `INSTANCE_CHAT`, `IsInGroup(category)` arguments | A | implement in the simulator, delete the `IsInGroup` stand-in |
 | Codec | `C_EncodingUtil` | A | implement in the simulator, delete the shim table |
-| Professions | `C_SkillInfo`, `GetProfessions`, `GetProfessionInfo`, `C_TradeSkillUI.GetProfessionSkillLineID`, `SKILL_LINES_CHANGED` | B | profession fixtures (contract change: propose) |
+| Professions | `C_SkillInfo`, `C_TradeSkillUI.GetProfessionSkillLineID`, `SKILL_LINES_CHANGED` | B | derive from the client's declared professions (`GetProfessions` and `GetProfessionInfo` now come from the simulator) |
 | Loot window | `GetNumLootItems`, `GetLootSlotLink`, `LOOT_OPENED`, `LOOT_CLOSED` | B | loot fixtures (contract change: propose); `/simloot` stays as a test control |
 | Combat state | `UnitAffectingCombat`, `InCombatLockdown` state, `PLAYER_REGEN_*` | B | derive from scenario state; `/simcombat` stays as a test control |
 | Identity | `UnitFullName`, `GetNormalizedRealmName`, `GetRaidRosterInfo`, `UnitIsConnected`, `UnitGroupRolesAssigned`, `UnitFactionGroup`, `GetGuildInfo`, `IsTrialAccount`, `IsVeteranTrialAccount` | B | derive from the roster and client spec |

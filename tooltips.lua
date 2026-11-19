@@ -7,10 +7,9 @@ local tips = {}
 ns.tooltips = tips
 
 tips.TIER = {
-	N = { "Need", "You will use this item. Highest priority tier; ties go to the higher PR." },
-	S = { "Specs", "An item for your class as tagged by the Master Looter. Ranked by PR." },
-	P = { "Profession", "For crafters holding a tagged profession. Ranked by PR." },
-	R = { "Roll", "A plain 1-100 roll. Free: a Roll win costs no IP." },
+	N = { "Need", "Highest tier, for players who can use this item. Ranked by priority (PR). Costs IP when you win." },
+	G = { "Greed", "A free roll for players who can use this item. Any Need ranks above it." },
+	R = { "Roll", "A free roll open to everyone. Ranked below Need and Greed." },
 	X = { "Pass", "You give up this item. Always available and costs no IP." },
 }
 

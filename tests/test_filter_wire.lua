@@ -1,0 +1,123 @@
+-- test_filter_wire.lua -- the filter on the wire (START/STATE fields, QUEUESTATE records), the saved
+-- queue migration from 0.1.x tags, and a peer that never trusts what it reads.
+local S = assert(loadfile("tests/stub.lua"))()
+
+local function check(label, ok)
+	if not ok then
+		error("FAIL: " .. label, 2)
+	end
+end
+
+local ns = S.fullLoad()
+S.setGroup({ "Alice" })
+local filter = ns.filter
+
+local full = assert(filter.normalize({
+	specs = { "Warrior:Arms", "Mage:All" },
+	professions = { "Blacksmithing" },
+	recipe = { spell = 3100, skill = 250 },
+	collect = "mount",
+}))
+
+-- START and STATE: the filter has four fixed fields, tally rows start at field 17.
+local d = ns.draw.open({
+	id = "1:1",
+	epoch = 1,
+	link = "[X]",
+	itemId = 19019,
+	cost = 40,
+	filter = full,
+	note = "n",
+	host = true,
+})
+ns.draw.addRow({ voter = "Alice-Realm", tier = "G", roll = 17, order = 1 })
+local fields = ns.draw.fields("nonce")
+check("fixed layout is sixteen fields then rows", #fields == 17 and fields[17] == "Alice-Realm~G~17~1")
+check("specs travel as a comma list", fields[7] == "Mage:All,Warrior:Arms")
+check(
+	"professions, recipe and collect travel in order",
+	fields[8] == "Blacksmithing" and fields[9] == "3100:250" and fields[10] == "mount"
+)
+check("note and phase follow the filter", fields[11] == "n" and fields[12] == "open")
+local parsed = ns.draw.fromFields(fields)
+check("the filter reads back equal", filter.equal(parsed.filter, full))
+check(
+	"note, phase, winner and rows read back",
+	parsed.note == "n"
+		and parsed.phase == "open"
+		and parsed.winner == nil
+		and #parsed.rows == 1
+		and parsed.rows[1].tier == "G"
+)
+check(
+	"an empty filter has empty wire fields",
+	select(1, filter.toWire(filter.empty())) == "" and select(4, filter.toWire(filter.empty())) == ""
+)
+ns.draw.clear()
+
+-- A peer never trusts the wire: a filter that fails normalization reads as the empty filter.
+local bad = { unpack(fields) }
+bad[8] = "Cooking"
+check("a secondary profession on the wire reads as empty", filter.isEmpty(ns.draw.fromFields(bad).filter))
+bad = { unpack(fields) }
+bad[10] = "dragon"
+check("an unknown collectible on the wire reads as empty", filter.isEmpty(ns.draw.fromFields(bad).filter))
+bad = { unpack(fields) }
+bad[9] = "junk"
+check("a junk recipe on the wire drops the recipe", ns.draw.fromFields(bad).filter.recipe == nil)
+
+-- QUEUESTATE records carry the filter too.
+ns.queue.replace({})
+assert(ns.queue.add({
+	link = "[Sword]",
+	itemId = 19019,
+	name = "Sword",
+	quality = 4,
+	cost = 40,
+	filter = full,
+	note = "tank",
+}))
+local queueFields = ns.sync.queueFields("n")
+check("a record has ten fields", #queueFields == 3 + ns.sync.QUEUE_FIELDS and ns.sync.QUEUE_FIELDS == 10)
+local read = ns.sync.readQueue(queueFields)
+check("the queued filter reads back equal", filter.equal(read.items[1].filter, full))
+check(
+	"note, name and quality follow",
+	read.items[1].note == "tank" and read.items[1].name == "Sword" and read.items[1].quality == 4
+)
+
+-- Saved queue entries from 0.1.x carry tags and load once as an equal filter.
+ns.session.state.queueSchema = nil
+ns.session.state.queue = {
+	{
+		uid = "old.1",
+		link = "[Old]",
+		itemId = 5,
+		cost = 10,
+		tags = { specs = { "Mage:All" }, professions = { "Mining" } },
+		note = "old",
+	},
+	{
+		uid = "old.2",
+		link = "[Older]",
+		itemId = 6,
+		cost = 10,
+		tags = { specs = {}, professions = { "Cooking" } },
+		note = "",
+	},
+}
+local list = ns.queue.list()
+check(
+	"a tags entry becomes the same filter",
+	list[1].filter.specs[1] == "Mage:All" and list[1].filter.professions[1] == "Mining" and list[1].tags == nil
+)
+check("an invalid saved entry becomes the empty filter", filter.isEmpty(list[2].filter) and list[2].tags == nil)
+check("the migration is recorded on the profile", ns.session.state.queueSchema == 2)
+list[1].filter.specs[1] = "Druid:All"
+check("a second load is a no-op", ns.queue.list()[1].filter.specs[1] == "Druid:All")
+
+-- A requeued item keeps its filter.
+local entry = assert(ns.queue.add({ link = "[New]", itemId = 7, cost = 5, filter = full }))
+check("the queue copies the filter", entry.filter ~= full and filter.equal(entry.filter, full))
+
+S.realPrint("test_filter_wire ok")

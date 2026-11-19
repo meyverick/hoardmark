@@ -62,7 +62,7 @@ check(
 )
 check(
 	"socket shows the cost and the template badge",
-	page.socket.cost.text == create.socketed.cost .. " IP" and page.socket.badge.text == "No template yet"
+	page.socket.cost.text == create.socketed.cost .. " IP" and page.socket.badge.text == "Default"
 )
 check(
 	"start is blocked with a socketed item",
@@ -122,12 +122,12 @@ page.tags.professions.Mining:Click()
 page.tags.note:SetText("tank first")
 check(
 	"chips toggle and summarize",
-	page.tags:GetTags().specs[1] == "Warrior:All" and page.tags.summary.text:find("Warrior", 1, true) ~= nil
+	page.tags:GetFilter().specs[1] == "Warrior:All" and page.tags.summary.text:find("Warrior", 1, true) ~= nil
 )
 local entry = assert(create.queueRoll())
 check(
 	"queued with the configuration",
-	ns.queue.count() == 1 and entry.tags.specs[1] == "Warrior:All" and entry.note == "tank first"
+	ns.queue.count() == 1 and entry.filter.specs[1] == "Warrior:All" and entry.note == "tank first"
 )
 check("the socket clears after queuing", create.socketed == nil and page.queueLabel.text == "Roll queue (1 queued)")
 check(
@@ -137,9 +137,9 @@ check(
 page.lootList:RowForIndex(1):Click()
 check(
 	"the template restores on socket",
-	page.tags:GetNote() == "tank first" and page.tags:GetTags().specs[1] == "Warrior:All"
+	page.tags:GetNote() == "tank first" and page.tags:GetFilter().specs[1] == "Warrior:All"
 )
-check("badge names the saved template", page.socket.badge.text == "Saved template")
+check("badge names the customized item", page.socket.badge.text == "Customized")
 for _, when in ipairs({ "bound", "repainted" }) do -- loot, queue and socket names, then after a repaint
 	local l1, l2, q1 = page.lootList:RowForIndex(1), page.lootList:RowForIndex(2), page.queueList:RowForIndex(1)
 	local ok = named(l1.text, 4, "Thunder...") and named(l2.text, 2, "Axe") and named(q1.text, 4, "Thunderfury")
@@ -164,7 +164,7 @@ do
 	)
 end
 create.clear()
-check("clear resets the socket and tags", create.socketed == nil and #page.tags:GetTags().specs == 0)
+check("clear resets the socket and tags", create.socketed == nil and #page.tags:GetFilter().specs == 0)
 
 -- Gamepad ScrollList focus moves across loot rows seamlessly.
 do
@@ -287,7 +287,7 @@ check("save overwrites the template", ns.templates.get(19019).note == "mages" an
 check("save syncs the matching socket", create.socketed.note == "mages" and create.page.tags:GetNote() == "mages")
 cpage.forget:Click()
 check("forget clears the template", ns.templates.get(19019) == nil and cpage.toast.text == "Forgotten")
-check("forget resets the matching socket", create.socketed.note == "" and #create.socketed.tags.specs == 0)
+check("forget resets the matching socket", create.socketed.note == "" and #create.socketed.filter.specs == 0)
 cpage.scripts.OnUpdate(cpage, 4)
 check("toast fades", cpage.toast.text == "")
 cfg.selected = nil

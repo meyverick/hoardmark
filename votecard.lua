@@ -9,8 +9,7 @@ ns.votecard = card
 
 card.TIERS = {
 	{ key = "N", label = "Need" },
-	{ key = "S", label = "Specs" },
-	{ key = "P", label = "Profession" },
+	{ key = "G", label = "Greed" },
 	{ key = "R", label = "Roll" },
 	{ key = "X", label = "Pass" },
 }
@@ -89,20 +88,17 @@ function card.vote(tier)
 	return ok, why
 end
 
--- Which tiers the player may press and why not. Pass is always available while live.
+-- Which tiers the player may press and why not. Roll and Pass are always available while live.
 function card.tierState(d)
 	if not d then
 		return {
 			N = { enabled = false },
-			S = { enabled = false },
-			P = { enabled = false },
+			G = { enabled = false },
 			R = { enabled = false },
 			X = { enabled = false },
 		}
 	end
-	local tiers, reasons =
-		ns.eligibility.tiers(d.tags, ns.eligibility.classToken("player"), ns.eligibility.heldProfessions())
-	tiers.X, reasons.X = true, nil
+	local tiers, reasons = ns.eligibility.tiers(d.filter, ns.eligibilityFacts.read(), d.itemId)
 	local live = d.phase == "open" and not ns.draw.frozen and d.myTier == nil
 	local state = {}
 	for _, tier in ipairs(card.TIERS) do

@@ -86,16 +86,17 @@ check(
 check("nine profession chips", #chips.professionEntries() == 9)
 check(
 	"tag panel summary",
-	ns.tagpanel.summary({ specs = {}, professions = { "Mining" } }) == "Specs: All Specs   Prof: Mining"
+	ns.tagpanel.summary({ specs = {}, professions = { "Mining" } }) == "Classes: Any   Professions: Mining"
 )
 do
 	local host = CreateFrame("Frame", nil, UIParent)
 	local tp = ns.tagpanel.create(host, 486, { rows = 3 })
 	local ctrls = ns.tagpanel.controls(tp)
 	check(
-		"tagpanel exposes all 18 chips plus note without wheel script",
-		#ctrls == 19
-			and ctrls[19] == tp.note
+		"tagpanel exposes 18 chips, the collectible button and the note without wheel script",
+		#ctrls == 20
+			and ctrls[19] == tp.collectBtn
+			and ctrls[20] == tp.note
 			and tp.specs.scripts.OnMouseWheel == nil
 			and tp.professions.scripts.OnMouseWheel == nil
 	)

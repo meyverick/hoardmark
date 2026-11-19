@@ -1,4 +1,4 @@
--- test_eligibility.lua -- tier gating, professions, host class validation, announcer chat lines.
+-- test_eligibility.lua -- the shared Need and Greed filter, tier gating, host class check, local facts.
 local S = assert(loadfile("tests/stub.lua"))()
 
 local function check(label, ok)
@@ -8,148 +8,171 @@ local function check(label, ok)
 end
 
 local ns = S.fullLoad()
-local elig = ns.eligibility
+local elig, filter = ns.eligibility, ns.filter
 
--- Untagged enables all Specs; Need and Roll always on; Profession needs a tag.
-local tiers, reasons = elig.tiers({ specs = {}, professions = {} }, "MAGE", {})
-check("untagged enables Specs for every class", tiers.S and tiers.N and tiers.R and not tiers.P)
-check("profession reason without tags", reasons.P:find("no profession tag", 1, true) ~= nil)
-tiers = elig.tiers(nil, nil, nil)
-check("nil tags behave as untagged", tiers.S and tiers.N and tiers.R)
+local function f(fields)
+	local out = filter.empty()
+	for key, value in pairs(fields or {}) do
+		out[key] = value
+	end
+	return out
+end
 
--- Class tags gate Specs; the reason names the classes.
-tiers, reasons = elig.tiers({ specs = { "Warrior:Arms", "Warrior:Fury" } }, "MAGE", {})
-check("excluded class loses Specs", tiers.S == false and reasons.S:find("Warrior:Arms", 1, true) ~= nil)
-tiers = elig.tiers({ specs = { "Warrior:Arms" } }, "WARRIOR", {})
-check("tagged class keeps Specs", tiers.S == true)
-tiers = elig.tiers({ specs = { "Death Knight:Blood" } }, "DEATHKNIGHT", {})
-check("class names normalise spaces", tiers.S == true)
-tiers = elig.tiers({ specs = { "Warrior:Arms" } }, nil, {})
-check("unknown class fails closed", tiers.S == false)
+local function facts(fields)
+	local out = { classToken = "MAGE", professions = {} }
+	for key, value in pairs(fields or {}) do
+		out[key] = value
+	end
+	return out
+end
 
--- Profession tier: held primary profession required.
-tiers, reasons = elig.tiers({ professions = { "Mining" } }, "MAGE", { Skinning = true })
-check("missing profession disables the tier", tiers.P == false and reasons.P:find("Mining", 1, true) ~= nil)
-tiers = elig.tiers({ professions = { "Mining" } }, "MAGE", { Mining = true })
-check("held profession enables the tier", tiers.P == true)
-tiers = elig.tiers({ professions = { "Mining" } }, "MAGE", nil)
-check("host trusts self-attested profession tags", tiers.P == true)
+-- Roll and Pass are always open; an empty filter opens Need and closes Greed with a pointer to Roll.
+local tiers, reasons = elig.tiers(filter.empty(), facts())
+check("unrestricted: Need, Roll, Pass open", tiers.N and tiers.R and tiers.X)
+check("unrestricted: Greed closed and points to Roll", tiers.G == false and reasons.G:find("use Roll", 1, true) ~= nil)
+tiers = elig.tiers(nil, facts())
+check("a nil filter is unrestricted", tiers.N and not tiers.G)
 
--- Self-attested scan: primary names only, secondary skills and headers never match.
-S.professions = { "Mining", "Cooking" }
-local held = elig.heldProfessions()
-check("primary profession held", held.Mining == true)
-check("secondary skill never matches", held.Cooking == nil)
-S.professions = { "Professions", "Blacksmithing" } -- a collapsed header name in slot one
-held = elig.heldProfessions()
-check("skill headers never match", held.Professions == nil and held.Blacksmithing == true)
-S.professions = {}
-check("no professions", next(elig.heldProfessions()) == nil)
-local original = GetProfessions
-GetProfessions = nil
-check("missing API yields an empty set", next(elig.heldProfessions()) == nil)
-check("missing API yields no profession icon", elig.professionIcon({ professions = { "Mining" } }) == nil)
-GetProfessions = original
+-- Class rule: class key, spec key with a readable spec, spec key without one.
+local warrior = f({ specs = { "Warrior:All" } })
+tiers, reasons = elig.tiers(warrior, facts({ classToken = "MAGE" }))
+check("another class loses Need and Greed", not tiers.N and not tiers.G and tiers.R and tiers.X)
+check("the reason names the class", reasons.N:find("Needs Warrior", 1, true) ~= nil and reasons.G == reasons.N)
+tiers = elig.tiers(warrior, facts({ classToken = "WARRIOR" }))
+check("the class passes", tiers.N and tiers.G)
+local arms = f({ specs = { "Warrior:Arms" } })
+check("matching spec passes", elig.tiers(arms, facts({ classToken = "WARRIOR", specName = "Arms" })).G)
+check("matching spec ignores case", elig.tiers(arms, facts({ classToken = "WARRIOR", specName = "arms" })).G)
+check("another spec fails", not elig.tiers(arms, facts({ classToken = "WARRIOR", specName = "Fury" })).G)
+tiers, reasons = elig.tiers(arms, facts({ classToken = "WARRIOR" }))
+check("an unreadable spec does not pass and says so", not tiers.N and reasons.N == "Could not check your spec")
+check("Roll and Pass stay open then", tiers.R and tiers.X)
+check(
+	"another rule still counts when the spec is unreadable",
+	elig.tiers(f({ specs = { "Warrior:Arms", "Warrior:All" } }), facts({ classToken = "WARRIOR" })).G
+)
+check(
+	"class names normalise spaces",
+	elig.tiers(f({ specs = { "Death Knight:All" } }), facts({ classToken = "DEATHKNIGHT" })).N
+)
+tiers, reasons = elig.tiers(warrior, facts({ classToken = false }))
+check("an unreadable class fails closed", not tiers.N and reasons.N == "Could not check your class")
 
--- Profession icon: the held profession the item's tags name, nothing otherwise.
-S.professions = { "Mining", "Skinning" }
-S.professionIcons = { Mining = 136248, Skinning = 134366 }
-check("matching held profession gives its icon", elig.professionIcon({ professions = { "Mining" } }) == 136248)
-check("second slot matches too", elig.professionIcon({ professions = { "Alchemy", "Skinning" } }) == 134366)
-check("untagged item has no profession icon", elig.professionIcon({ professions = {} }) == nil)
-check("nil tags have no profession icon", elig.professionIcon(nil) == nil)
-check("held but untagged profession has no icon", elig.professionIcon({ professions = { "Tailoring" } }) == nil)
-S.professions, S.professionIcons = {}, nil
+-- Profession rule: held primary profession; the recipe rule adds skill and not-yet-known.
+local mining = f({ professions = { "Mining" } })
+check("holder passes", elig.tiers(mining, facts({ professions = { Mining = 1 } })).G)
+tiers, reasons = elig.tiers(mining, facts({ professions = { Skinning = 50 } }))
+check("a non-holder fails with the profession named", not tiers.N and reasons.N == "Needs Mining")
+local recipe = f({ professions = { "Blacksmithing" }, recipe = { spell = 3100, skill = 250 } })
+local known = false
+local function smith(rank)
+	return facts({
+		professions = { Blacksmithing = rank },
+		knowsSpell = function()
+			return known
+		end,
+	})
+end
+tiers, reasons = elig.tiers(recipe, smith(100))
+check("skill too low fails", not tiers.N and reasons.N == "Needs Blacksmithing skill 250")
+known = true
+tiers, reasons = elig.tiers(recipe, smith(300))
+check("a known recipe fails", not tiers.N and reasons.N == "Already learned")
+known = false
+check("a learnable recipe passes", elig.tiers(recipe, smith(300)).G)
+tiers, reasons = elig.tiers(recipe, facts({ professions = { Blacksmithing = 300 } }))
+check("no spell API fails and says so", not tiers.N and reasons.N == "Could not check your recipes")
+known = nil
+check("an unanswered spell check does not pass", not elig.tiers(
+	recipe,
+	facts({
+		professions = { Blacksmithing = 300 },
+		knowsSpell = function()
+			return nil
+		end,
+	})
+).N)
 
--- Host validation uses the roster's class, fails closed when sealed.
+-- Collectible rule.
+local mount = f({ collect = "mount" })
+local function owner(value)
+	return facts({
+		owns = function()
+			return value
+		end,
+	})
+end
+check("an unowned collectible passes", elig.tiers(mount, owner(false)).G)
+tiers, reasons = elig.tiers(mount, owner(true))
+check("an owned collectible fails", not tiers.N and reasons.N == "Already collected")
+tiers, reasons = elig.tiers(mount, owner(nil))
+check("an unanswerable collectible does not pass", not tiers.N and reasons.N == "Could not check your collection")
+
+-- Gear: Need reads `wear` (usable now, current level); Greed reads the class keys (expected wearer).
+local gear = f({ specs = { "Druid:All" }, collect = "wear" })
+local function usable(value, class)
+	return facts({
+		classToken = class or "DRUID",
+		canUse = function()
+			return value
+		end,
+	})
+end
+tiers, reasons = elig.tiers(gear, usable(true))
+check("a usable item opens Need and Greed", tiers.N and tiers.G)
+tiers, reasons = elig.tiers(gear, usable(false))
+check(
+	"an item above the level closes Need but Greed follows the class",
+	not tiers.N and tiers.G and reasons.N == "Cannot use this item yet"
+)
+tiers = elig.tiers(gear, usable(true, "MAGE"))
+check("another class can Need only what its client says is wearable", tiers.N and not tiers.G)
+tiers, reasons = elig.tiers(gear, usable(nil))
+check(
+	"an unanswerable wear check does not pass Need",
+	not tiers.N and reasons.N == "Could not check whether you can use this"
+)
+tiers = elig.tiers(f({ collect = "wear" }), usable(false))
+check("a wear filter with no class key gives Greed the wear check", not tiers.N and not tiers.G)
+check("a wear filter is trusted for Need", elig.hostAllows(gear, "Mage-Realm", "N"))
+check("a wear filter class-checks Greed", elig.hostAllows(gear, "Mage-Realm", "G") == false)
+
+-- Any rule passes.
+local mixed = f({ specs = { "Warrior:All" }, professions = { "Mining" } })
+check("the profession rule rescues a failed class rule", elig.tiers(mixed, facts({ professions = { Mining = 1 } })).N)
+tiers, reasons = elig.tiers(mixed, facts())
+check("both failing lists both reasons", not tiers.N and reasons.N == "Needs Warrior; Needs Mining")
+
+-- Host check: class-only filters verify the roster class; everything else is trusted.
 S.setGroup({ "Warrior", "Mage" }, {})
 S.classes = { party1 = "WARRIOR", party2 = "MAGE" }
-local tags = { specs = { "Warrior:Arms" }, professions = { "Mining" } }
-check("host allows tagged class Specs", elig.hostAllows(tags, "Warrior-Realm", "S"))
-check("host drops other class Specs", not elig.hostAllows(tags, "Mage-Realm", "S"))
 check(
-	"host always allows Need and Roll",
-	elig.hostAllows(tags, "Mage-Realm", "N") and elig.hostAllows(tags, "Mage-Realm", "R")
+	"Roll and Pass always allowed",
+	elig.hostAllows(warrior, "Mage-Realm", "R") and elig.hostAllows(warrior, "Mage-Realm", "X")
 )
-check("host allows profession with a tag", elig.hostAllows(tags, "Mage-Realm", "P"))
-check("untagged draw drops Profession", not elig.hostAllows({ specs = {}, professions = {} }, "Mage-Realm", "P"))
-check("untagged draw allows Specs without a class read", elig.hostAllows({}, "Nobody-Realm", "S"))
-check("unknown voter class fails closed on tagged Specs", not elig.hostAllows(tags, "Nobody-Realm", "S"))
+check(
+	"class-only: tagged class allowed",
+	elig.hostAllows(warrior, "Warrior-Realm", "N") and elig.hostAllows(warrior, "Warrior-Realm", "G")
+)
+check(
+	"class-only: other class dropped",
+	not elig.hostAllows(warrior, "Mage-Realm", "N") and not elig.hostAllows(warrior, "Mage-Realm", "G")
+)
+check("a profession rule is trusted", elig.hostAllows(mixed, "Mage-Realm", "N"))
+check("a collectible rule is trusted", elig.hostAllows(mount, "Mage-Realm", "G"))
+check(
+	"unrestricted: Need allowed, Greed dropped",
+	elig.hostAllows(filter.empty(), "Mage-Realm", "N") and not elig.hostAllows(filter.empty(), "Mage-Realm", "G")
+)
+check(
+	"unknown tier dropped",
+	not elig.hostAllows(warrior, "Warrior-Realm", "S") and not elig.hostAllows(warrior, "Warrior-Realm", "P")
+)
+check("an unknown voter fails closed on a class-only filter", not elig.hostAllows(warrior, "Nobody-Realm", "N"))
 local sealed = S.sealed()
 UnitClass = function()
 	return sealed, sealed
 end
-check("sealed class read fails closed", not elig.hostAllows(tags, "Warrior-Realm", "S"))
+check("a sealed roster class fails closed", not elig.hostAllows(warrior, "Warrior-Realm", "N"))
 
--- Announcer: byte ceiling, atomic links, doubled pipes, paced bursts.
-local announcer = ns.announcer
-local link = "|cff0070dd|Hitem:19019::::::::60:::::|h[Thunderfury, Blessed Blade of the Windseeker]|h|r"
-local function balanced(line)
-	local function count(pattern)
-		local _, n = line:gsub(pattern, "")
-		return n
-	end
-	local stripped = line:gsub("||", "")
-	local function c(pattern)
-		local _, n = stripped:gsub(pattern, "")
-		return n
-	end
-	return c("|H") == c("|h") / 2 and c("|c") == c("|r")
-end
-local lines = announcer.lines("Winner " .. link .. " goes to Meyverick with Need for 140 IP")
-check("short announcement is one line", #lines == 1 and lines[1]:sub(1, 12) == "[Hoardmark] ")
-check("short line balanced", balanced(lines[1]))
-local words = {}
-for index = 1, 40 do
-	words[index] = link .. " note" .. index
-end
-lines = announcer.lines(table.concat(words, " "))
-check("long text splits into several lines", #lines > 3)
-for _, line in ipairs(lines) do
-	check("line within 255 bytes", #line <= 255)
-	check("line keeps links atomic", balanced(line))
-end
-check(
-	"no link is cut across lines",
-	(function()
-		local total = 0
-		for _, line in ipairs(lines) do
-			local _, n = line:gsub("|Hitem:", "")
-			total = total + n
-		end
-		return total == 40
-	end)()
-)
-check("pipes double", announcer.escape("a|b|cff") == "a||b||cff")
-lines = announcer.lines("Reason: " .. announcer.escape("raw | pipe |cffzzz"))
-check("escaped pipes survive as doubles and stay one atom", lines[1]:find("raw || pipe ||cffzzz", 1, true) ~= nil)
-local hostile = announcer.lines(string.rep("|", 300))
-for _, line in ipairs(hostile) do
-	check("pipe wall within ceiling", #line <= 255)
-end
-
--- Paced burst: 30 lines flush without exceeding the rate; first burst immediate.
-announcer.reset()
-S.setGroup({ "Alice" })
-S.announced = {}
-for index = 1, 30 do
-	announcer.say("line " .. index)
-end
-check("burst sends immediately up to the bucket", #S.announced == announcer.BURST)
-local perSecond = {}
-for _ = 1, 40 do
-	local before = #S.announced
-	S.advance(0.25)
-	perSecond[#perSecond + 1] = #S.announced - before
-end
-check("all 30 lines flushed", #S.announced == 30 and announcer.pending() == 0)
-local maxPerTick = 0
-for _, n in ipairs(perSecond) do
-	maxPerTick = math.max(maxPerTick, n)
-end
-check("refill rate never exceeds the pacer", maxPerTick <= 1)
-check("order preserved", S.announced[1].text:find("line 1", 1, true) and S.announced[30].text:find("line 30", 1, true))
-check("group channel", S.announced[1].channel == "PARTY")
-
-print = S.realPrint
-io.write("test_eligibility ok\n")
+S.realPrint("test_eligibility ok")

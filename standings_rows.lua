@@ -128,8 +128,8 @@ end
 -- Header explanations shown on hover and exposed on controller focus.
 rows.HEADER_TIPS = {
 	ep = { "Effort Points", "Earned by showing up and clearing content. Higher EP means higher priority." },
-	ip = { "Item Points", "Spent when you win loot with Need, Specs or Profession. Roll wins are free." },
-	pr = { "Priority", "PR = EP / (IP + 100). The higher ratio wins within a tier." },
+	ip = { "Item Points", "Spent when you win loot with Need. Greed and Roll wins are free." },
+	pr = { "Priority", "PR = EP / (IP + 100). The higher ratio wins within Need." },
 	name = { "Raider", "Present group members only." },
 	ilvl = {
 		"Item Level",

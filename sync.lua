@@ -4,7 +4,7 @@
 
 local ns = _G.Hoardmark
 
-local sync = { LOG_PAGES = 5, ENTRY_FIELDS = 10, QUEUE_FIELDS = 8 }
+local sync = { LOG_PAGES = 5, ENTRY_FIELDS = 10, QUEUE_FIELDS = 10 }
 ns.sync = sync
 
 local lastLogAnswer = -1000
@@ -83,21 +83,14 @@ function sync.queueFields(nonce)
 		fields[#fields + 1] = item.link
 		fields[#fields + 1] = item.itemId or 0
 		fields[#fields + 1] = item.cost
-		fields[#fields + 1] = table.concat(item.tags.specs, ",")
-		fields[#fields + 1] = table.concat(item.tags.professions, ",")
+		for _, text in ipairs({ ns.filter.toWire(item.filter) }) do
+			fields[#fields + 1] = text
+		end
 		fields[#fields + 1] = item.note
 		fields[#fields + 1] = item.name or ""
 		fields[#fields + 1] = item.quality or 0
 	end
 	return fields
-end
-
-local function split(text)
-	local out = {}
-	for part in (text or ""):gmatch("[^,]+") do
-		out[#out + 1] = part
-	end
-	return out
 end
 
 function sync.readQueue(fields)
@@ -112,10 +105,10 @@ function sync.readQueue(fields)
 			link = fields[index],
 			itemId = tonumber(fields[index + 1]),
 			cost = tonumber(fields[index + 2]) or 0,
-			tags = { specs = split(fields[index + 3]), professions = split(fields[index + 4]) },
-			note = fields[index + 5],
-			name = fields[index + 6],
-			quality = tonumber(fields[index + 7]),
+			filter = ns.filter.fromWire(fields[index + 3], fields[index + 4], fields[index + 5], fields[index + 6]),
+			note = fields[index + 7],
+			name = fields[index + 8],
+			quality = tonumber(fields[index + 9]),
 		}
 	end
 	return { nonce = fields[1], epoch = epoch, seq = seq, items = items }

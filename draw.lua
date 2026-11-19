@@ -33,14 +33,6 @@ function draw.newId()
 	return state.epoch .. ":" .. state.drawCounter
 end
 
-local function copyList(list)
-	local out = {}
-	for index, value in ipairs(list or {}) do
-		out[index] = value
-	end
-	return out
-end
-
 function draw.open(fields)
 	draw.current = {
 		id = fields.id,
@@ -50,10 +42,7 @@ function draw.open(fields)
 		name = fields.name,
 		quality = fields.quality,
 		cost = fields.cost,
-		tags = {
-			specs = copyList(fields.tags and fields.tags.specs),
-			professions = copyList(fields.tags and fields.tags.professions),
-		},
+		filter = ns.filter.copy(fields.filter),
 		note = fields.note or "",
 		phase = fields.phase or "open",
 		duration = fields.duration or draw.DURATION,
@@ -98,7 +87,7 @@ end
 
 -- Per-tier counts, plus the number of voters.
 function draw.counts()
-	local counts = { N = 0, S = 0, P = 0, R = 0, total = 0 }
+	local counts = { N = 0, G = 0, R = 0, total = 0 }
 	for _, row in ipairs(draw.tallyRows()) do
 		counts[row.tier] = (counts[row.tier] or 0) + 1
 		counts.total = counts.total + 1
@@ -172,6 +161,7 @@ end
 -- The wire layout shared by START and STATE.
 function draw.fields(replyNonce)
 	local d = draw.current
+	local specsText, professionsText, recipeText, collectText = ns.filter.toWire(d.filter)
 	local fields = {
 		replyNonce or "",
 		d.id,
@@ -179,8 +169,10 @@ function draw.fields(replyNonce)
 		d.link,
 		d.itemId or 0,
 		d.cost,
-		table.concat(d.tags.specs, ","),
-		table.concat(d.tags.professions, ","),
+		specsText,
+		professionsText,
+		recipeText,
+		collectText,
 		d.note,
 		d.phase,
 		math.floor(d.remaining),
@@ -213,16 +205,16 @@ function draw.fromFields(fields)
 		link = fields[4],
 		itemId = tonumber(fields[5]),
 		cost = cost,
-		tags = { specs = split(fields[7]), professions = split(fields[8]) },
-		note = fields[9],
-		phase = fields[10],
-		remaining = tonumber(fields[11]) or 0,
-		suppressed = split(fields[12]),
-		winner = fields[13] ~= "" and fields[13] or nil,
-		winnerTier = fields[14] ~= "" and fields[14] or nil,
+		filter = ns.filter.fromWire(fields[7], fields[8], fields[9], fields[10]),
+		note = fields[11],
+		phase = fields[12],
+		remaining = tonumber(fields[13]) or 0,
+		suppressed = split(fields[14]),
+		winner = fields[15] ~= "" and fields[15] or nil,
+		winnerTier = fields[16] ~= "" and fields[16] or nil,
 		rows = {},
 	}
-	for index = 15, #fields do
+	for index = 17, #fields do
 		local voter, tier, roll, order = fields[index]:match("^(.-)~(%a)~(%d+)~(%d+)$")
 		if voter and voter ~= "" then
 			parsed.rows[#parsed.rows + 1] =

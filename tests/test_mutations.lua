@@ -23,6 +23,14 @@ check("award bumps seq and logs", result.seq == 1 and ns.logs.count() == 1 and r
 check("award log shape", ns.logs.newestFirst()[1].delta == "+140 IP" and ns.logs.newestFirst()[1].category == "award")
 result = assert(mut.award("Alice-Realm", ns.TIER.ROLL, 99, "[Shield]"))
 check("free roll logged and uncharged", result.charged == 0 and ns.logs.newestFirst()[1].delta == "free roll")
+result = assert(mut.award("Alice-Realm", ns.TIER.GREED, 99, "[Cloak]"))
+check("free greed logged and uncharged", result.charged == 0 and ns.logs.newestFirst()[1].delta == "free greed")
+check(
+	"log text helper",
+	mut.deltaText("N", 40) == "+40 IP"
+		and mut.deltaText("G", 0) == "free greed"
+		and mut.deltaText("R", 0) == "free roll"
+)
 check(
 	"award works with a draw open",
 	(function()
@@ -31,7 +39,7 @@ check(
 				return true
 			end,
 		}
-		return mut.award("Alice-Realm", ns.TIER.SPECS, 5, "x") ~= nil
+		return mut.award("Alice-Realm", ns.TIER.NEED, 5, "x") ~= nil
 	end)()
 )
 

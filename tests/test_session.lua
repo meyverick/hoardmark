@@ -16,12 +16,11 @@ local row = session.row("Alice-Realm", true)
 check("new player starts at 500/0", row.ep == 500 and row.ip == 0)
 local _, seq1, _, charged = session.charge("Alice-Realm", ns.TIER.NEED, 140)
 check("need charges full cost", charged == 140 and row.ip == 140 and seq1 == 1 and row.seq == 1)
-_, _, _, charged = session.charge("Alice-Realm", ns.TIER.SPECS, 10)
-check("specs charges full cost", charged == 10 and row.ip == 150)
-_, _, _, charged = session.charge("Alice-Realm", ns.TIER.PROFESSION, 5)
-check("profession charges full cost", charged == 5 and row.ip == 155)
+_, _, _, charged = session.charge("Alice-Realm", ns.TIER.GREED, 10)
+check("greed charges zero", charged == 0 and row.ip == 140 and session.seq() == 2)
 _, _, _, charged = session.charge("Alice-Realm", ns.TIER.ROLL, 99)
-check("roll charges zero", charged == 0 and row.ip == 155 and session.seq() == 4)
+check("roll charges zero", charged == 0 and row.ip == 140 and session.seq() == 3)
+check("only Need exists as a charged tier", ns.TIER.SPECS == nil and ns.TIER.PROFESSION == nil)
 
 -- Rational priority compare.
 local a, b = { ep = 500, ip = 0 }, { ep = 1000, ip = 100 }

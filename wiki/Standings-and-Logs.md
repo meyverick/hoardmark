@@ -13,9 +13,9 @@ status: stable
 
 Every tracked player holds whole-number **Effort Points** (EP) and **Item Points** (IP). A new player starts at 500 EP and 0 IP. **Priority** is `PR = EP / (IP + 100)`, compared exactly (cross-multiplied integers, never rounded).
 
-Inside Need, Specs and Profession the higher PR wins, then the host roll. Inside Roll the roll wins first, then PR. Exact ties fall to a hash of the draw id and the tied names, so a replay elects the same winner.
+Inside Need the higher PR wins, then the host roll. Inside Greed and Roll the host roll alone decides and PR plays no part. Exact ties fall to a hash of the draw id and the tied names, so a replay elects the same winner.
 
-Item cost follows the mockup formula, `100 * (itemLevel / 81)^2.2 * slotWeight * qualityMultiplier * vendorFactor` with a 5 IP minimum, resolved once when the item is staged and never recomputed. Need, Specs and Profession wins charge the full cost; Roll wins charge nothing.
+Item cost follows the mockup formula, `100 * (itemLevel / 81)^2.2 * slotWeight * qualityMultiplier * vendorFactor` with a 5 IP minimum, resolved once when the item is staged and never recomputed. Need wins charge the full cost; Greed and Roll wins charge nothing, and the log reads `free greed` or `free roll`.
 
 ## The Standings tab
 

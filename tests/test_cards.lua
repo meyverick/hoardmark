@@ -19,14 +19,12 @@ end
 world.advance(4)
 
 local ns = world.as("Me")
-ns.queue.add(
-	assert(ns.lootintake.stage(SWORD, { specs = { "Mage:All", "Priest:All" }, professions = {} }, "mages and priests"))
-)
+ns.queue.add(assert(ns.lootintake.stage(SWORD, { specs = { "Mage:All" }, professions = {} }, "mages only")))
 assert(ns.drawhost.startQueue())
 world.flush()
 world.advance(1)
 
--- The strip spawns on every client as a native loot-roll strip: socket, item name, note, cost tab, five tier icons.
+-- The strip spawns on every client as a native loot-roll strip: socket, item name, note, cost tab, four tier icons.
 local bob = world.as("Bob")
 local card = bob.cardView.frame
 check(
@@ -42,7 +40,7 @@ check(
 		and card.itemName.colour[2] == 0.21
 		and card.itemName.colour[3] == 0.93
 		and card.socket ~= nil
-		and card.note.text == '"mages and priests"'
+		and card.note.text == '"mages only"'
 		and card.costNum.text == tostring(world.as("Me").draw.current.cost)
 		and card.costCur.text == "IP"
 )
@@ -63,23 +61,25 @@ check(
 	end)()
 )
 check(
-	"Specs/Need/Roll enabled; Profession disabled",
-	card.specs.enabled and card.need.enabled and card.roll.enabled and not card.profession.enabled
+	"every tier is open for a tagged class",
+	card.need.enabled and card.greed.enabled and card.roll.enabled and card.pass.enabled
+)
+local host = world.as("Me")
+check(
+	"warrior loses Need and Greed, keeps Roll and Pass",
+	host.cardView.frame.need.enabled == false
+		and host.cardView.frame.greed.enabled == false
+		and host.cardView.frame.roll.enabled
+		and host.cardView.frame.pass.enabled
 )
 S.cursorX = (S.cursorX or 0) + 10
-card.profession.scripts.OnEnter(card.profession)
-check("disabled tier tooltip names missing tag", GameTooltip.lines[3]:find("no profession tag", 1, true) ~= nil)
-card.profession.scripts.OnLeave(card.profession)
-local host = world.as("Me")
-check("warrior excluded from Specs", host.cardView.frame.specs.enabled == false)
-S.cursorX = (S.cursorX or 0) + 10
-host.cardView.frame.specs.scripts.OnEnter(host.cardView.frame.specs)
-check("Specs tooltip names classes", GameTooltip.lines[3]:find("Mage:All", 1, true) ~= nil)
-host.cardView.frame.specs.scripts.OnLeave(host.cardView.frame.specs)
+host.cardView.frame.need.scripts.OnEnter(host.cardView.frame.need)
+check("Need tooltip names the class requirement", GameTooltip.lines[3]:find("Needs Mage", 1, true) ~= nil)
+host.cardView.frame.need.scripts.OnLeave(host.cardView.frame.need)
 
 -- Every tier icon, Pass included, names itself on hover, and the tooltip opens clear of the strip.
 local hostStrip = host.cardView.frame
-for key, name in pairs({ N = "Need", S = "Specs", P = "Profession", R = "Roll", X = "Pass" }) do
+for key, name in pairs({ N = "Need", G = "Greed", R = "Roll", X = "Pass" }) do
 	local icon = hostStrip.tiers[key]
 	S.cursorX = (S.cursorX or 0) + 10
 	icon.scripts.OnEnter(icon)
@@ -128,41 +128,34 @@ check(
 check("step-in defaults focus to Need", bob.cardFocus.fm:Current() == card.need)
 card.scripts.OnGamePadButtonDown(card, "PADDRIGHT")
 check(
-	"PADDRIGHT aims Specs without voting",
-	bob.cardFocus.fm:Current() == card.specs and bob.draw.current.myTier == nil
+	"PADDRIGHT aims Greed without voting",
+	bob.cardFocus.fm:Current() == card.greed and bob.draw.current.myTier == nil
 )
 card.scripts.OnGamePadButtonDown(card, "PADDDOWN")
-check("PADDDOWN walks the grid to Roll", bob.cardFocus.fm:Current() == card.roll)
-card.scripts.OnGamePadButtonDown(card, "PADDDOWN")
-check("PADDDOWN again reaches Pass", bob.cardFocus.fm:Current() == card.pass)
-card.scripts.OnGamePadButtonDown(card, "PADDUP")
-card.scripts.OnGamePadButtonDown(card, "PADDUP")
-check("PADDUP twice returns to Specs", bob.cardFocus.fm:Current() == card.specs)
+check("PADDDOWN from Greed reaches Pass", bob.cardFocus.fm:Current() == card.pass)
 card.scripts.OnGamePadButtonDown(card, "PADDLEFT")
-check("PADDLEFT aims Need", bob.cardFocus.fm:Current() == card.need)
-card.scripts.OnGamePadButtonDown(card, "PADDDOWN")
-check("PADDDOWN from Need reaches Profession", bob.cardFocus.fm:Current() == card.profession)
-card.scripts.OnGamePadButtonDown(card, "PADDDOWN")
-check("PADDDOWN from Profession reaches Pass", bob.cardFocus.fm:Current() == card.pass)
+check("PADDLEFT aims Roll", bob.cardFocus.fm:Current() == card.roll)
 card.scripts.OnGamePadButtonDown(card, "PADDUP")
-check("PADDUP returns to the last column", bob.cardFocus.fm:Current() == card.profession)
-card.scripts.OnGamePadButtonDown(card, "PADDUP")
-check("PADDUP again returns to Need", bob.cardFocus.fm:Current() == card.need)
+check("PADDUP returns to Need", bob.cardFocus.fm:Current() == card.need)
+card.scripts.OnGamePadButtonDown(card, "PADDDOWN")
+check("PADDDOWN from Need reaches Roll", bob.cardFocus.fm:Current() == card.roll)
 card.scripts.OnGamePadButtonDown(card, "PADDRIGHT")
-check("PADDRIGHT aims Specs again", bob.cardFocus.fm:Current() == card.specs)
+check("PADDRIGHT from Roll reaches Pass", bob.cardFocus.fm:Current() == card.pass)
+card.scripts.OnGamePadButtonDown(card, "PADDUP")
+check("PADDUP from Pass reaches Greed", bob.cardFocus.fm:Current() == card.greed)
 card.scripts.OnGamePadStick(card, "LEFT", 0.9, 0.0)
-check("thumbstick right aims Specs", bob.cardFocus.fm:Current() == card.specs)
+check("thumbstick right keeps Greed at the edge", bob.cardFocus.fm:Current() == card.greed)
 S.combat = true
 card.scripts.OnGamePadButtonDown(card, "PAD1")
 check("confirm never votes in combat", bob.draw.current.myTier == nil)
 S.combat = false
 bob.UIStyle.SetInputMode("mouse")
 card.scripts.OnGamePadButtonDown(card, "PAD1")
-check("PAD1 votes Specs and consumes input", bob.draw.current.myTier == "S" and card.propagate == false)
+check("PAD1 votes Greed and consumes input", bob.draw.current.myTier == "G" and card.propagate == false)
 check(
 	"chosen tier shows the checkmark and the others lock",
-	card.specs.check:IsShown()
-		and card.specs.selected == true
+	card.greed.check:IsShown()
+		and card.greed.selected == true
 		and card.need.selected == false
 		and card.need.check:IsShown() == false
 		and card.need.enabled == false
@@ -170,7 +163,7 @@ check(
 )
 world.flush()
 world.advance(1)
-check("the vote reaches the host's tally", world.as("Me").draw.current.tally["Bob-Realm"].tier == "S")
+check("the vote reaches the host's tally", world.as("Me").draw.current.tally["Bob-Realm"].tier == "G")
 
 -- Back never votes: it only releases focus and leaves the card on screen.
 local cat = world.as("Cat")
@@ -188,14 +181,24 @@ check(
 		and catCard.legendPlate:GetWidth() == ns.cardShell.WIDTH
 )
 check(
-	"stepping in shows the Need tooltip clear of the strip",
-	GameTooltip.lines[1] == "Need" and GameTooltip.anchor == "ANCHOR_NONE" and GameTooltip.points[1][1] == "TOP"
+	"stepping in shows the Roll tooltip, the first open tier, clear of the strip",
+	GameTooltip.lines[1] == "Roll" and GameTooltip.anchor == "ANCHOR_NONE" and GameTooltip.points[1][1] == "TOP"
 )
-catCard.scripts.OnGamePadButtonDown(catCard, "PADDDOWN")
-check("a disabled tier can be focused to read its tooltip", cat.cardFocus.fm:Current() == catCard.profession)
+catCard.scripts.OnGamePadButtonDown(catCard, "PADDUP")
+check("a disabled tier can be focused to read its tooltip", cat.cardFocus.fm:Current() == catCard.need)
 check(
-	"controller focus shows the Profession tooltip with its reason",
-	GameTooltip.lines[1] == "Profession" and GameTooltip.lines[3]:find("no profession tag", 1, true) ~= nil
+	"controller focus shows the Need tooltip with its reason",
+	GameTooltip.lines[1] == "Need" and GameTooltip.lines[3]:find("Needs Mage", 1, true) ~= nil
+)
+local said, realSay = nil, cat.print
+cat.print = function(text)
+	said = text
+end
+catCard.scripts.OnGamePadButtonDown(catCard, "PAD1")
+cat.print = realSay
+check(
+	"confirming a disabled tier explains why and declares nothing",
+	said ~= nil and said:find("Needs Mage", 1, true) ~= nil and cat.draw.current.myTier == nil
 )
 catCard.scripts.OnGamePadButtonDown(catCard, "PADDRIGHT")
 catCard.scripts.OnGamePadButtonDown(catCard, "PADDDOWN")
@@ -205,21 +208,6 @@ check(
 		and GameTooltip.lines[1] == "Pass"
 		and GameTooltip.points[1][3] == "BOTTOM"
 )
-catCard.scripts.OnGamePadButtonDown(catCard, "PADDUP")
-catCard.scripts.OnGamePadButtonDown(catCard, "PADDLEFT")
-check("back on Profession for the confirm check", cat.cardFocus.fm:Current() == catCard.profession)
-local said, realSay = nil, cat.print
-cat.print = function(text)
-	said = text
-end
-catCard.scripts.OnGamePadButtonDown(catCard, "PAD1")
-cat.print = realSay
-check(
-	"confirming a disabled tier explains why and declares nothing",
-	said ~= nil and said:find("no profession tag", 1, true) ~= nil and cat.draw.current.myTier == nil
-)
-catCard.scripts.OnGamePadButtonDown(catCard, "PADDUP")
-check("up returns to Need", cat.cardFocus.fm:Current() == catCard.need)
 catCard.scripts.OnGamePadButtonDown(catCard, "PAD2")
 world.advance(0.5)
 check(
@@ -228,7 +216,6 @@ check(
 )
 cat.cardView.show()
 catCard.scripts.OnMouseDown(catCard)
-catCard.scripts.OnGamePadButtonDown(catCard, "PADDRIGHT")
 local le = cat.cardFocus.legendEntries()
 local hasFilterTally = false
 for _, e in ipairs(le) do
@@ -241,7 +228,7 @@ check(
 	not cat.draw.current.myTier and le[1].verb == "Vote" and le[2].verb == "Back" and not hasFilterTally
 )
 catCard.scripts.OnGamePadButtonDown(catCard, "PAD1")
-check("focus plus confirm votes focused tier", cat.draw.current.myTier == "S")
+check("focus plus confirm votes the focused tier", cat.draw.current.myTier == "R")
 catCard.scripts.OnKeyDown(catCard, "ESCAPE")
 world.advance(0.5)
 check("Escape releases focus too", cat.cardFocus.held == false and catCard:IsShown())

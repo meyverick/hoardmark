@@ -200,6 +200,13 @@ CreateFrame = function(kind, name, parent, template)
 end
 
 S.items, S.loot, S.cursor = {}, {}, {}
+-- The player can use every item unless a test sets S.canUse to false or nil-valued "unknown".
+S.canUse = true
+C_PlayerInfo = {
+	CanUseItem = function()
+		return S.canUse
+	end,
+}
 C_Item = {
 	GetItemInfo = function(link)
 		local info = S.items[link]

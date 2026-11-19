@@ -72,25 +72,37 @@ function intake.cursorItem()
 end
 
 -- Build a staged item with its frozen cost, or note it unreadable and wait for the data.
-function intake.stage(link, tags, note)
+function intake.stage(link, filter, note)
 	local facts = intake.itemFacts(link)
 	if not facts then
 		local id = itemId(link)
 		if id then
-			intake.pending[id] = { link = link, tags = tags, note = note }
+			intake.pending[id] = { link = link, filter = filter, note = note }
 		end
 		intake.unreadable[link] = true
 		return nil, "item data is not cached yet"
 	end
 	intake.unreadable[link] = nil
+	local id = itemId(link)
+	local override = id and ns.templates.get(id)
+	if filter == nil then
+		filter = ns.filterDefaults.resolve(id, facts)
+		note = note or (override and override.note) or ""
+	else
+		local clean, reason = ns.filter.normalize(filter)
+		if not clean then
+			return nil, reason
+		end
+		filter = clean
+	end
 	return {
 		link = link,
-		itemId = itemId(link),
+		itemId = id,
 		name = facts.name,
 		quality = facts.quality,
 		icon = facts.icon,
 		cost = ns.cost.resolve(facts),
-		tags = { specs = tags and tags.specs or {}, professions = tags and tags.professions or {} },
+		filter = filter,
 		note = note or "",
 	}
 end
@@ -101,7 +113,7 @@ function intake.onItemInfo(id, success)
 	if not waiting or success == false then
 		return
 	end
-	local item = intake.stage(waiting.link, waiting.tags, waiting.note)
+	local item = intake.stage(waiting.link, waiting.filter, waiting.note)
 	if item then
 		intake.pending[id] = nil
 		if intake.onReady then

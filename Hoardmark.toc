@@ -2,9 +2,9 @@
 ## AllowLoadGameType: forever
 ## ExcludeLoadGameType: standard, classic
 ## Title: Hoardmark
-## Notes: Persistent cross-night EPGP loot for Master Loot groups. The Master Looter queues drops, the group declares Need, Specs, Profession or Roll, and the standings carry over every raid night.
+## Notes: Persistent cross-night EPGP loot for Master Loot groups. The Master Looter queues drops, the group declares Need, Greed or Roll (or passes), and the standings carry over every raid night.
 ## Author: meyverick
-## Version: 0.1.0
+## Version: 0.2.0
 ## IconTexture: Interface\AddOns\Hoardmark\media\icon.tga
 ## SavedVariables: HoardmarkDB
 
@@ -32,6 +32,11 @@ data/items.lua
 templates.lua
 importexport.lua
 data/professions.lua
+filter.lua
+filterdb.lua
+data/filters_1.lua
+filter_defaults.lua
+eligibility_facts.lua
 eligibility.lua
 election.lua
 announcer.lua
@@ -56,6 +61,7 @@ standings_inspector.lua
 standings_view.lua
 logs_view.lua
 chipgrid.lua
+tagpanel_rules.lua
 tagpanel.lua
 tooltips.lua
 create_rows.lua

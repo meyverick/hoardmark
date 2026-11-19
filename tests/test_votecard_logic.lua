@@ -30,7 +30,7 @@ local d = ns.draw.open({
 	epoch = 1,
 	link = "[X]",
 	cost = 40,
-	tags = { specs = {}, professions = {} },
+	filter = { specs = {}, professions = {} },
 	note = "n",
 	host = true,
 })
@@ -48,19 +48,19 @@ d.phase = "locking"
 check("locking status", card.statusText(d) == "Locking...")
 d.phase = "open"
 check(
-	"tier state: open and unvoted enables eligible tiers plus Pass",
+	"tier state: open and unvoted enables Need, Roll and Pass on an unrestricted item",
 	card.tierState(d).N.enabled == true and card.tierState(d).R.enabled == true and card.tierState(d).X.enabled == true
 )
 check(
-	"untagged profession disabled with a reason",
-	card.tierState(d).P.enabled == false and card.tierState(d).P.reason ~= nil
+	"Greed is disabled with a reason on an unrestricted item",
+	card.tierState(d).G.enabled == false and card.tierState(d).G.reason ~= nil
 )
 d.myTier = "N"
 check(
 	"chosen locks every tier",
 	card.tierState(d).N.chosen == true
-		and card.tierState(d).S.unchosen == true
-		and card.tierState(d).S.enabled == false
+		and card.tierState(d).G.unchosen == true
+		and card.tierState(d).G.enabled == false
 		and card.tierState(d).X.enabled == false
 )
 check("no draw disables every tier", card.tierState(nil).N.enabled == false and card.tierState(nil).X.enabled == false)
@@ -68,8 +68,8 @@ check("declaration names the tier", card.statusText(d) == "You voted Need")
 d.myTier = "X"
 check("pass declaration names Pass", card.statusText(d) == "You voted Pass")
 d.myTier = nil
-d.phase, d.winner, d.winnerTier = "locked", "Bob-Realm", "S"
-check("sealed names the winner and tier", card.statusText(d) == "Bob wins Specs")
+d.phase, d.winner, d.winnerTier = "locked", "Bob-Realm", "G"
+check("sealed names the winner and tier", card.statusText(d) == "Bob wins Greed")
 d.winner = nil
 check("winnerless seal names no votes", card.statusText(d) == "No votes.")
 -- The name inset's second line follows the draw: note, declaration, result, freeze, empty.
@@ -83,8 +83,8 @@ check("declared shows the declaration", card.detailLine(d) == "You voted Need")
 d.myTier = nil
 d.phase = "locking"
 check("locking shows Locking", card.detailLine(d) == "Locking...")
-d.phase, d.winner, d.winnerTier = "locked", "Bob-Realm", "S"
-check("sealed shows the winner", card.detailLine(d) == "Bob wins Specs")
+d.phase, d.winner, d.winnerTier = "locked", "Bob-Realm", "G"
+check("sealed shows the winner", card.detailLine(d) == "Bob wins Greed")
 d.winner = nil
 check("sealed winnerless shows No votes", card.detailLine(d) == "No votes.")
 d.phase, d.winnerTier = "open", nil
@@ -96,8 +96,12 @@ ns.draw.setFrozen(false)
 check("no draw gives an empty line", card.detailLine(nil) == "")
 
 check(
-	"TIERS cover all five strip actions with labels",
-	#card.TIERS == 5 and card.TIERS[1].key == "N" and card.TIERS[5].key == "X" and card.TIERS[5].label == "Pass"
+	"TIERS cover all four strip actions with labels",
+	#card.TIERS == 4
+		and card.TIERS[1].key == "N"
+		and card.TIERS[2].key == "G"
+		and card.TIERS[4].key == "X"
+		and card.TIERS[4].label == "Pass"
 )
 
 print = S.realPrint

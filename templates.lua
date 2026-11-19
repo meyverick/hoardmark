@@ -1,4 +1,4 @@
--- templates.lua -- per-item config templates (class:spec tags, profession tags, note). Master
+-- templates.lua -- per-item config overrides (the item filter and a note). Master
 -- Looter local: they live in saved storage and travel only inside the archive export.
 
 local ns = _G.Hoardmark
@@ -12,34 +12,20 @@ local function store()
 	return state.templates
 end
 
-local function cleanList(list)
-	local out, seen = {}, {}
-	for _, value in ipairs(list or {}) do
-		if type(value) == "string" and value ~= "" and not seen[value] then
-			seen[value] = true
-			out[#out + 1] = value
-		end
-	end
-	table.sort(out)
-	return out
-end
-
--- Specs are `Class:Spec` keys, so a tag without a colon is refused.
+-- An override is an item filter (specs, professions, recipe, collect) plus a note. Specs are
+-- `Class:Spec` keys, so a tag without a colon is refused; older templates without recipe or
+-- collect stay valid.
 function templates.validate(template)
-	if type(template) ~= "table" then
-		return nil, "template is not a table"
-	end
-	local specs = cleanList(template.specs)
-	for _, key in ipairs(specs) do
-		if not key:find("^[^:]+:[^:]+$") then
-			return nil, "spec tag must look like Class:Spec"
-		end
+	local clean, reason = ns.filter.normalize(template)
+	if not clean then
+		return nil, reason == "filter is not a table" and "template is not a table" or reason
 	end
 	local note = type(template.note) == "string" and template.note or ""
 	if #note > templates.NOTE_MAX then
 		return nil, "note is longer than 42 characters"
 	end
-	return { specs = specs, professions = cleanList(template.professions), note = note }
+	clean.note = note
+	return clean
 end
 
 -- Saving overwrites the item's template.

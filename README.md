@@ -7,7 +7,7 @@ Hoardmark keeps raid loot fair across every raid night. The Master Looter lines 
 ## What it does
 
 - The Master Looter queues the night's drops and starts a vote for each one.
-- Everyone in the group picks how much they want the item: Need, Specs, Profession or Roll.
+- Everyone in the group picks how much they want the item: Need, Greed, Roll or Pass. Need and Greed are for players who can use the item.
 - The addon names the winner and the Master Looter confirms the award.
 - Standings carry over from night to night, so lasting fairness replaces the single-night luck of a plain roll.
 

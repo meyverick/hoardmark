@@ -39,12 +39,12 @@ local function entryFromDraw(d)
 		name = d.name,
 		quality = d.quality,
 		cost = d.cost,
-		tags = { specs = d.tags.specs, professions = d.tags.professions },
+		filter = ns.filter.copy(d.filter),
 		note = d.note,
 	}
 end
 
--- Abort the open draw unsealed: the item returns to the front with its frozen cost, tags and note.
+-- Abort the open draw unsealed: the item returns to the front with its frozen cost, filter and note.
 function recovery.abortDraw()
 	local d = ns.draw.current
 	if not d then
@@ -71,7 +71,7 @@ local function requeueFromReply(parsed)
 		link = parsed.link,
 		itemId = parsed.itemId,
 		cost = parsed.cost,
-		tags = parsed.tags,
+		filter = parsed.filter,
 		note = parsed.note,
 	}
 end

@@ -197,18 +197,18 @@ function peer.declare(tier)
 	if d.myTier then
 		return false, "you already declared"
 	end
+	-- The filter is checked against this client's own facts, host included. Roll and Pass are
+	-- always open; Pass counts toward unanimity but never wins.
+	local tiers, reasons = ns.eligibility.tiers(d.filter, ns.eligibilityFacts.read(), d.itemId)
+	if tier ~= "X" and not tiers[tier] then
+		return false, reasons[tier] or "that tier is unavailable"
+	end
 	if d.host then
 		local ok, why = ns.drawhost.declareSelf(tier)
 		if ok then
 			d.myTier = tier
 		end
 		return ok, why
-	end
-	local tiers, reasons =
-		ns.eligibility.tiers(d.tags, ns.eligibility.classToken("player"), ns.eligibility.heldProfessions())
-	-- Pass is always available: it counts toward unanimity but never wins.
-	if tier ~= "X" and not tiers[tier] then
-		return false, reasons[tier] or "that tier is unavailable"
 	end
 	d.myTier = tier
 	d.declaredAt = ns.now()

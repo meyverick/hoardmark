@@ -24,31 +24,34 @@ check("empty draw has no winner", election.run("1:1", {}).winner == nil)
 -- Tier order ignores ratios.
 seat("Rich", 9000, 0)
 seat("Poor", 100, 5000)
-local result =
-	election.run("1:1", { vote("Rich", "R", 99), vote("Poor", "N", 1), vote("Rich2", "S", 50), vote("Rich3", "P", 50) })
+local result = election.run("1:1", { vote("Rich", "R", 99), vote("Poor", "N", 1), vote("Rich2", "G", 50) })
 check("Need outranks everything", result.winner == "Poor" and result.tier == "N")
-result = election.run("1:1", { vote("Rich", "R", 99), vote("Rich2", "S", 1), vote("Rich3", "P", 99) })
-check("Specs outranks Profession and Roll", result.winner == "Rich2")
-result = election.run("1:1", { vote("Rich", "R", 99), vote("Rich3", "P", 1) })
-check("Profession outranks Roll", result.winner == "Rich3")
+result = election.run("1:1", { vote("Rich", "R", 99), vote("Rich2", "G", 1) })
+check("Greed outranks Roll", result.winner == "Rich2" and result.tier == "G")
+check(
+	"rank table holds three tiers",
+	election.TIER_RANK.N == 3 and election.TIER_RANK.G == 2 and election.TIER_RANK.R == 1
+)
 
--- Within Need/Specs/Profession: ratio first, then roll.
+-- Within Need: ratio first, then roll.
 seat("High", 600, 0) -- 6.00
 seat("Low", 500, 0) -- 5.00
-for _, tier in ipairs({ "N", "S", "P" }) do
-	result = election.run("1:1", { vote("Low", tier, 100), vote("High", tier, 1) })
-	check(tier .. " ratio beats roll", result.winner == "High")
-end
+result = election.run("1:1", { vote("Low", "N", 100), vote("High", "N", 1) })
+check("Need ratio beats roll", result.winner == "High")
 seat("EqualA", 500, 0)
 seat("EqualB", 1000, 100)
 result = election.run("1:1", { vote("EqualA", "N", 10), vote("EqualB", "N", 90) })
 check("equal ratios fall to the roll", result.winner == "EqualB")
 
--- Roll tier: roll first, then ratio.
-result = election.run("1:1", { vote("High", "R", 10), vote("Low", "R", 90) })
-check("Roll tier roll beats ratio", result.winner == "Low")
-result = election.run("1:1", { vote("High", "R", 50), vote("Low", "R", 50) })
-check("Roll tier equal rolls fall to ratio", result.winner == "High")
+-- Greed and Roll are pure rolls: the ratio plays no part, ties go to the hash.
+for _, tier in ipairs({ "G", "R" }) do
+	result = election.run("1:1", { vote("High", tier, 10), vote("Low", tier, 90) })
+	check(tier .. " roll beats ratio", result.winner == "Low")
+	result = election.run("1:1", { vote("High", tier, 50), vote("Low", tier, 50) })
+	check(tier .. " equal rolls tie and ignore ratio", result.tied == 2)
+	local again = election.run("1:1", { vote("Low", tier, 50), vote("High", tier, 50) })
+	check(tier .. " tie is replay-stable", again.winner == result.winner)
+end
 
 -- Unknown voters rank as the 500/0 default.
 result = election.run("1:1", { vote("Stranger", "N", 10), vote("Low", "N", 10) })
@@ -74,7 +77,7 @@ check("different draw ids spread across candidates", winners.Tie1 and winners.Ti
 check("hash is stable", election.hash("abc") == election.hash("abc") and election.hash("abc") ~= election.hash("abd"))
 
 -- Ranked list is best first and carries every voter.
-result = election.run("1:1", { vote("Low", "R", 5), vote("High", "N", 1), vote("Rich", "S", 1) })
+result = election.run("1:1", { vote("Low", "R", 5), vote("High", "N", 1), vote("Rich", "G", 1) })
 check(
 	"ranked order",
 	result.ranked[1].voter == "High" and result.ranked[2].voter == "Rich" and result.ranked[3].voter == "Low"

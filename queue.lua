@@ -1,4 +1,4 @@
--- queue.lua -- the roll queue: list operations only. Items carry their stage-frozen cost, tags and
+-- queue.lua -- the roll queue: list operations only. Items carry their stage-frozen cost, filter and
 -- note. The queue freezes while a draw is open, and it persists on the saved profile.
 
 local ns = _G.Hoardmark
@@ -8,9 +8,20 @@ ns.queue = queue
 
 local FROZEN = "a draw is open"
 
+-- Entries saved by 0.1.x carry class and profession `tags`; the first access of a profile turns
+-- each into an equal `filter`, once.
 local function items()
 	local state = ns.session.state
 	state.queue = state.queue or {}
+	if state.queueSchema ~= 2 then
+		for _, entry in ipairs(state.queue) do
+			if entry.filter == nil then
+				entry.filter = ns.filter.normalize(entry.tags or {}) or ns.filter.empty()
+			end
+			entry.tags = nil
+		end
+		state.queueSchema = 2
+	end
 	return state.queue
 end
 
@@ -62,7 +73,7 @@ function queue.add(item)
 		name = item.name,
 		quality = item.quality,
 		cost = item.cost,
-		tags = { specs = item.tags and item.tags.specs or {}, professions = item.tags and item.tags.professions or {} },
+		filter = ns.filter.copy(item.filter or ns.filter.normalize(item.tags or {})),
 		note = item.note or "",
 	}
 	local list = items()
@@ -107,7 +118,7 @@ function queue.popFront()
 	return table.remove(items(), 1)
 end
 
--- An aborted draw's item returns to the front with its frozen cost, tags and note.
+-- An aborted draw's item returns to the front with its frozen cost, filter and note.
 function queue.pushFront(entry)
 	table.insert(items(), 1, entry)
 end

@@ -9,7 +9,7 @@ status: stable
 
 # Hoardmark Documentation
 
-Hoardmark keeps raid loot fair across raid nights on World of Warcraft: Forever (patch 1.60.1). The Master Looter stages drops and starts a vote for each one, the group declares Need, Specs, Profession or Roll, the addon elects a winner by earned Effort and spent Item Points, and the Master Looter validates the award. Standings persist from night to night.
+Hoardmark keeps raid loot fair across raid nights on World of Warcraft: Forever (patch 1.60.1). The Master Looter stages drops and starts a vote for each one, the group declares Need, Greed, Roll or Pass, the addon elects a winner by earned Effort and spent Item Points, and the Master Looter validates the award. Standings persist from night to night.
 
 Read the pages in order: each one assumes the one before it.
 

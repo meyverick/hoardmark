@@ -58,7 +58,7 @@ local ready
 ns.lootintake.onReady = function(item)
 	ready = item
 end
-S.items[AXE] = {}
+S.items[AXE] = { class = 15, subclass = 0 } -- not gear: no wear rule
 S.fire("GET_ITEM_INFO_RECEIVED", 12345, true)
 check(
 	"data arrival retries and stages",
@@ -97,7 +97,7 @@ check(
 	select(2, ns.mut.adjust("Bob-Realm", "EP", 5, "Correction")) == "a draw is open"
 )
 
--- Peers received START with tags, cost and the same draw id.
+-- Peers received START with the filter, cost and the same draw id.
 local bob = world.as("Bob")
 check("peer holds the draw", bob.draw.current and bob.draw.current.id == d.id and bob.draw.current.cost == d.cost)
 check("peer is not the host", bob.draw.current.host == false)
@@ -114,7 +114,7 @@ for _, entry in ipairs(S.sent) do
 	end
 end
 check("no DECLARE message to itself", not sawDeclare)
-check("host cannot declare twice", ns.peerstate.declare("S") == false)
+check("host cannot declare twice", ns.peerstate.declare("G") == false)
 world.flush()
 world.advance(1)
 bob = world.as("Bob")
@@ -128,12 +128,12 @@ check(
 )
 
 bob = world.as("Bob")
-check("peer declares Specs", bob.peerstate.declare("S") == true)
+check("peer declares Need", bob.peerstate.declare("N") == true)
 check("peer cannot declare twice", bob.peerstate.declare("R") == false)
 world.flush()
 world.advance(1)
 ns = world.as("Me")
-check("host accepted Bob", ns.draw.current.tally["Bob-Realm"] and ns.draw.current.tally["Bob-Realm"].tier == "S")
+check("host accepted Bob", ns.draw.current.tally["Bob-Realm"] and ns.draw.current.tally["Bob-Realm"].tier == "N")
 check("voter row visible to every peer", world.as("Cat").draw.current.tally["Bob-Realm"] ~= nil)
 
 -- Forged, late, ineligible and duplicate declarations drop without effect.
@@ -145,12 +145,12 @@ ns.drawhost.onDeclare("Cat-Realm", { "99:99", "N" })
 check("stale draw id dropped", ns.draw.current.tally["Cat-Realm"] == nil)
 ns.drawhost.onDeclare("Cat-Realm", { d.id, "Z" })
 check("unknown tier dropped", ns.draw.current.tally["Cat-Realm"] == nil)
-ns.drawhost.onDeclare("Cat-Realm", { d.id, "P" })
-check("untagged draw drops Profession declares", ns.draw.current.tally["Cat-Realm"] == nil)
+ns.drawhost.onDeclare("Cat-Realm", { d.id, "G" })
+check("untagged draw drops Greed declares", ns.draw.current.tally["Cat-Realm"] == nil)
 ns.drawhost.onDeclare("Bob-Realm", { d.id, "R" })
 check(
 	"duplicate declare keeps the first",
-	ns.draw.current.tally["Bob-Realm"].tier == "S" and ns.draw.current.order == before
+	ns.draw.current.tally["Bob-Realm"].tier == "N" and ns.draw.current.order == before
 )
 
 -- Last respondent declares: unanimity auto-seals at once. The winner is charged at seal,
@@ -389,12 +389,12 @@ world = group({ "Me", "Bob" }, { Me = "WARRIOR", Bob = "MAGE" })
 local sealed = S.sealed()
 stageAndStart(world)
 ns = world.as("Me")
-ns.draw.current.tags = { specs = { "Mage:Fire" }, professions = {} }
+ns.draw.current.filter = { specs = { "Mage:Fire" }, professions = {} }
 local realName, realClass = UnitFullName, UnitClass
 UnitClass = function()
 	return sealed, sealed
 end
-ns.drawhost.onDeclare("Bob-Realm", { ns.draw.current.id, "S" })
+ns.drawhost.onDeclare("Bob-Realm", { ns.draw.current.id, "G" })
 check("sealed class read drops the declaration", ns.draw.current.tally["Bob-Realm"] == nil)
 UnitClass = realClass
 UnitFullName = function()

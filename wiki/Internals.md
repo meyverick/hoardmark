@@ -47,7 +47,7 @@ Characters are keyed `Name-Realm`, built from `UnitFullName` with `GetNormalized
 
 ## Draw lifecycle
 
-`drawhost.start` opens one draw, `accept` checks a declaration, `lock` elects, seals, charges at seal and advances or stops, `cancel` aborts unsealed and re-queues at head on leave, offline, combat, or method change. `peerstate` mirrors the draw on every other client and never elects. A declaration that arrives before its sender's `HELLO` is held up to 2.5 seconds until presence lands instead of dropping; a peer whose row is still missing after 5 seconds, or at lock, clears its vote, prints why, and may declare again. A peer stuck in Locking for five seconds asks for the state, rate-limited.
+`drawhost.start` opens one draw, `accept` checks a declaration, `lock` elects (Need by exact PR then roll, Greed and Roll by roll alone), seals, charges Need winners only at seal and advances or stops, `cancel` aborts unsealed and re-queues at head on leave, offline, combat, or method change. `peerstate` mirrors the draw on every other client and never elects. A declaration that arrives before its sender's `HELLO` is held up to 2.5 seconds until presence lands instead of dropping; a peer whose row is still missing after 5 seconds, or at lock, clears its vote, prints why, and may declare again. A peer stuck in Locking for five seconds asks for the state, rate-limited.
 
 ## The development override
 

@@ -95,7 +95,7 @@ local function syncHeaderAndButtons(page)
 		sel and (sel.link or sel.itemId) or nil,
 		sel and (sel.name or sel.link or ("Item " .. sel.itemId)) or "",
 		sel and ((sel.cost or 0) .. " IP") or "",
-		sel and (isSaved and "Saved template" or "No template yet") or "",
+		sel and (isSaved and "Customized" or "Default") or "",
 		"Select an item or drop one here to configure.",
 		sel and sel.quality
 	)
@@ -106,34 +106,33 @@ end
 
 function view.select(entry)
 	view.selected = entry
-	local template = ns.templates.forItem(entry.itemId)
-	view.page.tags:Set({ specs = template.specs, professions = template.professions }, template.note)
+	local filter = ns.filterDefaults.resolve(entry.itemId, ns.filterDefaults.factsFor(entry))
+	local template = ns.templates.get(entry.itemId)
+	view.page.tags:Set(filter, template and template.note or "", entry.itemId)
 	if view.page.itemList then
 		view.page.itemList:RepaintRows()
 	end
 	syncHeaderAndButtons(view.page)
 end
 
--- Saving overwrites the template and syncs a matching socket.
+-- Saving overwrites the override and syncs a matching socket.
 function view.save()
 	local entry = view.selected
 	if not entry then
 		return nil, "select an item first"
 	end
 	local page = view.page
-	local tags = page.tags:GetTags()
-	local saved, why = ns.templates.save(
-		entry.itemId,
-		{ specs = tags.specs, professions = tags.professions, note = page.tags:GetNote() }
-	)
+	local override = page.tags:GetFilter()
+	override.note = page.tags:GetNote()
+	local saved, why = ns.templates.save(entry.itemId, override)
 	if not saved then
 		say(why)
 		return nil, why
 	end
 	local socket = ns.createView.socketed
 	if socket and socket.itemId == entry.itemId then
-		socket.tags, socket.note = { specs = saved.specs, professions = saved.professions }, saved.note
-		ns.createView.page.tags:Set(socket.tags, socket.note)
+		socket.filter, socket.note = ns.filter.copy(saved), saved.note
+		ns.createView.page.tags:Set(socket.filter, socket.note, socket.itemId)
 	end
 	say("Saved")
 	ns.sound.play("latch")
@@ -141,7 +140,7 @@ function view.save()
 	return saved
 end
 
--- Forgetting clears the template and resets a matching socket to the untagged defaults.
+-- Forgetting clears the override and resets a matching socket to the shipped default.
 function view.forget()
 	local entry = view.selected
 	if not entry then
@@ -152,12 +151,13 @@ function view.forget()
 		say("nothing to forget")
 		return nil, "nothing to forget"
 	end
+	local default = ns.filterDefaults.resolve(entry.itemId, ns.filterDefaults.factsFor(entry))
 	local socket = ns.createView.socketed
 	if socket and socket.itemId == entry.itemId then
-		socket.tags, socket.note = { specs = {}, professions = {} }, ""
-		ns.createView.page.tags:Set(socket.tags, "")
+		socket.filter, socket.note = ns.filter.copy(default), ""
+		ns.createView.page.tags:Set(socket.filter, "", socket.itemId)
 	end
-	view.page.tags:Set({}, "")
+	view.page.tags:Set(default, "", entry.itemId)
 	say("Forgotten")
 	view.refresh()
 	return true

@@ -215,11 +215,11 @@ function session.clearPartial()
 	session.state.partial = false
 end
 
--- Sealed win: Need, Specs and Profession add the full cost to IP; Roll adds zero. Returns the
+-- Sealed win: Need adds the full cost to IP; Greed and Roll add zero. Returns the
 -- (epoch, seq) of the mutation, the winner's row and the IP actually charged.
 function session.charge(name, tier, cost)
 	local row = session.row(name, true)
-	local charged = (tier == ns.TIER.ROLL) and 0 or cost
+	local charged = (tier == ns.TIER.NEED) and cost or 0
 	local epoch, seq = session.bump()
 	row.ip = row.ip + charged
 	row.seq = seq

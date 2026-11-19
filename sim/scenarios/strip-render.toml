@@ -141,11 +141,11 @@ name = "strip-full"
 annotate = false
 backdrops = ["black", "grey", "white"]
 
-# Declared: the second line appears and the name moves to the top of the inset.
+# Declared (Citrine is a profession reagent, so a Druid with no profession can only Roll): the second line appears and the name moves to the top of the inset.
 [[steps]]
 action = "click"
 client = "Bob"
-path = "HoardmarkVoteCard.content.need"
+path = "HoardmarkVoteCard.content.roll"
 
 [[steps]]
 action = "advance"

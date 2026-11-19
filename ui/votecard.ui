@@ -5,24 +5,21 @@
       <FontString id="title" text="Thunderfury, Blessed Blade" font-size="13" text-align="left" width="166" height="18" />
       <FontString id="note" text="&quot;BiS&quot;" font-size="11" text-align="left" width="166" height="14" />
     </Frame>
-    <Frame id="grid" width="62" height="88" layout="column" gap="4">
+    <Frame id="grid" width="62" height="60" layout="column" gap="4">
       <Frame id="gridTop" width="62" height="28" layout="row" gap="6">
         <Button id="need" width="28" height="28" template="plain" />
-        <Button id="specs" width="28" height="28" template="plain" />
+        <Button id="greed" width="28" height="28" template="plain" />
       </Frame>
-      <Frame id="gridMid" width="62" height="28" layout="row" gap="6">
-        <Button id="profession" width="28" height="28" template="plain" />
+      <Frame id="gridBottom" width="62" height="28" layout="row" gap="6">
         <Button id="roll" width="28" height="28" template="plain" />
-      </Frame>
-      <Frame id="gridPass" width="62" height="28" layout="row" gap="0" justify="center" align="center">
         <Button id="pass" width="28" height="28" template="plain" />
       </Frame>
     </Frame>
   </Frame>
-  <Frame id="bottomRow" width="238" height="24" layout="row" gap="0" align="start">
-    <Frame id="capsule" width="246" height="24" template="inset" layout="row" gap="0" align="center">
+  <Frame id="bottomRow" width="314" height="24" layout="row" gap="0" align="start">
+    <Frame id="capsule" width="314" height="24" template="inset" layout="row" gap="0" align="center">
       <FontString id="timer" text="27s" font-size="12" text-align="left" width="38" height="22" />
-      <Frame id="progressBar" width="192" height="10" template="plain" />
+      <Frame id="progressBar" width="260" height="10" template="plain" />
     </Frame>
   </Frame>
   <Frame id="legendPlate" width="318" height="28" template="plain" layout="row" gap="8" align="center">

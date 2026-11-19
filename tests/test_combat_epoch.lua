@@ -107,12 +107,12 @@ for _, name in ipairs({ "Me", "Bob", "Cat" }) do
 	check(name .. " aborted the draw unsealed", world.as(name).draw.current == nil)
 	local front = world.as(name).queue.list()[1]
 	check(
-		name .. " requeued the item at the front with frozen cost, tags and note",
+		name .. " requeued the item at the front with frozen cost, filter and note",
 		front
 			and front.cost == d.cost
 			and front.note == "tank first"
-			and front.tags.specs[1] == "Warrior:Arms"
-			and front.tags.professions[1] == "Mining"
+			and front.filter.specs[1] == "Warrior:Arms"
+			and front.filter.professions[1] == "Mining"
 	)
 end
 check(

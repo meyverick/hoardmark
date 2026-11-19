@@ -15,7 +15,7 @@ A Blizzard Forever **Track B** `PortraitFrameTemplateNoCloseButton` shell (`Inse
 
 | Tab | For | What it does |
 | --- | --- | --- |
-| Create (host) | Staging | Scrollable loot-window rows (`WowScrollBoxList`), rarity item socket, 3x3 icon-backed `Class:Spec` and profession pills, 42-char note, queue controls (row click edits, `x` removes) |
+| Create (host) | Staging | Scrollable loot-window rows (`WowScrollBoxList`), rarity item socket, the item filter editor (3x3 icon-backed class and profession pills, per-class spec chips when the client lists specs, a collectible choice, a recipe switch for recipe items, a `Default` or `Customized` badge), 42-char note, queue controls (row click edits, `x` removes) |
 | Config (host) | Templates | Split item list (`WowScrollBoxList`, rows rest brown and hover blue) + saved template editor (`Save`, `Forget`) |
 | Standings | Everyone | Resizable split table (`Raider`, `EP`, `IP`, `PR`) + right-hand Master Looter Inspector (1-pane wide table for peers) |
 | Logs | Everyone | Responsive `WowScrollBoxList` (`200` sealed entries, `PAD3` filter cycling, Live / Archive toggle) |
@@ -23,9 +23,9 @@ A Blizzard Forever **Track B** `PortraitFrameTemplateNoCloseButton` shell (`Inse
 
 ## The vote strip (`HoardmarkVoteCard`)
 
-A compact prompt in the native **loot-roll** look (a `DefaultDialogPanelTemplate` frame dressed with Blizzard's `LootToast` art, no title bar and no close control, `TOPRIGHT`, resting `0.92` alpha): a `56px` rarity-bordered item icon socket (with `?` fallback, the icon always inside its border) beside a name inset holding the item name, centred when there is no Master Looter note and above the quoted note when there is, a grid of `28`-unit tier icons (**Need** dice, **Specs** class crest over **Profession** profession icon in bronze minimap rings, **Roll** coin, then one centred **Pass** icon), a countdown capsule with seconds and the casting-bar countdown (shifting red inside `10s`), and an IP cost tab docked to the right edge showing the cost in large text over a gold `IP`. The legend appears below the strip only for controller or focus. Drag the strip body (or `PADBACK` Move mode) to place it.
+A compact prompt in the native **loot-roll** look (a `DefaultDialogPanelTemplate` frame dressed with Blizzard's `LootToast` art, no title bar and no close control, `TOPRIGHT`, resting `0.92` alpha): a `56px` rarity-bordered item icon socket (with `?` fallback, the icon always inside its border) beside a name inset holding the item name, centred when there is no Master Looter note and above the quoted note when there is, a two-by-two grid of `28`-unit native tier icons (**Need** dice and **Greed** coin over **Roll** enchanted tool and **Pass** red circle), a countdown capsule with seconds and the casting-bar countdown spanning the strip (shifting red inside `10s`), and an IP cost tab docked to the right edge showing the cost in large text over a gold `IP`. The legend appears below the strip only for controller or focus. Drag the strip body (or `PADBACK` Move mode) to place it.
 
-Tiers lock on the first declaration: the chosen icon shows a checkmark and the rest dim, and the name inset's second line reads "You voted <tier>"; ineligible tiers sit dimmed with the reason in their tooltip. Clicking or pressing `PAD1` casts the vote. Chat announce lines (`wins`, `No award for`, `cancelled ... re-queued`) are the audit trail: no tally, no presets, no confirmations anywhere on the strip.
+Tiers lock on the first declaration: the chosen icon shows a checkmark and the rest dim, and the name inset's second line reads "You voted <tier>"; Need and Greed sit dimmed when you fail the item filter, with the failed test in their tooltip; Roll and Pass are always open. Clicking or pressing `PAD1` casts the vote. Chat announce lines (`wins`, `No award for`, `cancelled ... re-queued`) are the audit trail: no tally, no presets, no confirmations anywhere on the strip.
 
 ## After the seal
 
@@ -44,4 +44,4 @@ Tiers lock on the first declaration: the chosen icon shows a checkmark and the r
 | `/hoardmark show`, `/hoardmark hide` | Show or tuck away every window |
 | `/hoardmark resume <reason>` | Master Looter: resume a stuck combat freeze after `30s` |
 
-Step into `HoardmarkVoteCard` from its live legend (`Step in`), walk the tier grid via `Left Stick` (`>= 0.45`) or `D-Pad` (right and down reach every icon, `Pass` last), press `PAD1` to vote (on a disabled tier it says why), `PADBACK` to Move, and `PAD2` / `Escape` to release focus while the strip stays on screen for mouse voting. Combat cancels the open draw and hides the strip; the ML restarts via `Start` once all clear.
+Step into `HoardmarkVoteCard` from its live legend (`Step in`), walk the two-by-two tier grid via `Left Stick` (`>= 0.45`) or `D-Pad`, press `PAD1` to vote (on a disabled tier it says why), `PADBACK` to Move, and `PAD2` / `Escape` to release focus while the strip stays on screen for mouse voting. Combat cancels the open draw and hides the strip; the ML restarts via `Start` once all clear.

@@ -21,20 +21,22 @@ The addon loads on World of Warcraft: Forever only.
 2. Type `/hoardmark` or click the **Hoardmark Beacon**. The tool window opens on **Standings** (host split view with sortable table on the left and the **Inspector** on the right).
 3. Open **Settings** if you want to pin a circadian palette (`Auto`, `Dawn`, `Day`, `Dusk`, or `Night`), adjust **HUD Scale** (`70%..150%`, `150%` controller default / `9px` floor), or set a **TV Safe Margin**.
 4. Open a loot window, switch to the **Create** tab, and click a row in the loot list to socket an item.
-5. Optionally tag the item: class chips limit the **Specs** tier, profession chips enable the **Profession** tier, and a 42-character note tells the group why.
+5. Optionally edit the item filter that says who can use it: class chips (and spec chips when the client lists specs), profession chips, a collectible choice, a recipe switch for recipe items, and a 42-character note. Every item starts from a shipped default; your edits become an override that replaces it whole, and **Forget** on the Config tab restores the default. An item with no rule is open to everyone: Need stays open and Greed is off.
 6. Press **Start**, or **Queue Roll** several items and press **Start Queue**. `Start` stays locked with a named reason unless the queue is non-empty and every member is out of combat and connected.
 7. The group votes on the compact upper-right vote strip. The draw seals automatically when the timer ends or everyone voted: the winner pays the item's cost in Item Points and the next queued item opens. A member leaving, disconnecting, or entering combat cancels the open draw unsealed, re-queues its item at head, and stops the queue; press **Start** again once all clear.
 
 ## Your first vote (everyone else)
 
-A compact vote strip appears at the top-right when the Master Looter starts a draw. Click a tier icon: the dice is **Need**, your class crest is **Specs**, your profession icon is **Profession**, the coin is **Roll**, and the red circle is **Pass**; hover any icon for its name. On a controller, step in from the legend below the strip, walk the icon grid with the stick or D-pad, and press the bottom face button (`PAD1`) to vote. `PAD2` or `Escape` only releases focus while the strip stays up for mouse voting. Seals are automatic and final.
+A compact vote strip appears at the top-right when the Master Looter starts a draw. Click a tier icon: the dice is **Need**, the coin is **Greed**, the enchanted tool is **Roll**, and the red circle is **Pass**; hover any icon for its name and, when it is dimmed, the test you failed. On a controller, step in from the legend below the strip, walk the two-by-two icon grid with the stick or D-pad, and press the bottom face button (`PAD1`) to vote. `PAD2` or `Escape` only releases focus while the strip stays up for mouse voting. Seals are automatic and final.
 
 | Tier | Meaning |
 | --- | --- |
-| Need | You will use it. Highest priority. |
-| Specs | It suits your class as tagged by the Master Looter. |
-| Profession | It suits a tagged profession you hold. |
-| Roll | A plain 1 to 100 roll. Free: winning costs no Item Points. |
+| Need | You can use it and will pay Item Points for priority. Highest tier; ranked by PR. |
+| Greed | You can use it and want a free roll. Ranked below any Need. |
+| Roll | A free roll open to everyone. Ranked below Greed. |
+| Pass | You give the item up. |
+
+Need and Greed open only when the item is usable by you. For gear, Need follows what you can wear or wield right now (your level, armor and weapon skills, asked of the game itself) while Greed follows your class, so a piece for a later level stays open to Greed. Otherwise the test is your class (and spec), a profession you hold (with the skill to learn a recipe you do not know yet), or a mount, toy or heirloom you do not own yet. A dimmed Need or Greed names the test you failed on hover. Roll and Pass are always open.
 
 ## Where next
 

@@ -41,10 +41,10 @@ local function badgeText()
 	if not view.socketed then
 		return ""
 	end
-	return ns.templates.get(view.socketed.itemId) and "Saved template" or "No template yet"
+	return ns.filterDefaults.isCustomized(view.socketed.itemId) and "Customized" or "Default"
 end
 
--- Socket an item: stage it (frozen cost) and restore its saved tags and note.
+-- Socket an item: stage it (frozen cost and resolved filter) and show its filter and note.
 function view.socketItem(link)
 	if frozen() then
 		return nil, "a draw is open"
@@ -54,27 +54,29 @@ function view.socketItem(link)
 		view.page.hint:SetText("Item data is loading... try again in a moment.")
 		return nil, why
 	end
-	local template = ns.templates.forItem(item.itemId)
-	item.tags = { specs = template.specs, professions = template.professions }
-	item.note = template.note
 	view.socketed = item
-	view.page.tags:Set(item.tags, item.note)
+	view.page.tags:Set(item.filter, item.note, item.itemId)
 	view.refresh()
 	return item
 end
 
 function view.clear()
 	view.socketed = nil
-	view.page.tags:Set({}, "")
+	view.page.tags:Set(ns.filter.empty(), "")
 	view.refresh()
 end
 
--- Save the socket's configuration as the item's template, then return the configured item.
+-- Freeze the socket's filter and note on the item and save them as the item's override, but only when
+-- they differ from what the item started with; then return the configured item.
 local function configured()
 	local item = view.socketed
 	local page = view.page
-	item.tags, item.note = page.tags:GetTags(), page:GetNoteText()
-	ns.templates.save(item.itemId, { specs = item.tags.specs, professions = item.tags.professions, note = item.note })
+	item.filter, item.note = page.tags:GetFilter(), page:GetNoteText()
+	if ns.filterDefaults.changed(item.itemId, ns.filterDefaults.factsFor(item), item.filter, item.note) then
+		local override = ns.filter.copy(item.filter)
+		override.note = item.note
+		ns.templates.save(item.itemId, override)
+	end
 	return item
 end
 
@@ -159,10 +161,10 @@ function view.build(page)
 						name = entry.name,
 						cost = entry.cost,
 						quality = entry.quality,
-						tags = entry.tags or { specs = {}, professions = {} },
+						filter = entry.filter or ns.filter.empty(),
 						note = entry.note or "",
 					}
-					view.page.tags:Set(view.socketed.tags, view.socketed.note)
+					view.page.tags:Set(view.socketed.filter, view.socketed.note, view.socketed.itemId)
 					view.refresh()
 				end
 			end,

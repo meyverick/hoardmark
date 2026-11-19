@@ -41,9 +41,9 @@ wow-ui-sim run sim/scenarios/vote-flow.toml --addon sim/SimShim --out <dir> --fa
 | Scenario | Shows |
 | --- | --- |
 | `tool-smoke` | The Track B five-tab shell (`Create`, `Config`, `Standings`, `Logs`, `Settings`) on Master Looter and peer |
-| `vote-flow` | Stage, socket, start, tier-icon voting (grid focus + mouse), Beacon tooltip, declared and sealed strip states, and logs |
+| `vote-flow` | Stage, filter to one class, start, tier-icon voting with a disabled Need and Greed (grid focus + mouse), Beacon tooltip, declared and sealed strip states, and logs |
 | `standings-adjust` | Sorting, inline Standings confirmation with presets, bulk award, Logs Live and Archive, Envelope import/export |
-| `config-editor` | Select, tag, save, socket tracking, forget |
+| `config-editor` | Select, edit the filter (classes, spec chips, professions, collectible), save, socket tracking, forget |
 | `attribution-focus` | Settings ForeverDB attribution field mouse-focus preselect, typed-edit revert, gamepad `PAD2` blur, zero protected calls |
 | `draw-edge-cases` | Combat `0.25` alpha mute & freeze, absent-winner banner, reroll |
 | `recovery-reload` | Track B `DIALOG` Recovery Prompt (`DefaultPanelTemplate` + `InsetFrameTemplate`) shown while the tool window hides (single chrome), Minimap Beacon hover tooltip, peers abort stale draw, queued item restored |
