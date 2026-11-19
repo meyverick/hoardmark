@@ -252,11 +252,13 @@ function UIStyle.Crossfade(from, to)
 			from:SetAlpha(a)
 		end, function()
 			from:Hide()
+			-- snap-ok: reset alpha after frame is hidden
 			from:SetAlpha(1)
 		end)
 	end
 	if to then
 		local start = to:IsShown() and to:GetAlpha() or 0
+		-- snap-ok: starting alpha immediately followed by TweenValue crossfade
 		to:SetAlpha(start)
 		to:Show()
 		UIStyle.TweenValue(to, "fade", start, 1, UIStyle.MOTION.tab, function(a)
@@ -274,6 +276,7 @@ function UIStyle.Dismiss(frame)
 	end, function()
 		frame.dismissing = false
 		frame:Hide()
+		-- snap-ok: reset alpha after frame is hidden
 		frame:SetAlpha(1)
 	end)
 end

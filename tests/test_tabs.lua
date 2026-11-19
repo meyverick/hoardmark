@@ -53,17 +53,15 @@ local lootRow1 = page.lootList:RowForIndex(1)
 check("loot row renders rarity socket icon", lootRow1 ~= nil and lootRow1.socket.icon.shown ~= false)
 lootRow1:Click()
 check(
-	"socketed with a frozen cost and rarity icon",
+	"socketed with rarity icon and no cost cell",
 	create.socketed ~= nil
 		and create.socketed.itemId == 19019
-		and create.socketed.cost >= 5
+		and create.socketed.cost == nil
+		and page.socket.cost == nil
 		and page.socket.icon.icon.shown ~= false
 		and page.socket.icon.border.shown ~= false
 )
-check(
-	"socket shows the cost and the template badge",
-	page.socket.cost.text == create.socketed.cost .. " IP" and page.socket.badge.text == "Default"
-)
+check("socket shows the template badge with no cost", page.socket.badge.text == "Default")
 check(
 	"start is blocked with a socketed item",
 	page.start.enabled == false
@@ -142,7 +140,7 @@ check(
 check("badge names the customized item", page.socket.badge.text == "Customized")
 for _, when in ipairs({ "bound", "repainted" }) do -- loot, queue and socket names, then after a repaint
 	local l1, l2, q1 = page.lootList:RowForIndex(1), page.lootList:RowForIndex(2), page.queueList:RowForIndex(1)
-	local ok = named(l1.text, 4, "Thunder...") and named(l2.text, 2, "Axe") and named(q1.text, 4, "Thunderfury")
+	local ok = named(l1.text, 4, "Thunder...") and named(l2.text, 2, "Axe") and named(q1.text, 4) and q1.cost == nil
 	check("names drop brackets and wear quality when " .. when, ok and named(page.socket.name, 4, "Thunderfury"))
 	ns.UIStyle.Repaint()
 end
@@ -269,8 +267,12 @@ check(
 )
 local cfgRow1 = cpage.itemList:RowForIndex(1)
 check(
-	"the list shows the saved item first",
-	#cpage.itemList.items >= 1 and cfgRow1 ~= nil and cfgRow1.entry.itemId == 19019 and cfgRow1.entry.saved == true
+	"the list shows the saved item first with no cost cell",
+	#cpage.itemList.items >= 1
+		and cfgRow1 ~= nil
+		and cfgRow1.cost == nil
+		and cfgRow1.entry.itemId == 19019
+		and cfgRow1.entry.saved == true
 )
 check("saved count", cpage.count.text == "1 Saved")
 cfgRow1:Click()

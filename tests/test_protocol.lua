@@ -1,4 +1,4 @@
--- test_protocol.lua -- HDM1 round trips (legacy LRR1 accepted), byte-level chunking, tally coalescing, routing trust rules.
+-- test_protocol.lua -- HDM1 round trips, byte-level chunking, private whisper kinds, routing trust rules.
 local S = assert(loadfile("tests/stub.lua"))()
 
 local function check(label, ok)
@@ -10,6 +10,10 @@ end
 local ns = S.fullLoad()
 S.setGroup({ "Alice", "Bob" })
 S.lootMethod = { 2, 1, nil } -- Alice-Realm is the host
+
+-- TALLY is removed; FACTS and ACK are single-message kinds.
+check("TALLY removed", ns.WIRE_KINDS.single.TALLY == nil and ns.tallyMessages == nil and ns.readTally == nil)
+check("FACTS and ACK present", ns.WIRE_KINDS.single.FACTS == true and ns.WIRE_KINDS.single.ACK == true)
 
 -- Every single-message kind round-trips and fits one message.
 for kind in pairs(ns.WIRE_KINDS.single) do
@@ -53,25 +57,18 @@ for _, text in ipairs(cancel) do
 end
 check("cancel fields intact", cfields[1] == "0:7" and cfields[2] == "Bob-Realm left")
 
--- Bulk ADJUST: 40 clamped rows under one (epoch, seq).
-local rows = { 3, 17, "+EP All", "Me-Realm", "All", "+100", "weekly" }
+-- Large STATEFULL: 40 IP-only rows chunk within budget.
+local rows = { "", 3, 17, 0, 1, "", 1700000000 }
 for index = 1, 40 do
-	rows[#rows + 1] = "Raider"
-		.. index
-		.. "-Stormrage~"
-		.. (12500 + index)
-		.. "~"
-		.. (3400 + index)
-		.. "~"
-		.. (123400 + index)
+	rows[#rows + 1] = "Raider" .. index .. "-Stormrage~" .. (index * 5)
 end
-local adjust = assert(ns.chunk("ADJUST", "n3", rows))
-check("bulk adjust stays within the 7-14 chunk budget", #adjust >= 7 and #adjust <= 14)
+local snapChunks = assert(ns.chunk("STATEFULL", "n3", rows))
+check("40-member IP-only snapshot chunks within cap", #snapChunks >= 3 and #snapChunks <= 14)
 local got
-for _, text in ipairs(adjust) do
+for _, text in ipairs(snapChunks) do
 	got = ns.assemble("Alice-Realm", assert(ns.decode(text))) or got
 end
-check("one epoch and seq", got[1] == "3" and got[2] == "17" and #got == #rows and got[47] == rows[47])
+check("one epoch and seq", got[2] == "3" and got[3] == "17" and #got == #rows and got[#rows] == rows[#rows])
 
 -- Interleaved second-sender chunks stay separate.
 local a = assert(ns.chunk("STATEFULL", "same", { string.rep("a", 400) }))
@@ -87,45 +84,34 @@ for index = 1, math.max(#a, #b) do
 end
 check("interleaved senders", doneA[1] == string.rep("a", 400) and doneB[1] == string.rep("b", 400))
 
--- Malformed and over-budget payloads drop.
+-- Malformed, legacy LRR1, and over-budget payloads drop.
 check("garbage", ns.decode("hello") == nil)
 check("wrong protocol", ns.decode("LRR0|HELLO|1") == nil)
-check("legacy tag decodes", (ns.decode("LRR1|HELLO|1") or {}).kind == "HELLO")
+check("legacy LRR1 tag rejected", ns.decode("LRR1|HELLO|1") == nil)
 check("new tag decodes", (ns.decode("HDM1|HELLO|1") or {}).kind == "HELLO")
 check("send tag is HDM1", ns.encode("HELLO", { "1" }):find("^HDM1|") ~= nil)
-check("unknown kind", ns.decode("LRR1|NOPE|1") == nil)
-check("bad part numbers", ns.decode("LRR1|START|n|3/2|x") == nil)
+check("unknown kind", ns.decode("HDM1|NOPE|1") == nil)
+check("removed TALLY rejected", ns.decode("HDM1|TALLY|1:1|a") == nil)
+check("bad part numbers", ns.decode("HDM1|START|n|3/2|x") == nil)
 check("oversize payload", ns.decode(string.rep("x", 300)) == nil)
 check("over-budget chunk plan", ns.chunk("LOGSYNC", "n", { string.rep("z", 7000) }) == nil)
 check("oversize single", ns.encode("HELLO", { string.rep("z", 300) }) == nil)
 
--- TALLY: one message, coalesced rows, dropped on draw-id mismatch or non-host.
-local tallyRows = {}
-for index = 1, 40 do
-	tallyRows[index] = { voter = "Raider" .. index .. "-Realm", tier = "N", roll = index, order = index }
+-- ACK is host-only; FACTS and DECLARE arrive from any member.
+local acks, factsSeen = 0, 0
+ns.msgHandlers.ACK = function()
+	acks = acks + 1
 end
-local tally = ns.tallyMessages("1:1", tallyRows)
-check("40 rows coalesce into few single messages", #tally >= 2 and #tally <= 8)
-local total = 0
-for _, text in ipairs(tally) do
-	check("tally message <= 255", #text <= 255)
-	total = total + #ns.readTally(ns.decode(text).fields).rows
+ns.msgHandlers.FACTS = function()
+	factsSeen = factsSeen + 1
 end
-check("every row travels once", total == 40)
-check("first row of a lone tally is one message", #ns.tallyMessages("1:1", { tallyRows[1] }) == 1)
-
-local seen = {}
-ns.msgHandlers.TALLY = function(sender, f)
-	seen[#seen + 1] = { sender = sender, drawId = f[1] }
-end
-ns.activeDrawId = "1:1"
-ns.route(tally[1], "Alice-Realm")
-check("host tally with matching draw id delivered", #seen == 1)
-ns.route(tally[1], "Bob-Realm")
-check("non-host tally dropped", #seen == 1)
-ns.activeDrawId = "1:2"
-ns.route(tally[1], "Alice-Realm")
-check("draw id mismatch dropped", #seen == 1)
+local ackMsg = assert(ns.encode("ACK", { "1:1", "1", "" }))
+ns.route(ackMsg, "Bob-Realm", "WHISPER")
+check("non-host ACK dropped", acks == 0)
+ns.route(ackMsg, "Alice-Realm", "WHISPER")
+check("host ACK delivered", acks == 1)
+ns.route(assert(ns.encode("FACTS", { "1:1", "MAGE" })), "Bob-Realm", "WHISPER")
+check("member FACTS delivered", factsSeen == 1)
 
 -- Control traffic: host only; recovery replies accept a solicited nonce from any member.
 local control = {}

@@ -79,7 +79,7 @@ check(
 )
 check("creation header names the timer", window.header.text == "Vote Creation - 60s roll timer")
 tool.select("standings")
-check("other headers", window.header.text == "EP / IP Standings")
+check("other headers", window.header.text == "IP Standings")
 S.combat = true
 check("Track B resize locks in combat", not window.onResizeStartCallback() and not window.onDragStartCallback())
 S.combat = false
@@ -201,7 +201,7 @@ check("fade finishes hidden", not window:IsShown())
 
 -- Role loss cancels privileged inline confirmations and hides host tabs.
 tool.open("create")
-ns.standingsInspector.arm({ kind = "adjust", target = "Alice-Realm", category = "EP", delta = 1 })
+ns.standingsInspector.arm({ kind = "adjust", target = "Alice-Realm", delta = 1 })
 check("pending confirmation armed", ns.standingsConfirm.pending ~= nil)
 ns.recoveryPrompt.show()
 S.lootMethod = { 2, 1, nil }
@@ -227,7 +227,7 @@ peer.tool.open()
 check("non-host lands on standings", peer.tool.active == "standings")
 check(
 	"inspector confirmation refused for non-host",
-	select(2, peer.standingsInspector.arm({ kind = "reset" })) == "only the Master Looter can change standings"
+	select(2, peer.standingsInspector.arm({ kind = "session" })) == "only the Master Looter can change standings"
 )
 check("import window refused", peer.iowindow.open("import") == false)
 

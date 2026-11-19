@@ -1,6 +1,7 @@
--- election.lua -- host-only winner election. Tier order Need > Greed > Roll. Inside Need the exact
--- priority ratio comes first, then the host roll; inside Greed and Roll the host roll alone decides.
--- A hash over the draw id plus the tied names ends every tie.
+-- election.lua -- host-only winner election by weighted ticket draw.
+-- Tier order Need > Greed > Roll. Claimants in the winning tier sort by byte order of canonical
+-- name; Need holds tickets from pre-draw IP (tickets.weight), Greed and Roll hold 1 ticket each.
+-- One uniform integer draw u in [1, S] selects the unique claimant with A_{i-1} < u <= A_i.
 
 local ns = _G.Hoardmark
 
@@ -10,72 +11,90 @@ ns.election = election
 local TIER_RANK = { N = 3, G = 2, R = 1 }
 election.TIER_RANK = TIER_RANK
 
--- Stable 31-bit string hash (draw id plus tied names); no creature or object GUID involved.
-function election.hash(text)
-	local h = 7
-	for index = 1, #text do
-		h = (h * 31 + text:byte(index)) % 2147483647
+function election.ticketsFor(voter, tier)
+	if tier == ns.TIER.NEED then
+		local row = ns.session and ns.session.row(voter)
+		return ns.tickets.weight(row and row.ip or 0)
 	end
-	return h
-end
-
-local function ledgerRow(name)
-	return ns.session.row(name) or { ep = ns.session.DEFAULT_EP, ip = ns.session.DEFAULT_IP }
-end
-
--- Compare two tally rows of the same tier: negative when a ranks ahead of b.
-local function compareWithin(a, b)
-	if a.tier == ns.TIER.NEED then
-		local ratio = ns.session.compare(ledgerRow(a.voter), ledgerRow(b.voter))
-		if ratio ~= 0 then
-			return -ratio
-		end
-	end
-	if a.roll ~= b.roll then
-		return a.roll > b.roll and -1 or 1
+	if TIER_RANK[tier] then
+		return 1
 	end
 	return 0
 end
 
--- rows: { {voter, tier, roll, order} }. Returns { winner, tier, ranked } with ranked best first.
-function election.run(drawId, rows)
-	local pool = {}
-	for _, row in ipairs(rows) do
-		pool[#pool + 1] = row
+-- Deterministic replay from a list of { voter, tickets } (sorted by byte order of voter) and u.
+-- Returns winner (or nil) and total ticket pool S.
+function election.replay(claimants, u)
+	local sorted = {}
+	for _, entry in ipairs(claimants or {}) do
+		if type(entry.tickets) == "number" and entry.tickets > 0 then
+			sorted[#sorted + 1] = entry
+		end
 	end
-	if #pool == 0 then
-		return { winner = nil, tier = nil, ranked = {} }
+	table.sort(sorted, function(a, b)
+		return a.voter < b.voter
+	end)
+	local sum, winner = 0, nil
+	for _, entry in ipairs(sorted) do
+		local low = sum + 1
+		sum = sum + entry.tickets
+		if not winner and type(u) == "number" and u >= low and u <= sum then
+			winner = entry.voter
+		end
+	end
+	return winner, sum
+end
+
+-- rows: { { voter, tier, ... } }. rng: optional function(1, S) -> integer in [1, S].
+-- Returns { winner, tier, u, S, tickets, claimants, ranked }.
+function election.run(rows, rng)
+	local pool, bestRank, bestTier = {}, 0, nil
+	local ticketMap = {}
+	for _, row in ipairs(rows or {}) do
+		local t = election.ticketsFor(row.voter, row.tier)
+		ticketMap[row.voter] = t
+		local entry = { voter = row.voter, tier = row.tier, tickets = t, order = row.order or 0 }
+		pool[#pool + 1] = entry
+		local rank = TIER_RANK[row.tier] or 0
+		if rank > bestRank then
+			bestRank, bestTier = rank, row.tier
+		end
 	end
 	table.sort(pool, function(a, b)
-		if a.tier ~= b.tier then
-			return (TIER_RANK[a.tier] or 0) > (TIER_RANK[b.tier] or 0)
-		end
-		local c = compareWithin(a, b)
-		if c ~= 0 then
-			return c < 0
+		local ra, rb = TIER_RANK[a.tier] or 0, TIER_RANK[b.tier] or 0
+		if ra ~= rb then
+			return ra > rb
 		end
 		return a.voter < b.voter
 	end)
-	local best, tied = nil, {}
-	for _, row in ipairs(pool) do
-		-- Pass rows carry no tier rank and never win; elect among ranked tiers only.
-		if TIER_RANK[row.tier] then
-			best = row
-			break
+	if not bestTier then
+		return { winner = nil, tier = nil, u = 0, S = 0, tickets = ticketMap, claimants = {}, ranked = pool }
+	end
+	local claimants = {}
+	for _, entry in ipairs(pool) do
+		if entry.tier == bestTier then
+			claimants[#claimants + 1] = entry
 		end
 	end
-	if not best then
-		return { winner = nil, tier = nil, ranked = pool, tied = 0 }
+	table.sort(claimants, function(a, b)
+		return a.voter < b.voter
+	end)
+	local total = 0
+	for _, entry in ipairs(claimants) do
+		entry.low = total + 1
+		total = total + entry.tickets
+		entry.high = total
 	end
-	for _, row in ipairs(pool) do
-		if row.tier == best.tier and compareWithin(row, best) == 0 then
-			tied[#tied + 1] = row.voter
-		end
-	end
-	table.sort(tied)
-	local winner = best.voter
-	if #tied > 1 then
-		winner = tied[election.hash(drawId .. "|" .. table.concat(tied, "|")) % #tied + 1]
-	end
-	return { winner = winner, tier = best.tier, ranked = pool, tied = #tied }
+	local drawRandom = rng or (ns.draw and ns.draw.random) or math.random
+	local u = drawRandom(1, total)
+	local winner = election.replay(claimants, u)
+	return {
+		winner = winner,
+		tier = bestTier,
+		u = u,
+		S = total,
+		tickets = ticketMap,
+		claimants = claimants,
+		ranked = pool,
+	}
 end

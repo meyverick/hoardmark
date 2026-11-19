@@ -1,10 +1,9 @@
 -- eligibility.lua -- which tiers a player may press. Roll and Pass are always open. Need and Greed
 -- share one item filter: a player passes when any present rule passes (class and spec, held
 -- profession with the optional recipe narrowing, a collectible not yet owned, or gear the client says
--- the player can use now). An empty filter
--- means usable by everyone: Need open, Greed off. A check the client cannot answer does not pass.
--- Pure over a facts table (eligibility_facts.lua reads the real one); the host verifies only the
--- class from the roster and trusts every other rule.
+-- the player can use now). An empty filter means usable by everyone: Need open, Greed off.
+-- Pure over a facts table; the host rebuilds a facts table from reported wire facts plus live
+-- roster class/level and re-runs the exact same evaluator.
 
 local ns = _G.Hoardmark
 
@@ -22,6 +21,19 @@ function elig.classToken(unit)
 	end
 	local _, token = UnitClass(unit)
 	return ns.readable(token)
+end
+
+-- Character level of a unit (> 0), nil when unknown or sealed.
+function elig.unitLevel(unit)
+	if type(_G.UnitLevel) ~= "function" then
+		return nil
+	end
+	local ok, level = pcall(UnitLevel, unit)
+	level = ok and ns.readable(level) or nil
+	if type(level) == "number" and level > 0 then
+		return math.floor(level)
+	end
+	return nil
 end
 
 -- The tagged classes as one line: "Warrior, Paladin" or "Warrior:Arms".
@@ -75,7 +87,10 @@ end
 -- Need judges a recipe now: the profession skill and the character level must both be reached.
 -- Greed judges the expected learner: holding the profession is enough. Both need the recipe unlearned.
 local function professionRule(filter, facts, itemId, needNow)
-	local recipe, held = filter.recipe, facts.professions or {}
+	if facts.professions == nil then
+		return false, "Could not check your professions", true
+	end
+	local recipe, held = filter.recipe, facts.professions
 	local holds, learned, answered, open = false, false, true, false
 	for _, name in ipairs(filter.professions) do
 		local rank = held[name]
@@ -139,10 +154,7 @@ local function collectRule(filter, facts, itemId)
 	return true
 end
 
--- { pass, unrestricted, failed = { { rule, why, unanswerable } } } for a filter, the facts of the
--- player, the item the filter belongs to, and the tier asked about ("N" by default). Gear differs
--- by tier: Need reads the `wear` rule (usable now, current level) and skips the class keys that
--- describe the expected wearer; Greed reads the class keys and skips `wear` unless no class key exists.
+-- { pass, unrestricted, failed = { { rule, why, unanswerable } }, pending }
 function elig.evaluate(filter, facts, itemId, tier)
 	if ns.filter.isEmpty(filter) then
 		return { pass = true, unrestricted = true, failed = {} }
@@ -168,7 +180,6 @@ function elig.evaluate(filter, facts, itemId, tier)
 	if result.pass then
 		result.failed = {}
 	end
-	-- Pending: nothing passes yet and some failed rule could still pass once it is answered.
 	for _, entry in ipairs(result.failed) do
 		if entry.unanswerable then
 			result.pending = true
@@ -185,9 +196,8 @@ local function reasonText(failed)
 	return table.concat(lines, "; ")
 end
 
--- The tier map, the reasons for a disabled tier, the Need result, and which tiers are still pending
--- (an unanswered check that may yet pass). Roll and Pass are always open. `ended` is true once the
--- draw is over, when a pending tier reads "could not be checked" instead of "checking".
+-- The tier map, the reasons for a disabled tier, the Need result, and which tiers are still pending.
+-- An unreadable owned gear level (`facts.ownedUnknown`) keeps Need pending so it reads "checking".
 function elig.tiers(filter, facts, itemId, ended)
 	facts = facts or {}
 	local need = elig.evaluate(filter, facts, itemId, "N")
@@ -206,37 +216,120 @@ function elig.tiers(filter, facts, itemId, ended)
 			reasons.G = (pending.G and not ended) and elig.CHECKING or reasonText(greed.failed)
 		end
 	end
+	if tiers.N and facts.ownedUnknown then
+		tiers.N = false
+		pending.N = true
+		reasons.N = (not ended) and elig.CHECKING or "Could not check your owned gear"
+	end
 	return tiers, reasons, need, pending
 end
 
--- Host check for an inbound declaration. Only the voter's class is verifiable (from the live
--- roster), so a filter made of class rules alone is checked at class level; every other rule is trusted.
-function elig.hostAllows(filter, voter, tier)
-	if tier == "X" or tier == "R" then
-		return true
-	end
-	if tier ~= "N" and tier ~= "G" then
-		return false, "ineligible"
-	end
-	if ns.filter.isEmpty(filter) then
-		return tier == "N", "ineligible"
-	end
-	-- Everything but the class is trusted. Greed on a gear filter reads the class keys, so it is
-	-- still class-checked there; Need on gear (`wear`) is judged on the player's own client.
-	local classGreed = filter.collect == "wear" and tier == "G" and #filter.specs > 0 and #filter.professions == 0
-	if #filter.professions > 0 or (filter.collect ~= nil and not classGreed) then
-		return true
-	end
+local function rebuildReported(reported, rosterClass, rosterLevel)
+	reported = type(reported) == "table" and reported or {}
+	return {
+		classToken = rosterClass or reported.classToken,
+		specName = reported.specName,
+		level = rosterLevel or reported.level,
+		professions = reported.professions,
+		knowsSpell = function()
+			return reported.knowsRecipe
+		end,
+		owns = function()
+			return reported.ownsCollectible
+		end,
+		canUse = function()
+			return reported.canUse
+		end,
+		requiredLevel = function(id)
+			return ns.eligibilityFacts and ns.eligibilityFacts.requiredLevel and ns.eligibilityFacts.requiredLevel(id)
+		end,
+	}
+end
+
+local function rosterCheck(voter, reported)
 	local token = ns.senderToken(voter)
-	local mine = normalizeClass(token and elig.classToken(token))
-	if not mine then
-		-- The roster cannot name the voter's class yet: not a refusal, so the host holds and re-checks.
-		return false, "hold"
-	end
-	for _, key in ipairs(filter.specs) do
-		if normalizeClass(key:match("^([^:]+)")) == mine then
-			return true
+	local rosterClass = token and elig.classToken(token) or nil
+	local rosterLevel = token and elig.unitLevel(token) or nil
+	if type(reported) == "table" then
+		if
+			rosterClass
+			and reported.classToken
+			and normalizeClass(rosterClass) ~= normalizeClass(reported.classToken)
+		then
+			return nil, nil, "reported class contradicts roster"
+		end
+		if rosterLevel and type(reported.level) == "number" and rosterLevel ~= reported.level then
+			return nil, nil, "reported level contradicts roster"
 		end
 	end
-	return false, "ineligible"
+	return rosterClass, rosterLevel, nil
+end
+
+local function needsRosterClass(filter, tier)
+	if ns.filter.isEmpty(filter) then
+		return false
+	end
+	local wear = filter.collect == "wear"
+	local needNow = tier ~= "G"
+	local classActive = #filter.specs > 0 and not (wear and needNow)
+	if not classActive then
+		return false
+	end
+	-- Class-only filter (or Greed on wear+class with no professions) needs the roster class.
+	return #filter.professions == 0 and (filter.collect == nil or (wear and not needNow))
+end
+
+-- Host re-check of a declaration against reported facts and live roster.
+-- Returns: allowed (bool), reasonOrHold (string|nil), unverified (bool).
+-- Rejects only on definite failure or roster contradiction; unknown non-roster facts accept
+-- and mark unverified; unreadable roster class on a class-requiring filter returns false, "hold".
+function elig.hostAllows(filter, voter, tier, reportedFacts, itemId)
+	if tier == "X" or tier == "R" then
+		return true, nil, false
+	end
+	if tier ~= "N" and tier ~= "G" then
+		return false, "unavailable tier", false
+	end
+	local rosterClass, rosterLevel, contradiction = rosterCheck(voter, reportedFacts)
+	if contradiction then
+		return false, contradiction, false
+	end
+	if ns.filter.isEmpty(filter) then
+		if tier == "G" then
+			return false, "Greed is not available on an unrestricted item", false
+		end
+		return true, nil, false
+	end
+	if needsRosterClass(filter, tier) and not rosterClass then
+		return false, "hold", false
+	end
+	local rebuilt = rebuildReported(reportedFacts, rosterClass, rosterLevel)
+	local result = elig.evaluate(filter, rebuilt, itemId, tier)
+	if result.pass then
+		return true, nil, false
+	end
+	if result.pending then
+		return true, nil, true
+	end
+	return false, reasonText(result.failed), false
+end
+
+-- True when a respondent's latest reported facts definitely leave Need open (unknowns excluded).
+function elig.hostEligibleNeed(filter, voter, reportedFacts, itemId)
+	if type(reportedFacts) ~= "table" then
+		return false
+	end
+	if reportedFacts.ownedLevel == nil then
+		return false
+	end
+	local rosterClass, rosterLevel, contradiction = rosterCheck(voter, reportedFacts)
+	if contradiction then
+		return false
+	end
+	if needsRosterClass(filter, "N") and not rosterClass then
+		return false
+	end
+	local rebuilt = rebuildReported(reportedFacts, rosterClass, rosterLevel)
+	local result = elig.evaluate(filter, rebuilt, itemId, "N")
+	return result.pass == true
 end

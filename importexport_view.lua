@@ -195,7 +195,7 @@ function io.open(mode)
 	end
 	io.mode = mode
 	local page = io.build()
-	local header = mode == "import" and "Import EP / IP Data" or "Export EP / IP Data & Logs"
+	local header = mode == "import" and "Import IP Data" or "Export IP Data & Logs"
 	ns.tool.openSubpage("envelope", { header = header })
 	io.layout()
 	if mode == "export" then

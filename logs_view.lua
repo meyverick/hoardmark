@@ -1,4 +1,4 @@
--- logs_view.lua -- the EP / IP Logs tab: read-only WowScrollBoxList feed in a marble inset, Live /
+-- logs_view.lua -- the IP Logs tab: read-only WowScrollBoxList feed in a marble inset, Live /
 -- Archive toggle, clickable + PAD3 category filter cycle, responsive line truncation, and onHot tooltips.
 
 local ns = _G.Hoardmark
@@ -11,16 +11,13 @@ view.FILTERS = {
 	{ key = "all", label = "Filter: All" },
 	{ key = "award", label = "Filter: Awards" },
 	{ key = "adjust", label = "Filter: Adjust" },
-	{ key = "bulk", label = "Filter: Bulk" },
-	{ key = "reset", label = "Filter: Resets" },
+	{ key = "session", label = "Filter: Sessions" },
 }
 
 -- Palette token names for log entry categories.
 local CATEGORY_TOKEN = {
 	award = "voice",
 	adjust = "text",
-	bulk = "good",
-	reset = "bad",
 	session = "bad",
 	import = "dim",
 	combat = "dim",
@@ -61,8 +58,6 @@ function view.detail(entry)
 	return (entry.actor or "?")
 		.. " -> "
 		.. (entry.target or "?")
-		.. "  EP "
-		.. (entry.epAfter or 0)
 		.. "  IP "
 		.. (entry.ipAfter or 0)
 		.. "  ("
@@ -80,8 +75,6 @@ function view.matchesFilter(entry)
 	local key = view.activeFilter().key
 	if key == "all" then
 		return true
-	elseif key == "reset" then
-		return entry.category == "reset" or entry.category == "session"
 	end
 	return entry.category == key
 end

@@ -61,7 +61,7 @@ check(
 	entry.recipe.spell == 5 and entry.recipe.skill == 1 and entry.collect == "mount"
 )
 
--- An archive from before this change imports: templates become overrides without the new rules.
+-- An archive from before envelope v2 is rejected with the unsupported-version cause.
 local legacy = ie.encode({
 	v = 1,
 	k = "A",
@@ -70,11 +70,23 @@ local legacy = ie.encode({
 	standings = {},
 	templates = { [11] = { specs = { "Mage:All" }, professions = {}, note = "legacy" } },
 })
-local legacyScratch = assert(ie.decode(assert(legacy)))
-check("legacy archive decodes", legacyScratch.templates[11].note == "legacy")
-local result = assert(ie.import(legacy, {}))
+local badScratch, badWhy = ie.decode(assert(legacy))
+check("v1 archive rejected", badScratch == nil and badWhy == "unsupported version 1")
+
+-- A v2 archive with minimal templates (no recipe/collect) decodes and imports cleanly.
+local minimal = ie.encode({
+	v = 2,
+	k = "A",
+	epoch = 1,
+	partial = false,
+	standings = {},
+	templates = { [11] = { specs = { "Mage:All" }, professions = {}, note = "minimal" } },
+})
+local minScratch = assert(ie.decode(assert(minimal)))
+check("minimal v2 archive decodes", minScratch.templates[11].note == "minimal")
+local result = assert(ie.import(minimal, {}))
 check(
-	"legacy archive imports",
+	"minimal v2 archive imports",
 	result ~= nil and templates.get(11).specs[1] == "Mage:All" and templates.get(11).recipe == nil
 )
 

@@ -9,15 +9,15 @@ status: stable
 
 # Hoardmark Documentation
 
-Hoardmark keeps raid loot fair across raid nights on World of Warcraft: Forever (patch 1.60.1). The Master Looter stages drops and starts a vote for each one, the group declares Need, Greed, Roll or Pass, the addon elects a winner by earned Effort and spent Item Points, and the Master Looter validates the award. Standings persist from night to night.
+Hoardmark keeps raid loot fair across sessions on World of Warcraft: Forever (patch 1.60.1). The Master Looter stages drops and starts a vote for each one, the group privately declares Need, Greed, Roll or Pass, the addon runs a weighted Need ticket draw from session Item Points (`IP`) and prices contested Need wins from competition and the winner's owned gear, and automatically seals and logs the award.
 
 Read the pages in order: each one assumes the one before it.
 
 | Level | Page | What it gives you |
 | --- | --- | --- |
 | Beginner | [Getting Started](Getting-Started.md) | Install the addon, set HUD scale/palette, and run a first draw |
-| Practitioner | [Playing a Draw](Playing-a-Draw.md) | The Projected HUD shell, Beacon, native loot-roll vote strip, combat muting, and commands |
-| Practitioner | [Standings and Logs](Standings-and-Logs.md) | EP and IP, focused-raider action strip, inline sub-pages, logs, and export |
+| Practitioner | [Playing a Draw](Playing-a-Draw.md) | The Track B shell, Beacon, native loot-roll vote strip, private voting, and commands |
+| Practitioner | [Standings and Logs](Standings-and-Logs.md) | Session IP, Need tickets, seal-time pricing, focused-raider inspector, logs, and export |
 | Advanced | [Internals](Internals.md) | The 8-template HUD engine, modules, wire format, and model/view split |
 | Master | [HDM1 Schema](HDM1-Schema.md) | The import and export envelopes and their vectors for the external tool |
 | Master | [Verification](Verification.md) | LuaJIT suites, ui-craft checks, simulator scenarios/gaps, and in-game smoke list |

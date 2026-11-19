@@ -42,6 +42,7 @@ function UIStyle.CreateValueRow(parent, label, opts)
 		row.arrows[dir] = arrow
 		row[dir < 0 and "dec" or "inc"] = arrow
 	end
+	-- snap-ok: value row method that animates readout via UIStyle.CountTo
 	function row:SetValue(value)
 		if not self:IsEnabled() or (not opts.combat and UIStyle.Locked()) then
 			return
@@ -55,6 +56,7 @@ function UIStyle.CreateValueRow(parent, label, opts)
 		end
 	end
 	function row:Step(dir, big)
+		-- snap-ok: calls row:SetValue which animates readout via UIStyle.CountTo
 		self:SetValue(opts.get() + dir * (big and opts.big or opts.step or 1))
 	end
 	row:EnableMouseWheel(true)
@@ -71,6 +73,7 @@ function UIStyle.CreateValueRow(parent, label, opts)
 		for _, arrow in pairs(self.arrows) do
 			arrow:SetEnabled(enabled)
 			arrow.icon:SetTint(Color("accent"))
+			-- snap-ok: driven by eased UIStyle.Interactive hot value
 			arrow.icon:SetAlpha(enabled and lerp(D.arrowRest, 1, hot) or 0.45)
 		end
 	end)
@@ -99,6 +102,7 @@ function UIStyle.CreateBar(parent, width, height)
 	bar:SetSize(width, height)
 	bar:SetStatusBarTexture(UIStyle.FLAT)
 	bar:SetMinMaxValues(0, 1)
+	-- snap-ok: initial bar fill at build before show
 	bar:SetValue(0)
 	bar.track = UIStyle.Mark(bar, "BACKGROUND", "edge", UIStyle.DRAWN.barTrack)
 	bar.track:SetAllPoints()

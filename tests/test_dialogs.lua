@@ -19,10 +19,10 @@ local function client(host, db)
 	return ns
 end
 
--- Inline Standings inspector confirmation: reason gates Confirm & Log; presets fill it; confirms inline.
+-- Inline Standings inspector confirmation: reason gates Apply; presets fill it; confirms inline.
 local ns = client(true)
 ns.tool.open("standings")
-ns.standingsInspector.arm({ kind = "adjust", target = "Alice-Realm", category = "EP", delta = 1 })
+ns.standingsInspector.arm({ kind = "adjust", target = "Alice-Realm", delta = 1 })
 local insp, sc = ns.standingsInspector, ns.standingsConfirm
 check(
 	"confirm disabled while empty",
@@ -36,23 +36,23 @@ check("steppers change the amount", sc.amountValue == 110)
 insp.confirm:Click()
 check(
 	"confirm applies inline without leaving standings",
-	ns.tool.active == "standings" and not sc.wrap:IsShown() and ns.session.row("Alice-Realm").ep == 610
+	ns.tool.active == "standings" and not sc.wrap:IsShown() and ns.session.row("Alice-Realm").ip == 110
 )
-ns.standingsInspector.arm({ kind = "reset" })
-check("resets hide the amount", insp.amount.shown == false)
+ns.standingsInspector.arm({ kind = "session" })
+check("new session hides the amount", insp.amount.shown == false)
 insp.reason:SetText(string.rep("x", 81))
 insp.reason.scripts.OnTextChanged(insp.reason, true)
 check("over-long reason keeps confirm off", insp.confirm.enabled == false)
 insp.reason:SetText("Correction")
 insp.reason.scripts.OnTextChanged(insp.reason, true)
 insp.confirm:Click()
-check("reset applied", ns.session.row("Alice-Realm").ep == 500)
-ns.draw.open({ id = "1:1", epoch = 1, link = "x", cost = 1, tags = {}, host = true })
-check("open draw refuses arming confirmation", ns.standingsInspector.arm({ kind = "reset" }) == false)
+check("new session applied", ns.session.row("Alice-Realm").ip == 0)
+ns.draw.open({ id = "1:1", epoch = 1, link = "x", filter = ns.filter.empty(), host = true })
+check("open draw refuses arming confirmation", ns.standingsInspector.arm({ kind = "session" }) == false)
 ns.draw.clear()
 
 -- Import/export window: export, copy, select all, import round trip.
-ns.session.row("Alice-Realm", true).ep = 777
+ns.session.row("Alice-Realm", true).ip = 777
 local io_ = ns.iowindow
 io_.open("export")
 local exported = io_.fieldText()
@@ -235,7 +235,7 @@ tfm:Focus(ql.focusProxy)
 tfm:Move(0, -1)
 check("create queue ScrollList steps down even when loot list is empty", ql:GetSelectedIndex() == 2)
 
-ns.standingsInspector.arm({ kind = "adjust", target = "Alice-Realm", category = "EP", delta = 1 })
+ns.standingsInspector.arm({ kind = "adjust", target = "Alice-Realm", delta = 1 })
 local pad1Count = 0
 for _, e in ipairs(ns.toolfocus.legendEntries()) do
 	if e.button == "PAD1" then

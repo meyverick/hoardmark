@@ -1,11 +1,11 @@
--- sync_tx.lua -- paced send queue: tally first, control second, logs last. Backs off when the
--- client reports throttle or lockdown, pauses while the client restricts addon traffic, and
--- limits request answers per sender.
+-- sync_tx.lua -- paced send queue: vote first, control second, logs last. Supports group-channel
+-- and targeted WHISPER messages through one token bucket. Backs off when the client reports
+-- throttle or lockdown, pauses while the client restricts addon traffic, and limits requests.
 
 local ns = _G.Hoardmark
 
 local tx = {
-	LANE_TALLY = 1,
+	LANE_VOTE = 1,
 	LANE_CONTROL = 2,
 	LANE_LOGS = 3,
 	BURST = 6, -- messages that may leave back to back
@@ -44,29 +44,40 @@ function tx.pending()
 	return total
 end
 
-function tx.enqueue(lane, payload)
+-- Enqueue a payload on a priority lane; pass target for a private WHISPER.
+function tx.enqueue(lane, payload, target)
 	local queue = lanes[lane]
-	queue[#queue + 1] = payload
+	if type(target) == "string" and target ~= "" then
+		queue[#queue + 1] = { text = payload, target = target }
+	else
+		queue[#queue + 1] = payload
+	end
 	tx.pump()
 end
 
-function tx.enqueueAll(lane, payloads)
+function tx.enqueueAll(lane, payloads, target)
+	local queue = lanes[lane]
 	for _, payload in ipairs(payloads) do
-		lanes[lane][#lanes[lane] + 1] = payload
+		if type(target) == "string" and target ~= "" then
+			queue[#queue + 1] = { text = payload, target = target }
+		else
+			queue[#queue + 1] = payload
+		end
 	end
 	tx.pump()
 end
 
 -- Replace an already queued message with the same key (coalescing); append when absent.
-function tx.coalesce(lane, key, payload)
+function tx.coalesce(lane, key, payload, target)
 	local queue = lanes[lane]
 	for index = heads[lane], #queue do
 		if type(queue[index]) == "table" and queue[index].key == key then
 			queue[index].text = payload
+			queue[index].target = target
 			return
 		end
 	end
-	queue[#queue + 1] = { key = key, text = payload }
+	queue[#queue + 1] = { key = key, text = payload, target = target }
 	tx.pump()
 end
 
@@ -75,6 +86,13 @@ local function textOf(item)
 		return item.text
 	end
 	return item
+end
+
+local function targetOf(item)
+	if type(item) == "table" then
+		return item.target
+	end
+	return nil
 end
 
 local function isFailure(result)
@@ -101,7 +119,13 @@ function tx.pump()
 			return
 		end
 		local item = lanes[lane][heads[lane]]
-		local result = C_ChatInfo.SendAddonMessage(ns.PREFIX, textOf(item), channel)
+		local target = targetOf(item)
+		local result
+		if target then
+			result = C_ChatInfo.SendAddonMessage(ns.PREFIX, textOf(item), "WHISPER", target)
+		else
+			result = C_ChatInfo.SendAddonMessage(ns.PREFIX, textOf(item), channel)
+		end
 		if isFailure(result) then
 			blockedUntil = now + backoff
 			backoff = math.min(tx.BACKOFF_MAX, backoff * 2)

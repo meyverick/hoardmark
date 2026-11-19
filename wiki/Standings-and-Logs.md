@@ -9,19 +9,19 @@ status: stable
 
 # Standings and Logs
 
-## EP, IP and priority
+## Item Points, Need tickets, and seal-time price
 
-Every tracked player holds whole-number **Effort Points** (EP) and **Item Points** (IP). A new player starts at 500 EP and 0 IP. **Priority** is `PR = EP / (IP + 100)`, compared exactly (cross-multiplied integers, never rounded).
+Every tracked player holds a whole-number **Item Points** (`IP`) session balance, starting at `0 IP`. Each player's **Need tickets** derive from their balance held before the draw: `max(1, floor(5000 / (IP + 50)))` (`100` tickets at `0 IP`, `66` at `25 IP`, `50` at `50 IP`, `33` at `100 IP`, down to a floor of `1` ticket so no player is ever locked out).
 
-Inside Need the higher PR wins, then the host roll. Inside Greed and Roll the host roll alone decides and PR plays no part. Exact ties fall to a hash of the draw id and the tied names, so a replay elects the same winner.
+Inside Need, the host builds cumulative prefix sums over the claimants sorted by canonical name and draws one integer `u` in `[1, S]`. Inside Greed and Roll, every claimant holds `1` ticket regardless of `IP`. The `CLOSE` broadcast carries `u`, `S`, and every voter's ticket count so any client can replay the exact winner.
 
-Item cost follows the mockup formula, `100 * (itemLevel / 81)^2.2 * slotWeight * qualityMultiplier * vendorFactor` with a 5 IP minimum, resolved once when the item is staged and never recomputed. Need wins charge the full cost; Greed and Roll wins charge nothing, and the log reads `free greed` or `free roll`.
+No item carries a staged cost. When a Need win seals, its integer price (`0` to `100 IP`) is set from two factors via one round-half-up division: **contention** (`(claimants - 1) / (eligible - 1)`, zero when only one player claimed Need) and **replacement** (`min(owned, itemLevel) / itemLevel` from the winner's best usable owned piece in equipment or bags for that slot group, or `1` for non-equipment items). An uncontested Need win or an empty slot (or fewer than two pieces for a paired slot) prices at `0 IP` and logs as `free need`. Greed and Roll wins always charge nothing and log as `free greed` or `free roll`.
 
 ## The Standings tab
 
-Rows show present members only, with class colours, inside a `WowScrollBoxList` table. Rows rest as parchment bands over the marble inset and wash blue on hover or focus: the mouse hover wash and the gamepad focus wash are the same `groupfinder-highlightbar-blue` highlight, and `PAD1` selects the focused row. Click a column header to sort: Raider starts ascending, EP, IP, PR, `iLvl: current` and `iLvl: max` start descending; the two item-level keys compare parsed levels numerically with members lacking data pinned last in both directions. Hover or focus a header for what EP, IP, PR and iLvl mean. Non-host peers see a full-width single-pane read-only table (`1-pane`).
+Rows show present members only, with class colours, inside a `WowScrollBoxList` table headed by the active count, the `Session started HH:MM` line, and top-right sort dropdowns. Rows rest as parchment bands over the marble inset and wash blue on hover or focus: the mouse hover wash and the gamepad focus wash are the same `groupfinder-highlightbar-blue` highlight, and `PAD1` selects the focused row. Sort defaults to `Tickets` descending; available sort columns are `Tickets`, `IP`, `iLvl: current`, `iLvl: max`, and `Name` (item-level keys compare parsed levels numerically with members lacking data pinned last in both directions). Hover or focus a column header for what `IP`, `Tickets`, and `iLvl` mean. Non-host peers see a full-width single-pane read-only table (`1-pane`).
 
-The `iLvl` cell reads session `current/max` in full two-decimal form. A question mark means the member's addon answered but sent no level yet; a red X means the member never answered at all (including trial accounts, which cannot send); the corner badge on the role icon means that member's addon is older than the newest version heard in the group, yours included. Hover or focus a row for the exact numbers and cause; no version strings are shown anywhere. Item levels live only for the session, are reported honestly without authentication, and never feed loot cost math.
+The `iLvl` cell reads session `current/max` in full two-decimal form. A question mark means the member's addon answered but sent no level yet; a red X means the member never answered at all (including trial accounts, which cannot send); the corner badge on the role icon means that member's addon is older than the newest version heard in the group, yours included. Hover or focus a row for the exact numbers and cause; no version strings are shown anywhere. Average item levels live only for the session and never feed slot pricing directly (slot pricing uses the owned-gear scan).
 
 The Master Looter's header carries `Sync` and `Verify` beside the sort dropdowns (controller-reachable through the sort focus zone with a live footer legend, refused in combat). `Sync` pulls overall levels, `Verify` pulls addon versions; each completes within five seconds and silent members resolve to the waiting or no-addon mark. Gear changes, joins, takeovers and logins also trigger automatically, so the buttons are a fallback, not the only path.
 
@@ -30,16 +30,16 @@ For the Master Looter, Standings uses a 50/50 Track B split: the left `InsetFram
 | Control | Does |
 | --- | --- |
 | Select raider row | Focuses the right-pane Inspector on that player without leaving the table |
-| `-EP`, `+EP`, `-IP`, `+IP` | Arms inline adjustment confirmation in the right pane; values floor at zero |
+| `-IP`, `+IP` | Arms inline adjustment confirmation in the right pane; values floor at zero |
 | `Step` (`UIStyle.CreateValueRow`, 1..10000) | Stepped increment/decrement with left/right arrows, triggers, or wheel; seeds Amount |
-| `+EP All`, `+IP All`, `Reset All`, `Session Reset IP` | Arms inline group/ledger bulk confirmation in the right pane |
+| `New session` | Arms inline new-session confirmation: zeroes IP across all stored rows (absent members included) and stamps a new session start time |
 | `Import`, `Export` | Opens the inline **Envelope** sub-page (`120ms` cross-fade) |
 
-Every change confirms directly inside the Inspector (zero page-switching): it requires a 1 to 80 character reason (type in the `-- keyboard-task` field or pick one of the 5 preset pills: `Correction`, `Attendance`, `Boss kill`, `Loot received`, `Import baseline`) and, for non-reset edits, an amount of 1 to 50000 (`UIStyle.CreateValueRow`). Pressing `PAD2` / `Cancel` cancels inline; editing locks cleanly while a draw is open or role is lost.
+Every change confirms directly inside the Inspector (zero page-switching): it requires a 1 to 80 character reason (type in the `-- keyboard-task` field or pick one of the 3 preset pills: `Correction`, `Loot received`, `Import baseline`) and, for IP adjustments, an amount of 1 to 50000 (`UIStyle.CreateValueRow`). Pressing `PAD2` / `Cancel` cancels inline; editing locks cleanly while a draw is open or role is lost.
 
 ## The Logs tab
 
-Every sealed event (award, adjustment, bulk, reset, import, forced combat resume) is an immutable entry identified by `epoch:seq`. The live feed renders single-line truncated `WowScrollBoxList` rows newest first (200-entry window; joiners receive 50), with `PAD3` cycling category filters and `frame.onHot` tooltips showing full untruncated details. Log lines rest as parchment bands over the marble inset with a 2px category band marker, and wash blue on hover or focus: the mouse hover wash and the gamepad focus wash are the same `groupfinder-highlightbar-blue` highlight. **Archive** switches cleanly to imported archive history without mixing into live order.
+Every sealed event (award, adjustment, new session, import, forced combat resume) is an immutable entry identified by `epoch:seq`. The live feed renders single-line truncated `WowScrollBoxList` rows newest first (200-entry window; joiners receive 50), with `PAD3` cycling category filters (`All`, `Awards`, `Adjust`, `Sessions`) and `frame.onHot` tooltips showing full untruncated details. Log lines rest as parchment bands over the marble inset with a 2px category band marker, and wash blue on hover or focus: the mouse hover wash and the gamepad focus wash are the same `groupfinder-highlightbar-blue` highlight. **Archive** switches cleanly to imported archive history without mixing into live order.
 
 ## Import and export (inline Envelope sub-page)
 

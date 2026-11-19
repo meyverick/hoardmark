@@ -21,11 +21,11 @@ cargo -Zscript scripts/check.rs --quick
 | --- | --- |
 | `test_engine`, `test_focus`, `test_widgets` | Adopted ui-craft engine: realm-clock palette blends, `Tween` easing, scale floor, nine-point placement bounds, spatial focus, legend stability |
 | `test_group` | Master Looter resolve (party id 0 is the player), the injected override, `Name-Server` identity, space-joined, hyphen and bare sender forms, the internal realm id never appended, trial refusal, forged senders |
-| `test_protocol`, `test_sync_tx` | Every kind round-trips, byte-level chunking, interleaved senders, tally coalescing, routing trust, pacing, backoff, request limits |
-| `test_cost`, `test_session` | The cost formula and every weight, epochs, merge adoption, keying and persistence, log order and window |
-| `test_mutations`, `test_envelopes` | Every mutation path, refusals, peers applying once, gap replay and watermarks, the `HDM1` codec, templates, a 100-member round trip |
-| `test_election`, `test_eligibility` | Tier and per-tier keys, exact ties, tag gating, professions, announcer chat lines and pacing |
-| `test_draw`, `test_combat_epoch` | The full draw lifecycle across clients, reroll fencing, leavers, reconvergence, combat freeze and forced resume, mastership change, recovery |
+| `test_protocol`, `test_sync_tx`, `test_facts_wire` | Every kind round-trips, byte-level chunking, interleaved senders, vote-lane whisper delivery, tri-state fact encoding under 255 bytes, routing trust, pacing, backoff, request limits |
+| `test_tickets`, `test_cost`, `test_owned_gear`, `test_session` | Weighted Need tickets (`max(1, floor(5000 / (IP + 50)))`), seal-time pricing (`cost.price`), slot groups and equipment/bag gear scans (`owned_gear`), IP-only epochs, `sessionStart`, merge adoption, keying and persistence |
+| `test_mutations`, `test_envelopes` | IP-only adjust, `New session`, award charge strings (`free need`/`free greed`/`free roll`), refusals, peers applying once, gap replay and watermarks, envelope v2 codec (rejecting v1), templates, a 100-member round trip |
+| `test_election`, `test_eligibility`, `test_filter_retry` | Tier dominance, weighted Need ticket election and replay, uniform Greed/Roll, host re-check (`hostAllows`), unknown owned-gear pending retry and `FACTS` re-send |
+| `test_draw`, `test_draw_privacy`, `test_combat_epoch` | Full draw lifecycle across clients, private whispers (`FACTS`/`DECLARE`/`ACK`), 5s group-channel fallback, `CLOSE` audit records, open-draw privacy, leavers, combat/offline cancel, mastership change, recovery |
 | `test_views`, `test_toolwindow`, `test_tabs`, `test_slash`, `test_cards`, `test_votecard_shell`, `test_votecard_tiers`, `test_dialogs` | Pure view helpers, Track B 5-tab `PortraitFrameTemplateNoCloseButton` + `LargeSideTabButtonTemplate` shell, inline Standings confirm & Envelope sub-page, Settings calibration, Track B `DefaultPanelTemplate` Recovery Prompt, Minimap-chrome Beacon (`UI-HUD-Minimap-Frame-Cycle` + `frame.onHot` parity), native loot-roll vote strip (shell, tier icons, grid focus, legend), `0.25` combat mute |
 
 Also run all 4 `wow-forever-ui-craft` static scripts (`gen-textures.rs --out modules/Hoardmark/media --check`, `check-contrast.rs --file modules/Hoardmark/palette.lua`, `check-parity.rs --dir modules/Hoardmark`, `verify-atlases.rs --dir modules/Hoardmark`) via `cargo -Zscript` from the repository root.
@@ -42,7 +42,8 @@ wow-ui-sim run sim/scenarios/vote-flow.toml --addon sim/SimShim --out <dir> --fa
 | --- | --- |
 | `tool-smoke` | The Track B five-tab shell (`Create`, `Config`, `Standings`, `Logs`, `Settings`) on Master Looter and peer |
 | `vote-flow` | Stage, filter to one class, start, tier-icon voting with a disabled Need and Greed (grid focus + mouse), Beacon tooltip, declared and sealed strip states, and logs |
-| `standings-adjust` | Sorting, inline Standings confirmation with presets, bulk award, Logs Live and Archive, Envelope import/export |
+| `ticket-draw` | Contested Need ticket draw between `Bob` and `Cat` with `equipment` and `bags` fixtures, private whispers, `100 Tickets` dock, priced award in Logs, and updated IP/Tickets in Standings |
+| `standings-adjust` | Sorting, inline Standings confirmation with presets, `New session`, Logs Live and Archive, Envelope import/export |
 | `config-editor` | Select, edit the filter (classes, spec chips, professions, collectible), save, socket tracking, forget |
 | `filter-retry` | A gear vote for an item Bob has not cached: Need and Greed read as checking, then open by themselves when the item loads (virtual 0.5 s), Bob declares Need |
 | `attribution-focus` | Settings ForeverDB attribution field mouse-focus preselect, typed-edit revert, gamepad `PAD2` blur, zero protected calls |

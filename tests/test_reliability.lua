@@ -26,7 +26,7 @@ local held = 0
 for _ in pairs(hostNs.draw.current.tally) do
 	held = held + 1
 end
-check("early declare held, not dropped or applied", held == 0 and peerNs.draw.current.myTier == "N")
+check("early declare held, not dropped or applied", held == 0 and peerNs.draw.current.pendingTier == "N")
 world.fire("Bob", "GROUP_ROSTER_UPDATE")
 world.advance(1.5)
 world.flush()
@@ -43,7 +43,7 @@ peerNs.on("DRAW_DECLINE", function()
 	declined = declined + 1
 end)
 local d = hostNs.draw.current
-local closeFields = { d.id, d.winner or "", d.winnerTier or "" }
+local closeFields = { d.id, d.winner or "", d.winnerTier or "", "0", "0", "0", "0", "0" }
 for _, text in ipairs(assert(hostNs.chunk("CLOSE", "c9", closeFields))) do
 	peerNs.onAddonMessage("Hoardmark", text, "PARTY", "Me-Realm")
 end
@@ -76,7 +76,7 @@ world4.advance(1.5)
 local before = h4.session.state.seq
 h4.mutwire.onValidate(
 	"Me-Realm",
-	{ "9:9", tostring(before + 3), tostring(before + 3), "Bob-Realm", "N", "10", "500", "10", "0", "Me-Realm", "" }
+	{ "9:9", tostring(before + 3), tostring(before + 3), "Bob-Realm", "N", "10", "10", "0", "Me-Realm", "" }
 )
 local kinds = {}
 for _, entry in ipairs(S.sent) do

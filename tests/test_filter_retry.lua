@@ -1,4 +1,4 @@
--- test_filter_retry.lua -- a pending filter check is retried: item request once, item event, interval backoff.
+-- test_filter_retry.lua -- pending filter and owned-gear retries, FACTS resend on resolve.
 local S = assert(loadfile("tests/stub.lua"))()
 
 local function check(label, ok)
@@ -8,9 +8,10 @@ local function check(label, ok)
 end
 
 local ns = S.fullLoad()
+S.setGroup({ "Host" })
+S.lootMethod = { 2, 1, nil } -- Host-Realm is Master Looter
 local retry = ns.filterRetry
 
--- A draw whose gear filter needs the wear check; the player's client answers per `answer`.
 local answer = nil
 local requested = {}
 C_Item.RequestLoadItemDataByID = function(id)
@@ -33,15 +34,16 @@ end
 local d = {
 	id = "9:1",
 	phase = "open",
+	host = false,
 	itemId = 777,
 	link = "|cffffffff|Hitem:777::::::::60:::::|h[Helm]|h|r",
 	filter = { specs = {}, professions = {}, collect = "wear" },
 	myTier = nil,
 	tally = {},
-	cost = 5,
 }
 ns.draw.current = d
 ns.draw.frozen = false
+S.items[777] = { equipLoc = "INVTYPE_HEAD", ilvl = 60, req = 55 }
 
 local repaints = 0
 retry.onChange = function()
@@ -54,18 +56,61 @@ retry.begin(d)
 check("the item is requested once", #requested == 1 and requested[1] == 777)
 check("an uncached item is pending", retry.pending(d))
 
--- The interval starts quick and grows to the cap.
+-- Interval resolves pending wear check, repaints, and re-whispers FACTS to the host.
+S.sent = {}
 check("no re-read before the first interval", retry.step(0.1) == false)
 cached, answer = true, true
 check("the answer is picked up on the interval and repaints", retry.step(0.2) == true and repaints == 1)
 check("an answered tier is no longer pending", not retry.pending(d))
+check(
+	"resolved check re-whispers FACTS to host",
+	#S.sent == 1
+		and S.sent[1].channel == "WHISPER"
+		and S.sent[1].target == "Host-Realm"
+		and S.sent[1].text:find("^HDM1|FACTS|9:1|") ~= nil
+)
 check("nothing is re-read once answered", retry.step(5) == false and repaints == 1)
+
+-- Unreadable owned level keeps Need on checking and blocks Need vote until readable, then re-sends FACTS.
+cached, answer = true, true
+S.equipment[1] = { id = 778, unknownIlvl = true }
+S.items[778] = { equipLoc = "INVTYPE_HEAD" }
+local dOwned = {
+	id = "9:5",
+	phase = "open",
+	host = false,
+	itemId = 777,
+	link = d.link,
+	filter = { specs = {}, professions = {} }, -- unrestricted filter!
+	tally = {},
+}
+ns.draw.current = dOwned
+retry.begin(dOwned)
+local ownedState = ns.votecard.tierState(dOwned)
+check(
+	"unreadable owned level keeps Need checking even on unrestricted item",
+	not ownedState.N.enabled and ownedState.N.pending and ownedState.N.reason == ns.eligibility.CHECKING
+)
+check("Roll and Pass stay open while owned level is checking", ownedState.R.enabled and ownedState.X.enabled)
+local ok, why = ns.peerstate.declare("N")
+check("Need vote refused while owned level unreadable", ok == false and why == ns.eligibility.CHECKING)
+S.sent = {}
+S.equipment[1] = { id = 778, ilvl = 42 }
+check("retry resolves once owned level reads and re-sends FACTS", retry.step(0.3) == true)
+check(
+	"re-sent FACTS carries owned level 42",
+	#S.sent == 1 and S.sent[1].channel == "WHISPER" and S.sent[1].text:find("|42|", 1, true) ~= nil
+)
+ownedState = ns.votecard.tierState(dOwned)
+check("Need opens after owned level resolves", ownedState.N.enabled and not ownedState.N.pending)
+S.equipment = {}
 
 -- The item event answers at once, without waiting for the timer.
 cached, answer = false, nil
-ns.draw.current = { id = "9:2", phase = "open", itemId = 888, link = d.link, filter = d.filter, tally = {}, cost = 5 }
+ns.draw.current =
+	{ id = "9:2", phase = "open", host = false, itemId = 888, link = d.link, filter = d.filter, tally = {} }
 retry.begin(ns.draw.current)
-check("a new draw is requested", requested[2] == 888)
+check("a new draw is requested", requested[3] == 888)
 repaints = 0
 cached, answer = true, true
 retry.onItemInfo(888)
@@ -75,7 +120,8 @@ check("an unrelated item changes nothing", repaints == 1)
 
 -- Backoff: 0.25, 0.375, 0.5625, 0.84375, then the 1.0 cap.
 cached, answer = false, nil
-ns.draw.current = { id = "9:3", phase = "open", itemId = 889, link = d.link, filter = d.filter, tally = {}, cost = 5 }
+ns.draw.current =
+	{ id = "9:3", phase = "open", host = false, itemId = 889, link = d.link, filter = d.filter, tally = {} }
 retry.begin(ns.draw.current)
 local expected = { 0.375, 0.5625, 0.84375, 1.0, 1.0 }
 check("the first interval is 0.25 s", math.abs(retry.interval() - 0.25) < 1e-9)
@@ -93,14 +139,13 @@ check("a declared player is not retried", not retry.pending(ns.draw.current))
 
 -- The card state and the declare guard follow the same pending answer.
 cached, answer = false, nil
-local live =
-	{ id = "9:4", phase = "open", itemId = 890, host = false, link = d.link, filter = d.filter, tally = {}, cost = 5 }
+local live = { id = "9:4", phase = "open", itemId = 890, host = false, link = d.link, filter = d.filter, tally = {} }
 ns.draw.current = live
 local state = ns.votecard.tierState(live)
 check("a pending tier is disabled and flagged pending", state.N.enabled == false and state.N.pending == true)
 check("the pending reason is the checking text", state.N.reason == ns.eligibility.CHECKING)
 check("Roll and Pass stay enabled while pending", state.R.enabled and state.X.enabled and not state.R.pending)
-local ok, why = ns.peerstate.declare("N")
+ok, why = ns.peerstate.declare("N")
 check("declaring on a pending tier is refused with the checking reason", ok == false and why == ns.eligibility.CHECKING)
 cached, answer = true, true
 state = ns.votecard.tierState(live)

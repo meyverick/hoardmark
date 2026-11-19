@@ -1,5 +1,5 @@
 -- mutwire.lua -- wire side of the ledger mutations: field builders, host broadcast, peer apply for
--- VALIDATE / ADJUST / OP, and gap replay of whole-database operations.
+-- VALIDATE / ADJUST / OP, and gap replay of whole-database SESSION operations.
 
 local ns = _G.Hoardmark
 local session, mut = ns.session, ns.mut
@@ -10,14 +10,13 @@ ns.mutwire = wire
 -- A whole-database op replayed from history or a watermark: only rows older than the op change,
 -- so present rows already current at the snapshot sequence are never rolled back.
 function session.applyHistoricalOp(op, seq)
+	if op ~= "SESSION" then
+		return 0
+	end
 	local touched = 0
 	for _, row in pairs(session.state.rows) do
 		if row.seq < seq then
-			if op == "RESET" then
-				row.ep, row.ip = session.DEFAULT_EP, session.DEFAULT_IP
-			elseif op == "SESSION" then
-				row.ip = 0
-			end
+			row.ip = 0
 			row.seq = seq
 			touched = touched + 1
 		end
@@ -29,7 +28,9 @@ end
 function session.applyWatermarks(watermarks)
 	local list = {}
 	for op, mark in pairs(watermarks or {}) do
-		list[#list + 1] = { op = op, seq = mark.seq, epoch = mark.epoch }
+		if op == "SESSION" then
+			list[#list + 1] = { op = op, seq = mark.seq, epoch = mark.epoch }
+		end
 	end
 	table.sort(list, function(a, b)
 		return a.seq < b.seq
@@ -38,23 +39,21 @@ function session.applyWatermarks(watermarks)
 		session.applyHistoricalOp(mark.op, mark.seq)
 	end
 	local stored = session.state.watermarks or {}
-	for op, mark in pairs(watermarks or {}) do
-		if not stored[op] or stored[op].seq < mark.seq then
-			stored[op] = { epoch = mark.epoch, seq = mark.seq }
+	for _, mark in ipairs(list) do
+		if not stored[mark.op] or stored[mark.op].seq < mark.seq then
+			stored[mark.op] = { epoch = mark.epoch, seq = mark.seq }
 		end
 	end
 	session.state.watermarks = stored
 end
 
-local CATEGORY_OP = { reset = "RESET", session = "SESSION" }
-
--- Replay missed operation log entries after a sequence jump; entries before the import epoch
+-- Replay missed SESSION log entries after a sequence jump; entries before the import epoch
 -- belong to the replaced database and never replay.
 function wire.replayLogs(entries)
 	local importEpoch = session.state.importEpoch
 	local ops = {}
 	for _, entry in ipairs(entries) do
-		if CATEGORY_OP[entry.category] and entry.epoch >= importEpoch then
+		if entry.category == "session" and entry.epoch >= importEpoch then
 			ops[#ops + 1] = entry
 		end
 	end
@@ -62,7 +61,7 @@ function wire.replayLogs(entries)
 		return a.epoch < b.epoch or (a.epoch == b.epoch and a.seq < b.seq)
 	end)
 	for _, entry in ipairs(ops) do
-		session.applyHistoricalOp(CATEGORY_OP[entry.category], entry.seq)
+		session.applyHistoricalOp("SESSION", entry.seq)
 	end
 	return #ops
 end
@@ -70,14 +69,14 @@ end
 local function rowFields(rows)
 	local out = {}
 	for _, row in ipairs(rows) do
-		out[#out + 1] = ns.escapeField(row.name) .. "~" .. row.ep .. "~" .. row.ip
+		out[#out + 1] = ns.escapeField(row.name) .. "~" .. row.ip
 	end
 	return out
 end
 
 function wire.adjustFields(result)
 	local entry = result.entry
-	local fields = { result.epoch, result.seq, result.category, entry.actor, entry.target, entry.delta, entry.reason }
+	local fields = { result.epoch, result.seq, entry.actor, entry.target, entry.delta, entry.reason }
 	for _, text in ipairs(rowFields(result.rows)) do
 		fields[#fields + 1] = text
 	end
@@ -86,7 +85,16 @@ end
 
 function wire.opFields(result)
 	local entry = result.entry
-	return { result.epoch, result.seq, result.op, result.importEpoch, entry.actor, entry.reason, entry.delta }
+	return {
+		result.epoch,
+		result.seq,
+		result.op,
+		result.importEpoch,
+		entry.actor,
+		entry.reason,
+		entry.delta,
+		result.sessionStart or 0,
+	}
 end
 
 function wire.validateFields(result, drawId, link)
@@ -97,8 +105,7 @@ function wire.validateFields(result, drawId, link)
 		result.seq,
 		entry.target,
 		result.tier,
-		result.cost,
-		result.row.ep,
+		result.price,
 		result.row.ip,
 		entry.time,
 		entry.actor,
@@ -125,9 +132,9 @@ end
 local function parseRows(fields, first)
 	local rows = {}
 	for index = first, #fields do
-		local name, ep, ip = fields[index]:match("^(.-)~(%d+)~(%d+)$")
+		local name, ip = fields[index]:match("^(.-)~(%d+)$")
 		if name then
-			rows[#rows + 1] = { name = ns.unescapeField(name), ep = tonumber(ep), ip = tonumber(ip) }
+			rows[#rows + 1] = { name = ns.unescapeField(name), ip = tonumber(ip) }
 		end
 	end
 	return rows
@@ -138,22 +145,21 @@ function wire.onValidate(_, fields)
 	if not epoch or not seq then
 		return
 	end
-	local cost, tier = tonumber(fields[6]), fields[5]
-	local charged = (tier == ns.TIER.NEED and cost and cost > 0) and cost or 0
+	local price, tier = tonumber(fields[6]), fields[5]
+	local charged = (tier == ns.TIER.NEED and price and price > 0) and price or 0
 	local delta = ns.mut.deltaText(tier, charged)
 	local entry = {
 		epoch = epoch,
 		seq = seq,
-		time = tonumber(fields[9]) or 0,
+		time = tonumber(fields[8]) or 0,
 		category = "award",
-		actor = fields[10] or "",
+		actor = fields[9] or "",
 		target = fields[4],
 		delta = delta,
-		reason = fields[11] or "",
-		epAfter = tonumber(fields[7]) or 0,
-		ipAfter = tonumber(fields[8]) or 0,
+		reason = fields[10] or "",
+		ipAfter = tonumber(fields[7]) or 0,
 	}
-	gapHook(session.applyValidate(epoch, seq, fields[4], entry.epAfter, entry.ipAfter, entry))
+	gapHook(session.applyValidate(epoch, seq, fields[4], entry.ipAfter, entry))
 end
 
 function wire.onAdjust(_, fields)
@@ -165,22 +171,21 @@ function wire.onAdjust(_, fields)
 	if status == "stale" then
 		return
 	end
-	local rows = parseRows(fields, 8)
+	local rows = parseRows(fields, 7)
 	for _, entry in ipairs(rows) do
 		local row = session.row(entry.name, true)
-		row.ep, row.ip, row.seq = entry.ep, entry.ip, seq
+		row.ip, row.seq = entry.ip, seq
 	end
-	local single = rows[1] and fields[5] ~= "All" and rows[1] or { ep = 0, ip = 0 }
+	local single = rows[1] or { ip = 0 }
 	ns.logs.append({
 		epoch = epoch,
 		seq = seq,
 		time = 0,
-		category = fields[5] == "All" and "bulk" or "adjust",
-		actor = fields[4],
-		target = fields[5],
-		delta = fields[6],
-		reason = fields[7],
-		epAfter = single.ep,
+		category = "adjust",
+		actor = fields[3],
+		target = fields[4],
+		delta = fields[5],
+		reason = fields[6],
 		ipAfter = single.ip,
 	})
 	gapHook(status)
@@ -205,10 +210,14 @@ function wire.onOp(_, fields)
 	end
 	local state = session.state
 	local category = "session"
+	local stamped = tonumber(fields[8]) or 0
 	if op == "IMPORT" then
 		category = "import"
 		state.importEpoch = tonumber(fields[4]) or epoch
 		state.logs, state.watermarks = {}, {}
+		if stamped > 0 then
+			state.sessionStart = stamped
+		end
 		local present = presentNames()
 		for name in pairs(state.rows) do
 			if not present[name] then
@@ -217,18 +226,15 @@ function wire.onOp(_, fields)
 		end
 		state.partial = true
 		status = "ok" -- a fresh chain has no gap to replay
-	elseif op == "RESET" or op == "SESSION" then
-		category = op == "RESET" and "reset" or "session"
+	elseif op == "SESSION" then
+		category = "session"
 		for _, row in pairs(state.rows) do
-			if op == "RESET" then
-				row.ep, row.ip = session.DEFAULT_EP, session.DEFAULT_IP
-			else
-				row.ip = 0
-			end
+			row.ip = 0
 			row.seq = seq
 		end
+		session.stampSessionStart(stamped > 0 and stamped or nil)
 		state.watermarks = state.watermarks or {}
-		state.watermarks[op] = { epoch = epoch, seq = seq }
+		state.watermarks.SESSION = { epoch = epoch, seq = seq }
 	else
 		return
 	end
@@ -241,7 +247,6 @@ function wire.onOp(_, fields)
 		target = "All",
 		delta = fields[7] or "",
 		reason = fields[6] or "",
-		epAfter = 0,
 		ipAfter = 0,
 	})
 	gapHook(status)

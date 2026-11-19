@@ -149,7 +149,11 @@ function chipgrid.create(parent, entries, opts)
 			local on = chipgrid.has(self.selected, button.key)
 			button.band:SetShown(on)
 			button.label:SetText(on and ("[x] " .. button.labelText) or button.labelText)
-			button:SetAlpha(on and 1 or 0.72)
+			local a1 = on and 1 or 0.72
+			local a0 = button:GetAlpha() or a1
+			UIStyle.TweenValue(button, "sel", a0, a1, UIStyle.MOTION.hoverIn, function(a)
+				button:SetAlpha(a)
+			end)
 		end
 		self:SetSize(self.width, self.visibleRows * step - chipgrid.GAP)
 	end

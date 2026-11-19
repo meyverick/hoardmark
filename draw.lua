@@ -1,5 +1,5 @@
--- draw.lua -- the shared draw record every client holds: one open draw at a time, its tally, the
--- handshake respondent set, the countdown and the wire layout used by START and STATE.
+-- draw.lua -- the shared draw record every client holds: one open draw at a time, its tally,
+-- host-side voter facts, audit record, handshake respondents, countdown and START/STATE wire layout.
 
 local ns = _G.Hoardmark
 
@@ -41,13 +41,16 @@ function draw.open(fields)
 		itemId = fields.itemId,
 		name = fields.name,
 		quality = fields.quality,
-		cost = fields.cost,
+		itemLevel = fields.itemLevel,
+		requiredLevel = fields.requiredLevel,
 		filter = ns.filter.copy(fields.filter),
 		note = fields.note or "",
 		phase = fields.phase or "open",
 		duration = fields.duration or draw.DURATION,
 		remaining = fields.remaining or fields.duration or draw.DURATION,
 		tally = {},
+		facts = {},
+		record = fields.record,
 		order = 0,
 		host = fields.host == true,
 		suppressed = {},
@@ -69,7 +72,7 @@ function draw.tallyRows()
 			rows[#rows + 1] = row
 		end
 		table.sort(rows, function(a, b)
-			return a.order < b.order
+			return (a.order or 0) < (b.order or 0)
 		end)
 	end
 	return rows
@@ -81,7 +84,7 @@ function draw.addRow(row)
 		return false
 	end
 	current.tally[row.voter] = row
-	current.order = math.max(current.order, row.order)
+	current.order = math.max(current.order, row.order or 0)
 	return true
 end
 
@@ -136,7 +139,7 @@ function draw.allDeclared()
 	return true
 end
 
--- Drop declarations from voters who left the group.
+-- Drop declarations and facts from voters who left the group.
 function draw.pruneLeavers()
 	local current = draw.current
 	if not current then
@@ -145,6 +148,11 @@ function draw.pruneLeavers()
 	for voter in pairs(current.tally) do
 		if not ns.isGroupMember(voter) then
 			current.tally[voter] = nil
+		end
+	end
+	for voter in pairs(current.facts or {}) do
+		if not ns.isGroupMember(voter) then
+			current.facts[voter] = nil
 		end
 	end
 	for name in pairs(draw.respondents) do
@@ -158,7 +166,81 @@ function draw.setFrozen(value)
 	draw.frozen = value == true
 end
 
--- The wire layout shared by START and STATE.
+-- Encode one audit row: voter~tier~tickets~owned~flags
+function draw.encodeRow(row)
+	local ownedField = "?"
+	if row.owned == false then
+		ownedField = "-"
+	elseif type(row.owned) == "number" then
+		ownedField = tostring(math.floor(row.owned))
+	end
+	local flags = row.unverified and "u" or ""
+	return ns.escapeField(row.voter)
+		.. "~"
+		.. row.tier
+		.. "~"
+		.. tostring(row.tickets or 0)
+		.. "~"
+		.. ownedField
+		.. "~"
+		.. flags
+end
+
+function draw.decodeRow(text, order)
+	local voter, tier, tickets, ownedText, flags = text:match("^(.-)~(%a)~(%d+)~([%d%?%-]+)~([^~]*)$")
+	if not voter or voter == "" then
+		return nil
+	end
+	local owned
+	if ownedText == "-" then
+		owned = false
+	elseif ownedText ~= "?" then
+		owned = tonumber(ownedText)
+	end
+	return {
+		voter = ns.unescapeField(voter),
+		tier = tier,
+		tickets = tonumber(tickets) or 0,
+		owned = owned,
+		unverified = flags:find("u", 1, true) ~= nil,
+		order = order or 0,
+	}
+end
+
+local function encodeRecord(rec)
+	if type(rec) ~= "table" then
+		return ""
+	end
+	return table.concat({
+		rec.u or 0,
+		rec.S or 0,
+		rec.eligible or 0,
+		rec.claimants or 0,
+		rec.price or 0,
+		rec.itemLevel or 0,
+	}, "~")
+end
+
+local function decodeRecord(text)
+	if type(text) ~= "string" or text == "" then
+		return nil
+	end
+	local u, S, eligible, claimants, price, itemLevel = text:match("^(%d+)~(%d+)~(%d+)~(%d+)~(%d+)~(%d+)$")
+	if not u then
+		return nil
+	end
+	return {
+		u = tonumber(u),
+		S = tonumber(S),
+		eligible = tonumber(eligible),
+		claimants = tonumber(claimants),
+		price = tonumber(price),
+		itemLevel = tonumber(itemLevel),
+	}
+end
+
+-- The wire layout shared by START and STATE. Tally rows are omitted while phase == "open"
+-- so late joiners never see private votes before the draw locks.
 function draw.fields(replyNonce)
 	local d = draw.current
 	local specsText, professionsText, recipeText, collectText = ns.filter.toWire(d.filter)
@@ -168,7 +250,6 @@ function draw.fields(replyNonce)
 		d.epoch,
 		d.link,
 		d.itemId or 0,
-		d.cost,
 		specsText,
 		professionsText,
 		recipeText,
@@ -179,9 +260,12 @@ function draw.fields(replyNonce)
 		table.concat(d.suppressed or {}, ","),
 		d.winner or "",
 		d.winnerTier or "",
+		d.phase ~= "open" and encodeRecord(d.record) or "",
 	}
-	for _, row in ipairs(draw.tallyRows()) do
-		fields[#fields + 1] = ns.escapeField(row.voter) .. "~" .. row.tier .. "~" .. row.roll .. "~" .. row.order
+	if d.phase ~= "open" then
+		for _, row in ipairs(draw.tallyRows()) do
+			fields[#fields + 1] = draw.encodeRow(row)
+		end
 	end
 	return fields
 end
@@ -195,8 +279,8 @@ local function split(text)
 end
 
 function draw.fromFields(fields)
-	local epoch, cost = tonumber(fields[3]), tonumber(fields[6])
-	if not epoch or not cost or (fields[2] or "") == "" then
+	local epoch = tonumber(fields[3])
+	if not epoch or (fields[2] or "") == "" then
 		return nil
 	end
 	local parsed = {
@@ -204,21 +288,22 @@ function draw.fromFields(fields)
 		epoch = epoch,
 		link = fields[4],
 		itemId = tonumber(fields[5]),
-		cost = cost,
-		filter = ns.filter.fromWire(fields[7], fields[8], fields[9], fields[10]),
-		note = fields[11],
-		phase = fields[12],
-		remaining = tonumber(fields[13]) or 0,
-		suppressed = split(fields[14]),
-		winner = fields[15] ~= "" and fields[15] or nil,
-		winnerTier = fields[16] ~= "" and fields[16] or nil,
+		filter = ns.filter.fromWire(fields[6], fields[7], fields[8], fields[9]),
+		note = fields[10] or "",
+		phase = fields[11],
+		remaining = tonumber(fields[12]) or 0,
+		suppressed = split(fields[13]),
+		winner = fields[14] ~= "" and fields[14] or nil,
+		winnerTier = fields[15] ~= "" and fields[15] or nil,
+		record = decodeRecord(fields[16]),
 		rows = {},
 	}
-	for index = 17, #fields do
-		local voter, tier, roll, order = fields[index]:match("^(.-)~(%a)~(%d+)~(%d+)$")
-		if voter and voter ~= "" then
-			parsed.rows[#parsed.rows + 1] =
-				{ voter = ns.unescapeField(voter), tier = tier, roll = tonumber(roll), order = tonumber(order) }
+	if parsed.phase ~= "open" then
+		for index = 17, #fields do
+			local row = draw.decodeRow(fields[index], index - 16)
+			if row then
+				parsed.rows[#parsed.rows + 1] = row
+			end
 		end
 	end
 	return parsed

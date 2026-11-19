@@ -1,16 +1,12 @@
--- filter_retry.lua -- keeps asking while a vote card has an unanswered filter check. A pending tier
--- stays closed but is not a final no: the item's data is requested once, the answer is re-read as
--- soon as the game delivers the item, and any other unanswered check is re-read on a short
--- interval that starts quick and slows down. One definite answer ends the wait for that tier;
--- nothing is re-asked once every tier is answered, and the retry stops when the draw ends.
+-- filter_retry.lua -- keeps asking while a vote card has an unanswered filter or owned-gear check.
+-- Requests the item once, re-reads immediately on GET_ITEM_INFO_RECEIVED, retries other checks on
+-- a growing interval, and re-sends FACTS to the host whenever a pending value resolves.
 
 local ns = _G.Hoardmark
 
 local retry = { FIRST = 0.25, GROWTH = 1.5, CAP = 1.0 }
 ns.filterRetry = retry
 
--- The draw the retry is tracking, the wait since the last read, the next interval, and the
--- tier state last painted (so a repaint happens only when something changed).
 local tracked = { key = nil, wait = 0, interval = retry.FIRST, signature = "" }
 
 -- One string naming whether Need and Greed are open or pending, to detect a change.
@@ -26,14 +22,14 @@ end
 
 -- True when the open draw has a Need or Greed tier still waiting for an answer.
 function retry.pending(d)
-	if not d or d.phase ~= "open" or d.myTier then
+	if not d or d.phase ~= "open" or d.myTier or d.pendingTier then
 		return false
 	end
 	local state = ns.votecard.tierState(d)
 	return state.N.pending == true or state.G.pending == true
 end
 
--- Re-read the tiers; tell the card to repaint when the state changed. Returns whether it changed.
+-- Re-read the tiers; re-send FACTS and tell the card to repaint when the state changed.
 function retry.reevaluate()
 	local d = ns.draw.current
 	if not d then
@@ -44,13 +40,16 @@ function retry.reevaluate()
 		return false
 	end
 	tracked.signature = now
+	if d.phase == "open" and ns.peerstate and ns.peerstate.sendFacts then
+		ns.peerstate.sendFacts(d)
+	end
 	if retry.onChange then
 		retry.onChange()
 	end
 	return true
 end
 
--- Start tracking a draw the card is showing. Safe to call on every show: it acts once per draw.
+-- Start tracking a draw. Safe to call on every show: it acts once per draw.
 function retry.begin(d)
 	if not d or tracked.key == d.id then
 		return
@@ -79,9 +78,8 @@ end
 -- Called every frame with the elapsed seconds. Does one comparison when nothing is pending.
 function retry.step(elapsed)
 	local d = ns.draw.current
-	-- Judge by the state last painted, so an answer that arrived since is still repainted once.
 	local waiting = tracked.signature:find("p", 1, true) ~= nil
-	if not d or d.phase ~= "open" or d.myTier or not waiting then
+	if not d or d.phase ~= "open" or d.myTier or d.pendingTier or not waiting then
 		tracked.wait, tracked.interval = 0, retry.FIRST
 		return false
 	end
@@ -95,3 +93,5 @@ function retry.step(elapsed)
 end
 
 ns.on("GET_ITEM_INFO_RECEIVED", retry.onItemInfo)
+ns.on("DRAW_STARTED", retry.begin)
+ns.on("DRAW_SYNCED", retry.begin)

@@ -26,7 +26,7 @@
     <FontString id="legendGlyphs" text="Enter Vote   Esc Release   Move" font-size="11" text-align="center" width="300" height="20" />
   </Frame>
   <Frame id="ipTab" width="72" height="76" template="plain" anchor="LEFT" relative-to="HoardmarkVoteCard" relative-point="RIGHT" offset-x="-9" layout="column" justify="center" align="center">
-    <FontString id="costNum" text="120" font-size="14" text-align="center" width="52" height="20" />
-    <FontString id="costCur" text="IP" font-size="10" text-align="center" width="52" height="14" />
+    <FontString id="costNum" text="100" font-size="14" text-align="center" width="52" height="20" />
+    <FontString id="costCur" text="Tickets" font-size="10" text-align="center" width="52" height="14" />
   </Frame>
 </Frame>

@@ -1,0 +1,225 @@
+# Contested Need ticket draw priced at seal from contention and owned equipment/bags fixtures.
+#   wow-ui-sim run sim/scenarios/ticket-draw.toml --addon sim/SimShim --out <dir> --fail-on-error
+format_version = 1
+seed = 20261119
+start_epoch = 1794918600
+resolution = [1920, 1080]
+
+[group]
+kind = "raid"
+leader = "Host"
+loot_method = "master"
+master_looter = "Host"
+
+[[clients]]
+name = "Host"
+class = "WARRIOR"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+equipment = [{ slot = 5, item = 20001 }]
+
+[[clients.items]]
+id = 19021
+name = "Scaled Leather Tunic of Power of the Whale"
+quality = "epic"
+item_level = 150
+equip_loc = "INVTYPE_CHEST"
+icon = "Interface\\Icons\\INV_Chest_Chain_04"
+tooltip = ["Binds when picked up", "Chest"]
+
+[[clients.items]]
+id = 20001
+name = "Breastplate of Valor"
+quality = "rare"
+item_level = 75
+equip_loc = "INVTYPE_CHEST"
+icon = "Interface\\Icons\\INV_Chest_Plate04"
+tooltip = ["Binds when picked up", "Chest"]
+
+[[clients]]
+name = "Bob"
+class = "MAGE"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+equipment = [{ slot = 5, item = 20001 }]
+bags = [20002]
+
+[[clients.items]]
+id = 19021
+name = "Scaled Leather Tunic of Power of the Whale"
+quality = "epic"
+item_level = 150
+equip_loc = "INVTYPE_CHEST"
+icon = "Interface\\Icons\\INV_Chest_Chain_04"
+tooltip = ["Binds when picked up", "Chest"]
+
+[[clients.items]]
+id = 20001
+name = "Breastplate of Valor"
+quality = "rare"
+item_level = 75
+equip_loc = "INVTYPE_CHEST"
+icon = "Interface\\Icons\\INV_Chest_Plate04"
+tooltip = ["Binds when picked up", "Chest"]
+
+[[clients.items]]
+id = 20002
+name = "Robe of the Archmage"
+quality = "epic"
+item_level = 100
+equip_loc = "INVTYPE_ROBE"
+icon = "Interface\\Icons\\INV_Chest_Cloth_38"
+tooltip = ["Binds when picked up", "Chest"]
+
+[[clients]]
+name = "Cat"
+class = "PRIEST"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+equipment = [{ slot = 5, item = 20001 }]
+bags = [20001]
+
+[[clients.items]]
+id = 19021
+name = "Scaled Leather Tunic of Power of the Whale"
+quality = "epic"
+item_level = 150
+equip_loc = "INVTYPE_CHEST"
+icon = "Interface\\Icons\\INV_Chest_Chain_04"
+tooltip = ["Binds when picked up", "Chest"]
+
+[[clients.items]]
+id = 20001
+name = "Breastplate of Valor"
+quality = "rare"
+item_level = 75
+equip_loc = "INVTYPE_CHEST"
+icon = "Interface\\Icons\\INV_Chest_Plate04"
+tooltip = ["Binds when picked up", "Chest"]
+
+[[steps]]
+action = "advance"
+seconds = 3.0
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.rail.create"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19021"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.lootList.row1"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.enqueue"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.start"
+
+[[steps]]
+action = "advance"
+seconds = 1.5
+
+# Open draw: dock shows 100 Tickets for Bob (0 IP) and no item cost.
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "card-open-tickets"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "card-open-dock"
+frame = "HoardmarkVoteCard.tab"
+zoom = 4
+annotate = true
+
+# Bob and Cat both claim Need by private whisper; Host passes; unanimity locks and prices the win.
+[[steps]]
+action = "click"
+client = "Bob"
+path = "HoardmarkVoteCard.content.need"
+
+[[steps]]
+action = "click"
+client = "Cat"
+path = "HoardmarkVoteCard.content.need"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkVoteCard.content.pass"
+
+[[steps]]
+action = "advance"
+seconds = 2.0
+
+# Inspect Logs (one priced Need award) and Standings (winner IP > 0, reduced Tickets).
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.rail.logs"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "logs-priced-award"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.rail.standings"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings-after-award"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = true

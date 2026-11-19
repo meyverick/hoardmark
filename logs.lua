@@ -7,7 +7,7 @@ local ns = _G.Hoardmark
 local logs = { WINDOW = 200, JOINER_SLICE = 50, PAGE = 10 }
 ns.logs = logs
 
-local FIELDS = { "epoch", "seq", "time", "category", "actor", "target", "delta", "reason", "epAfter", "ipAfter" }
+local FIELDS = { "epoch", "seq", "time", "category", "actor", "target", "delta", "reason", "ipAfter" }
 
 local function list()
 	local state = ns.session.state
@@ -108,7 +108,7 @@ function logs.fromFields(fields)
 	for index, name in ipairs(FIELDS) do
 		entry[name] = fields[index]
 	end
-	for _, name in ipairs({ "epoch", "seq", "time", "epAfter", "ipAfter" }) do
+	for _, name in ipairs({ "epoch", "seq", "time", "ipAfter" }) do
 		entry[name] = tonumber(entry[name])
 	end
 	if not entry.epoch or not entry.seq or (entry.category or "") == "" then

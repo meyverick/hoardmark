@@ -24,11 +24,11 @@ assert(ns.drawhost.startQueue())
 world.flush()
 world.advance(1)
 
--- The strip spawns on every client as a native loot-roll strip: socket, item name, note, cost tab, four tier icons.
+-- The strip spawns on every client as a native loot-roll strip: socket, item name, note, tickets tab, four tier icons.
 local bob = world.as("Bob")
 local card = bob.cardView.frame
 check(
-	"strip exists with socket, item name, note and cost tab but no title bar or close control",
+	"strip exists with socket, item name, note and tickets tab but no title bar or close control",
 	card ~= nil
 		and card:IsShown()
 		and card.template == "DefaultDialogPanelTemplate"
@@ -41,8 +41,8 @@ check(
 		and card.itemName.colour[3] == 0.93
 		and card.socket ~= nil
 		and card.note.text == '"mages only"'
-		and card.costNum.text == tostring(world.as("Me").draw.current.cost)
-		and card.costCur.text == "IP"
+		and card.costNum.text == "100"
+		and card.costCur.text == "Tickets"
 )
 check("a note keeps the name at the top of its inset", card.itemName.points[1][1] == "TOPLEFT")
 check(
@@ -151,7 +151,12 @@ check("confirm never votes in combat", bob.draw.current.myTier == nil)
 S.combat = false
 bob.UIStyle.SetInputMode("mouse")
 card.scripts.OnGamePadButtonDown(card, "PAD1")
-check("PAD1 votes Greed and consumes input", bob.draw.current.myTier == "G" and card.propagate == false)
+check("PAD1 submits Greed and consumes input", bob.draw.current.pendingTier == "G" and card.propagate == false)
+world.flush()
+world.advance(1)
+bob = world.as("Bob")
+card = bob.cardView.frame
+check("ACK confirms Greed on the voter", bob.draw.current.myTier == "G")
 check(
 	"chosen tier shows the checkmark and the others lock",
 	card.greed.check:IsShown()
@@ -161,8 +166,6 @@ check(
 		and card.need.enabled == false
 		and card.need.art.alpha == 0.4
 )
-world.flush()
-world.advance(1)
 check("the vote reaches the host's tally", world.as("Me").draw.current.tally["Bob-Realm"].tier == "G")
 
 -- Back never votes: it only releases focus and leaves the card on screen.
@@ -228,7 +231,11 @@ check(
 	not cat.draw.current.myTier and le[1].verb == "Vote" and le[2].verb == "Back" and not hasFilterTally
 )
 catCard.scripts.OnGamePadButtonDown(catCard, "PAD1")
-check("focus plus confirm votes the focused tier", cat.draw.current.myTier == "R")
+check("focus plus confirm submits the focused tier", cat.draw.current.pendingTier == "R")
+world.flush()
+cat = world.as("Cat")
+catCard = cat.cardView.frame
+check("ACK confirms the focused tier", cat.draw.current.myTier == "R")
 catCard.scripts.OnKeyDown(catCard, "ESCAPE")
 world.advance(0.5)
 check("Escape releases focus too", cat.cardFocus.held == false and catCard:IsShown())
@@ -309,31 +316,41 @@ do
 	name.ClearAllPoints = clear
 end
 
--- The IP dock: header-size cost over a gold IP label, one block centred on the visible body, the
--- cost stepping down only when it would not fit with a margin on each side.
+-- The tickets dock: header-size own tickets over a gold Tickets label, one block centred on the
+-- visible body, stepping down only when the number would not fit with a margin on each side.
 do
-	local d, num, dock = bob.draw.current, card.costNum, bob.cardShell
+	local num, dock = card.costNum, bob.cardShell
 	check("dock roles", num.role == "display" and card.costCur.role == "body" and card.costCur.key == "voice")
+	check("dock label is Tickets", card.costCur.text == "Tickets")
 	local at = card.costBlock.points[1]
 	check(
-		"cost block centres on the visible body",
+		"tickets block centres on the visible body",
 		at[1] == "CENTER" and at[2] == card.tab and at[4] == dock.TAB_BODY_CENTER and dock.TAB_BODY_CENTER > 0
 	)
 	local GLYPH = { GameFontNormalHuge = 13, GameFontNormalLarge = 10, GameFontNormal = 8, GameFontNormalSmall = 6 }
-	local width, cost = num.GetStringWidth, d.cost
+	local width = num.GetStringWidth
 	num.GetStringWidth = function(self)
 		return #tostring(self.text or "") * GLYPH[self.font]
 	end
-	d.cost = 5
+	local row = bob.session.row("Bob-Realm", true)
+	local savedIp = row.ip
+	row.ip = 0
 	bob.cardView.refresh()
-	check("a 5 IP cost keeps header size", num.text == "5" and num.role == "display")
-	d.cost = 1250
+	check("0 IP shows 100 Tickets at header size", num.text == "100" and num.role == "display")
+	row.ip = 50
+	bob.cardView.refresh()
+	check("50 IP shows 50 Tickets at header size", num.text == "50" and num.role == "display")
+	local origWeight = bob.tickets.weight
+	bob.tickets.weight = function()
+		return 1250
+	end
 	bob.cardView.refresh()
 	check(
-		"a 1250 IP cost steps down and fits the body",
+		"a 4-digit count steps down and fits the body",
 		num.text == "1250" and num.role ~= "display" and num:GetStringWidth() <= dock.TAB_BODY_WIDTH - 12
 	)
-	num.GetStringWidth, d.cost = width, cost
+	bob.tickets.weight = origWeight
+	num.GetStringWidth, row.ip = width, savedIp
 	bob.cardView.refresh()
 end
 

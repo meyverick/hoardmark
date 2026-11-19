@@ -1,6 +1,6 @@
--- standings_inspector.lua -- right-pane Standings inspector: focus summary, signed -EP/+EP/-IP/+IP
+-- standings_inspector.lua -- right-pane Standings inspector: focus summary, signed -IP/+IP
 -- actions, Step stepper, inline Amount + 1-80 char Reason confirmation (without leaving Standings),
--- bulk/session resets, and Import/Export entry. Replaces the old reason sub-page.
+-- New session, and Import/Export entry.
 
 local ns = _G.Hoardmark
 local UIStyle = ns.UIStyle
@@ -33,9 +33,9 @@ local function headerLines()
 	end
 	if row then
 		return "Focus: " .. ns.standingsRows.displayName(row.name),
-			string.format("%d EP  |  %d IP  |  %.2f PR", row.ep or 0, row.ip or 0, row.pr or 0)
+			string.format("%d IP  |  %d Tickets", row.ip or 0, row.tickets or 0)
 	end
-	return "Focus: Select a raider", "Pick a raider on the left, then adjust EP/IP or run a raid action."
+	return "Focus: Select a raider", "Pick a raider on the left, then adjust IP or start a new session."
 end
 
 local function refreshHeader()
@@ -87,19 +87,13 @@ function insp.layout()
 		return
 	end
 	local w = math.max(250, (insp.pane:GetWidth() or 381) - (PAD * 2))
-	local qW, halfW = math.floor((w - (GAP * 3)) / 4), math.floor((w - GAP) / 2)
-	for i, btn in ipairs({ insp.epDown, insp.epUp, insp.ipDown, insp.ipUp }) do
-		place(btn, qW, insp.pane, PAD + (i - 1) * (qW + GAP), -48)
-	end
+	local halfW = math.floor((w - GAP) / 2)
+	place(insp.ipDown, halfW, insp.pane, PAD, -48)
+	place(insp.ipUp, halfW, insp.pane, PAD + halfW + GAP, -48)
 	insp.stepRow:SetWidth(w)
-	for _, pair in ipairs({
-		{ insp.bulkEp, insp.bulkIp, -78 },
-		{ insp.resetAll, insp.sessionReset, -112 },
-		{ insp.import, insp.export, -170 },
-	}) do
-		place(pair[1], halfW, insp.idleWrap, 0, pair[3])
-		place(pair[2], halfW, insp.idleWrap, halfW + GAP, pair[3])
-	end
+	place(insp.newSession, w, insp.idleWrap, 0, -78)
+	place(insp.import, halfW, insp.idleWrap, 0, -138)
+	place(insp.export, halfW, insp.idleWrap, halfW + GAP, -138)
 	C().layout()
 end
 
@@ -113,14 +107,11 @@ function insp.sync(opts)
 		return
 	end
 	local target = insp.focused and insp.focused.name or nil
-	for _, btn in ipairs({ insp.epDown, insp.epUp, insp.ipDown, insp.ipUp }) do
-		btn:SetEnabled(canEdit and target ~= nil)
-	end
+	insp.ipDown:SetEnabled(canEdit and target ~= nil)
+	insp.ipUp:SetEnabled(canEdit and target ~= nil)
 	insp.stepRow:SetEnabled(canEdit)
 	insp.stepRow.value:SetText(tostring(ns.mut.getStep()))
-	for _, btn in ipairs({ insp.bulkEp, insp.bulkIp, insp.resetAll, insp.sessionReset }) do
-		btn:SetEnabled(canEdit)
-	end
+	insp.newSession:SetEnabled(canEdit)
 	insp.import:SetEnabled(host)
 	insp.export:SetEnabled(host)
 	insp.lock:SetText(
@@ -135,23 +126,19 @@ end
 
 function insp.zones()
 	local z = {
-		{ name = "adjust", controls = { insp.epDown, insp.epUp, insp.ipDown, insp.ipUp }, columns = 4 },
+		{ name = "adjust", controls = { insp.ipDown, insp.ipUp }, columns = 2 },
 		{ name = "step", controls = { insp.stepRow }, columns = 1 },
 	}
 	if C().pending then
 		return C().zones(z)
 	end
-	z[#z + 1] =
-		{ name = "bulk", controls = { insp.bulkEp, insp.bulkIp, insp.resetAll, insp.sessionReset }, columns = 2 }
+	z[#z + 1] = { name = "session", controls = { insp.newSession }, columns = 1 }
 	z[#z + 1] = { name = "io", controls = { insp.import, insp.export }, columns = 2 }
 	return z
 end
 
 local IDLE_ACTIONS = {
-	{ "bulkEp", "+EP All", { kind = "bulk", category = "EP" } },
-	{ "bulkIp", "+IP All", { kind = "bulk", category = "IP" } },
-	{ "resetAll", "Reset All", { kind = "reset" } },
-	{ "sessionReset", "Session Reset IP", { kind = "session" } },
+	{ "newSession", "New session", { kind = "session" } },
 	{ "import", "Import", "import" },
 	{ "export", "Export", "export" },
 }
@@ -161,10 +148,10 @@ local function buildIdleWrap(pane)
 	wrap:SetPoint("TOPLEFT", pane, "TOPLEFT", PAD, -118)
 	wrap:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", -PAD, PAD)
 	insp.idleWrap = wrap
-	insp.hint = addText(wrap, "small", "dim", 0, "Use -EP / +EP / -IP / +IP on Focus target, or trigger a raid action.")
+	insp.hint = addText(wrap, "small", "dim", 0, "Use -IP / +IP on Focus target, or start a new session.")
 	insp.lock = addText(wrap, "small", "bad", -34)
-	insp.bulkHeader = addText(wrap, "small", "voice", -60, "Raid & Session Actions")
-	insp.ioHeader = addText(wrap, "small", "voice", -152, "Ledger Transfer")
+	insp.sessionHeader = addText(wrap, "small", "voice", -60, "Session")
+	insp.ioHeader = addText(wrap, "small", "voice", -120, "Ledger Transfer")
 	for _, a in ipairs(IDLE_ACTIONS) do
 		local act = a[3]
 		insp[a[1]] = UIStyle.CreateButton(wrap, a[2], 120, function()
@@ -188,17 +175,14 @@ function insp.build(pane, page, opts)
 	insp.summary:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -PAD, -28)
 	insp.summary:SetJustifyH("LEFT")
 	for _, s in ipairs({
-		{ "epDown", "-EP", "EP", -1 },
-		{ "epUp", "+EP", "EP", 1 },
-		{ "ipDown", "-IP", "IP", -1 },
-		{ "ipUp", "+IP", "IP", 1 },
+		{ "ipDown", "-IP", -1 },
+		{ "ipUp", "+IP", 1 },
 	}) do
-		insp[s[1]] = UIStyle.CreateButton(pane, s[2], 64, function()
+		insp[s[1]] = UIStyle.CreateButton(pane, s[2], 100, function()
 			insp.arm({
 				kind = "adjust",
 				target = insp.focused and insp.focused.name or nil,
-				category = s[3],
-				delta = s[4],
+				delta = s[3],
 			})
 		end)
 	end
@@ -222,15 +206,10 @@ function insp.build(pane, page, opts)
 		insp["preset" .. i] = c["preset" .. i]
 	end
 	for _, k in ipairs({
-		"epDown",
-		"epUp",
 		"ipDown",
 		"ipUp",
 		"stepRow",
-		"bulkEp",
-		"bulkIp",
-		"resetAll",
-		"sessionReset",
+		"newSession",
 		"import",
 		"export",
 		"amount",

@@ -10,9 +10,16 @@ local function check(label, ok)
 end
 
 local SWORD = "|cffa335ee|Hitem:19019::::::::60:::::|h[Thunderfury]|h|r"
+local OWNED = "|cffa335ee|Hitem:20001::::::::60:::::|h[Old Sword]|h|r"
 
 local world = W.new({ "Me", "Bob" }, "Me")
 world.classes = { Me = "WARRIOR", Bob = "MAGE" }
+S.items[19019] = { name = "Thunderfury", quality = 4, ilvl = 80, req = 60, equipLoc = "INVTYPE_WEAPONMAINHAND" }
+S.items[SWORD] = S.items[19019]
+S.items[20001] = { name = "Old Sword", quality = 4, ilvl = 80, req = 60, equipLoc = "INVTYPE_WEAPONMAINHAND" }
+S.items[OWNED] = S.items[20001]
+world.byName.Me.equipment = { [16] = { link = OWNED, ilvl = 80 } }
+world.byName.Bob.equipment = { [16] = { link = OWNED, ilvl = 80 } }
 for _, name in ipairs({ "Me", "Bob" }) do
 	world.fire(name, "GROUP_ROSTER_UPDATE")
 end
@@ -61,15 +68,18 @@ end
 check("refusals send no message", #S.sent == 0)
 
 -- Seals are automatic: unanimity seals at once with no validate step.
+world.as("Me").draw.random = function()
+	return 1
+end -- elects Bob (sorted before Me)
 world.as("Bob").peerstate.declare("N")
-world.as("Me").peerstate.declare("R")
+world.as("Me").peerstate.declare("N")
 world.flush()
 world.advance(2)
 ns = world.as("Me")
 check("unanimity auto-seals", ns.draw.current == nil)
 world.flush()
 world.advance(1)
-check("the winner was charged on the peer too", world.as("Bob").session.row("Bob-Realm").ip > 0)
+check("the winner was charged on the peer too", world.as("Bob").session.row("Bob-Realm").ip == 100)
 ns, line = say("Me", "validate")
 check("retired validate is unknown", line:find("unknown command", 1, true) ~= nil)
 S.combat = true

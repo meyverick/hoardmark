@@ -13,7 +13,7 @@ local function itemId(link)
 end
 
 -- Pure: merge the sources into one list keyed by item id (catalog, saved, then active), saved
--- items first so the Master Looter's own work leads. `facts(id)` supplies a name, cost and quality.
+-- items first so the Master Looter's own work leads. `facts(id)` supplies a name and quality.
 function view.buildEntries(catalog, saved, active, facts)
 	local byId, list = {}, {}
 	local function add(id, link)
@@ -28,7 +28,6 @@ function view.buildEntries(catalog, saved, active, facts)
 			itemId = id,
 			link = link or ("item:" .. id),
 			name = info.name,
-			cost = info.cost,
 			quality = info.quality,
 			saved = saved[id] ~= nil,
 		}
@@ -66,9 +65,9 @@ local function facts(id, link)
 	local info = ns.lootintake.itemFacts(link or ("item:" .. id))
 	local source = info or catalog
 	if not source then
-		return { name = "Item " .. id, cost = ns.cost.MIN_COST, quality = 1 }
+		return { name = "Item " .. id, quality = 1 }
 	end
-	return { name = source.name, cost = ns.cost.resolve(source), quality = source.quality }
+	return { name = source.name, quality = source.quality }
 end
 
 function view.entries()
@@ -94,7 +93,6 @@ local function syncHeaderAndButtons(page)
 	page.header:SetEntry(
 		sel and (sel.link or sel.itemId) or nil,
 		sel and (sel.name or sel.link or ("Item " .. sel.itemId)) or "",
-		sel and ((sel.cost or 0) .. " IP") or "",
 		sel and (isSaved and "Customized" or "Default") or "",
 		"Select an item or drop one here to configure.",
 		sel and sel.quality
@@ -224,7 +222,7 @@ function view.build(page)
 		local id = itemId(link)
 		if id then
 			local info = facts(id, link)
-			view.select({ itemId = id, link = link, name = info.name, cost = info.cost, quality = info.quality })
+			view.select({ itemId = id, link = link, name = info.name, quality = info.quality })
 			ClearCursor()
 		end
 	end

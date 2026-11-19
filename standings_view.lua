@@ -1,4 +1,4 @@
--- standings_view.lua -- Track B EP / IP Standings tab: host-adaptive 2-pane split (50% sortable
+-- standings_view.lua -- Track B IP Standings tab: host-adaptive 2-pane split (50% sortable
 -- WowScrollBoxList table on leftPane, Inspector on rightPane) collapsing cleanly to full-width
 -- 1-pane read-only view for non-host peers.
 
@@ -13,15 +13,13 @@ local view = {
 ns.standingsView = view
 
 local NUM_COLS = {
-	{ "pr", "PR", 52, 6, 0 },
-	{ "ip", "IP", 54, 6, 56 },
-	{ "ep", "EP", 54, 6, 118 },
-	{ "ilvl", "iLvl", 86, 6, 184 },
+	{ "tickets", "Tickets", 60, 10, 0 },
+	{ "ip", "IP", 54, 10, 68 },
+	{ "ilvl", "iLvl", 86, 10, 130 },
 }
 
 local SORT_COLS = {
-	{ key = "pr", label = "PR" },
-	{ key = "ep", label = "EP" },
+	{ key = "tickets", label = "Tickets" },
 	{ key = "ip", label = "IP" },
 	{ key = "ilvlCur", label = "iLvl: current" },
 	{ key = "ilvlMax", label = "iLvl: max" },
@@ -31,8 +29,13 @@ local SORT_DIRS = {
 	{ key = "desc", label = "Descending" },
 	{ key = "asc", label = "Ascending" },
 }
-local SORT_COL_LABEL =
-	{ pr = "PR", ep = "EP", ip = "IP", ilvlCur = "iLvl: current", ilvlMax = "iLvl: max", name = "Name" }
+local SORT_COL_LABEL = {
+	tickets = "Tickets",
+	ip = "IP",
+	ilvlCur = "iLvl: current",
+	ilvlMax = "iLvl: max",
+	name = "Name",
+}
 local SORT_DIR_LABEL = { desc = "Descending", asc = "Ascending" }
 
 local function canEdit()
@@ -59,7 +62,7 @@ end
 
 local function updateSortDrops(page)
 	if page.sortColDrop and page.sortColDrop.SetDefaultText then
-		page.sortColDrop:SetDefaultText(SORT_COL_LABEL[view.sort.key] or "PR")
+		page.sortColDrop:SetDefaultText(SORT_COL_LABEL[view.sort.key] or "Tickets")
 	end
 	if page.sortDirDrop and page.sortDirDrop.SetDefaultText then
 		page.sortDirDrop:SetDefaultText(SORT_DIR_LABEL[view.sort.dir] or "Descending")
@@ -115,9 +118,11 @@ function view.build(page)
 	local wrap = CreateFrame("Frame", nil, left)
 	page.tableWrap = wrap
 	page.count = UIStyle.Text(wrap, "small", "dim")
-	page.count:SetPoint("TOPLEFT", wrap, "TOPLEFT", 2, -6)
+	page.count:SetPoint("TOPLEFT", wrap, "TOPLEFT", 2, -32)
+	page.sessionStart = UIStyle.Text(wrap, "small", "dim")
+	page.sessionStart:SetPoint("LEFT", page.count, "RIGHT", 12, 0)
 	page.lock = UIStyle.Text(wrap, "small", "bad")
-	page.lock:SetPoint("LEFT", page.count, "RIGHT", 8, 0)
+	page.lock:SetPoint("LEFT", page.sessionStart, "RIGHT", 10, 0)
 	page.sortDirDrop = UIStyle.CreateDropdown(wrap, 108, {
 		defaultText = "Descending",
 		tag = "MENU_LR_SORT_DIR",
@@ -131,8 +136,8 @@ function view.build(page)
 		end,
 	})
 	page.sortDirDrop:SetPoint("TOPRIGHT", wrap, "TOPRIGHT", 0, 0)
-	page.sortColDrop = UIStyle.CreateDropdown(wrap, 84, {
-		defaultText = "PR",
+	page.sortColDrop = UIStyle.CreateDropdown(wrap, 92, {
+		defaultText = "Tickets",
 		tag = "MENU_LR_SORT_COL",
 		choices = SORT_COLS,
 		getSelected = function()
@@ -167,8 +172,8 @@ function view.build(page)
 	ns.tool.alignActions(page.sortDirDrop, page.sortColDrop)
 	local header = CreateFrame("Frame", nil, wrap)
 	header:SetHeight(rowH)
-	header:SetPoint("TOPLEFT", wrap, "TOPLEFT", 0, -32)
-	header:SetPoint("TOPRIGHT", wrap, "TOPRIGHT", -20, -32)
+	header:SetPoint("TOPLEFT", wrap, "TOPLEFT", 0, -50)
+	header:SetPoint("TOPRIGHT", wrap, "TOPRIGHT", -20, -50)
 	header.bg = header:CreateTexture(nil, "BACKGROUND")
 	header.bg:SetAtlas("common-button-list-collapseExpand", false)
 	header.bg:SetAllPoints(header)
@@ -207,7 +212,7 @@ function view.build(page)
 			end
 		end,
 	})
-	page.list:SetPoint("TOPLEFT", wrap, "TOPLEFT", 0, -(34 + rowH))
+	page.list:SetPoint("TOPLEFT", wrap, "TOPLEFT", 0, -(52 + rowH))
 	page.list:SetPoint("BOTTOMRIGHT", wrap, "BOTTOMRIGHT", 0, 0)
 	page.region = page.list
 	page.empty = UIStyle.Text(page.list, "body", "dim")
@@ -242,6 +247,7 @@ function view.refresh()
 	local focused = resolveSelection(items)
 	page.list:SetItems(items, true)
 	page.count:SetText(#items .. " Active")
+	page.sessionStart:SetText(srows.sessionStartText(ns.session.sessionStart and ns.session.sessionStart() or 0))
 	page.empty:SetShown(#items == 0)
 	local host = ns.canHost()
 	page.lock:SetText(not host and "Read-only (Master Looter only)" or "")
@@ -262,8 +268,8 @@ function view.zones()
 		},
 		{
 			name = "headers",
-			controls = { page.colHitep, page.colHitip, page.colHitpr, page.colHitilvl },
-			columns = 4,
+			controls = { page.colHitilvl, page.colHitip, page.colHittickets },
+			columns = 3,
 		},
 	}
 	if #page.list.items > 0 then

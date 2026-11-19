@@ -10,9 +10,9 @@ local ROLE_ATLAS = {
 }
 
 local rows = {
-	-- Per-column starting direction: Raider ascending, the numbers descending (PR first by default).
-	START_DIR = { name = "asc", ep = "desc", ip = "desc", pr = "desc", ilvlCur = "desc", ilvlMax = "desc" },
-	DEFAULT_SORT = { key = "pr", dir = "desc" },
+	-- Per-column starting direction: Raider ascending, the numbers descending (Tickets first by default).
+	START_DIR = { name = "asc", ip = "desc", tickets = "desc", ilvlCur = "desc", ilvlMax = "desc" },
+	DEFAULT_SORT = { key = "tickets", dir = "desc" },
 }
 ns.standingsRows = rows
 
@@ -21,8 +21,11 @@ function rows.displayName(full)
 	return ns.bareName(full) or full or ""
 end
 
-function rows.priorityText(row)
-	return string.format("%.2f", row.ep / (row.ip + ns.session.PR_BASE))
+function rows.sessionStartText(ts)
+	if not ts or ts <= 0 then
+		return "Session started --:--"
+	end
+	return "Session started " .. date("%H:%M", ts)
 end
 
 -- One entry per present member (the player included); tracked-but-absent members never show.
@@ -33,15 +36,15 @@ function rows.build(present)
 	local list = {}
 	local map = ns.ilvl and ns.ilvl.entries
 	for _, name in ipairs(present) do
-		local row = ns.session.row(name) or { ep = ns.session.DEFAULT_EP, ip = ns.session.DEFAULT_IP }
+		local row = ns.session.row(name) or { ip = ns.session.DEFAULT_IP }
+		local ip = row.ip or 0
 		local entry = map and map[name]
 		local cur = entry and entry.cur
 		local state = entry == nil and "noaddon" or (cur == nil and "waiting" or "ok")
 		list[#list + 1] = {
 			name = name,
-			ep = row.ep,
-			ip = row.ip,
-			pr = row.ep / (row.ip + ns.session.PR_BASE),
+			ip = ip,
+			tickets = ns.tickets and ns.tickets.weight(ip) or 100,
 			ilvlCur = cur,
 			ilvlMax = entry and entry.max,
 			ilvlState = state,
@@ -127,9 +130,11 @@ end
 
 -- Header explanations shown on hover and exposed on controller focus.
 rows.HEADER_TIPS = {
-	ep = { "Effort Points", "Earned by showing up and clearing content. Higher EP means higher priority." },
-	ip = { "Item Points", "Spent when you win loot with Need. Greed and Roll wins are free." },
-	pr = { "Priority", "PR = EP / (IP + 100). The higher ratio wins within Need." },
+	ip = { "Item Points", "Spent when you win loot with Need against competition. Greed and Roll wins are free." },
+	tickets = {
+		"Need Tickets",
+		"Each 50 IP halves the chance of winning Need (100 tickets at 0 IP, 50 at 50 IP).",
+	},
 	name = { "Raider", "Present group members only." },
 	ilvl = {
 		"Item Level",
@@ -171,16 +176,14 @@ function rows.buildRow(row)
 	row.roleIcon:Hide()
 	row.name = UIStyle.Text(row, "body")
 	row.name:SetPoint("LEFT", row, "LEFT", PAD_LEFT + 22, 0)
-	row.name:SetPoint("RIGHT", row, "RIGHT", -284, 0)
+	row.name:SetPoint("RIGHT", row, "RIGHT", -234, 0)
 	row.name:SetJustifyH("LEFT")
-	row.ep = UIStyle.Number(row, 54, "text")
 	row.ip = UIStyle.Number(row, 54, "text")
-	row.pr = UIStyle.Number(row, 52, "voice")
+	row.tickets = UIStyle.Number(row, 60, "voice")
 	row.ilvl = UIStyle.Number(row, 86, "text")
-	row.ep:SetPoint("RIGHT", row, "RIGHT", -128, 0)
-	row.ip:SetPoint("RIGHT", row, "RIGHT", -66, 0)
-	row.pr:SetPoint("RIGHT", row, "RIGHT", -PAD_RIGHT, 0)
-	row.ilvl:SetPoint("RIGHT", row, "RIGHT", -190, 0)
+	row.tickets:SetPoint("RIGHT", row, "RIGHT", -PAD_RIGHT, 0)
+	row.ip:SetPoint("RIGHT", row, "RIGHT", -78, 0)
+	row.ilvl:SetPoint("RIGHT", row, "RIGHT", -140, 0)
 	row.waitMark = row:CreateTexture(nil, "OVERLAY")
 	row.waitMark:SetSize(16, 16)
 	row.waitMark:SetPoint("CENTER", row.ilvl, "CENTER", 0, 0)
@@ -200,7 +203,7 @@ function rows.buildRow(row)
 		if hot and self.target then
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 			GameTooltip:SetText(rows.displayName(self.target))
-			GameTooltip:AddLine("EP " .. self.epValue .. "  IP " .. self.ipValue)
+			GameTooltip:AddLine("IP " .. self.ipValue .. "  Tickets " .. self.ticketsValue)
 			if self.ilvlLine then
 				GameTooltip:AddLine(self.ilvlLine)
 			end
@@ -212,7 +215,7 @@ function rows.buildRow(row)
 end
 
 function rows.bindRow(row, item, selectedTarget, rowWidth)
-	row.target, row.epValue, row.ipValue = item.name, item.ep, item.ip
+	row.target, row.ipValue, row.ticketsValue = item.name, item.ip, item.tickets
 	if item.ilvlState == "ok" then
 		row.ilvl:SetText(string.format("%.2f/%.2f", item.ilvlCur, item.ilvlMax))
 		row.waitMark:Hide()
@@ -245,11 +248,10 @@ function rows.bindRow(row, item, selectedTarget, rowWidth)
 		row.roleIcon:Hide()
 	end
 	local UIStyle = ns.UIStyle
-	clipName(row.name, rows.displayName(item.name), math.max(54, (rowWidth or row:GetWidth() or 320) - 320))
+	clipName(row.name, rows.displayName(item.name), math.max(54, (rowWidth or row:GetWidth() or 320) - 266))
 	row.name:SetTextColor(UIStyle.Class(class))
-	row.ep:SetText(tostring(item.ep))
 	row.ip:SetText(tostring(item.ip))
-	row.pr:SetText(string.format("%.2f", item.pr))
+	row.tickets:SetText(tostring(item.tickets))
 	local picked = selectedTarget == item.name
 	row.mark:SetShown(picked)
 	if row.ResultBG then

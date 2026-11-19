@@ -1,5 +1,5 @@
--- standings_confirm.lua -- inline confirmation workflow for EP/IP adjustments, bulk awards,
--- and database/session resets inside the Standings inspector right pane (Zero page-switching).
+-- standings_confirm.lua -- inline confirmation workflow for IP adjustments and new-session
+-- resets inside the Standings inspector right pane (zero page-switching).
 
 local ns = _G.Hoardmark
 local UIStyle = ns.UIStyle
@@ -20,7 +20,7 @@ local confirm = {
 ns.standingsConfirm = confirm
 
 local function hasAmount(spec)
-	return spec ~= nil and (spec.kind == "adjust" or spec.kind == "bulk")
+	return spec ~= nil and spec.kind == "adjust"
 end
 
 local function trim(text)
@@ -79,15 +79,12 @@ function confirm.layout()
 	confirm.amountRow:SetWidth(w)
 	confirm.amountRow:SetShown(showAmt)
 	place(confirm.reason, w, confirm.wrap, 0, reasonY)
-	for i = 1, 3 do
+	for i = 1, #ns.mut.PRESETS do
 		place(confirm["preset" .. i], w3, confirm.wrap, (i - 1) * (w3 + GAP), reasonY - 34)
 	end
-	for i = 4, #ns.mut.PRESETS do
-		place(confirm["preset" .. i], halfW, confirm.wrap, (i - 4) * (halfW + GAP), reasonY - 68)
-	end
-	place(confirm.err, w, confirm.wrap, 0, reasonY - 102)
-	place(confirm.back, halfW, confirm.wrap, 0, reasonY - 122)
-	place(confirm.apply, halfW, confirm.wrap, halfW + GAP, reasonY - 122)
+	place(confirm.err, w, confirm.wrap, 0, reasonY - 68)
+	place(confirm.back, halfW, confirm.wrap, 0, reasonY - 88)
+	place(confirm.apply, halfW, confirm.wrap, halfW + GAP, reasonY - 88)
 end
 
 function confirm.headerLines()
@@ -97,15 +94,10 @@ function confirm.headerLines()
 	end
 	if spec.kind == "adjust" then
 		local sign = spec.delta < 0 and "-" or "+"
-		return string.format("Adjust %s (%s): %s", spec.category, sign, ns.standingsRows.displayName(spec.target)),
+		return string.format("Adjust IP (%s): %s", sign, ns.standingsRows.displayName(spec.target)),
 			"Confirm amount and pick or type a 1-80 char reason."
-	elseif spec.kind == "bulk" then
-		return string.format("+%s All Present (%d)", spec.category, #ns.standingsRows.presentNames()),
-			"Adds EP/IP to every currently present raider."
-	elseif spec.kind == "reset" then
-		return "Confirm: Reset All to 500 EP / 0 IP", "Restores every stored raider row to 500 EP and 0 IP."
 	end
-	return "Confirm: Session Reset IP to 0", "Zeroes Item Points across all stored rows."
+	return "Confirm: New session", "Zeroes IP across all stored rows and stamps a new session start."
 end
 
 function confirm.arm(spec)
@@ -177,12 +169,9 @@ function confirm.applyPending()
 	local reason = trim(confirm.reason and confirm.reason:GetText() or "")
 	local ok, why
 	if spec.kind == "adjust" then
-		ok, why =
-			ns.actions.adjust(spec.target, spec.category, (spec.delta < 0 and -1 or 1) * confirm.amountValue, reason)
-	elseif spec.kind == "bulk" then
-		ok, why = ns.actions.bulk(spec.category, confirm.amountValue, reason)
+		ok, why = ns.actions.adjust(spec.target, (spec.delta < 0 and -1 or 1) * confirm.amountValue, reason)
 	else
-		ok, why = ns.actions.reset(spec.kind == "reset" and "RESET" or "SESSION", reason)
+		ok, why = ns.actions.newSession(reason)
 	end
 	if not ok then
 		if confirm.err then
@@ -222,11 +211,11 @@ function confirm.zones(z)
 		z[#z + 1] = { name = "amount", controls = { confirm.amountRow }, columns = 1 }
 	end
 	z[#z + 1] = { name = "reason", controls = { confirm.reason }, columns = 1 }
-	z[#z + 1] = {
-		name = "presets",
-		controls = { confirm.preset1, confirm.preset2, confirm.preset3, confirm.preset4, confirm.preset5 },
-		columns = 3,
-	}
+	local presets = {}
+	for i = 1, #ns.mut.PRESETS do
+		presets[#presets + 1] = confirm["preset" .. i]
+	end
+	z[#z + 1] = { name = "presets", controls = presets, columns = #presets }
 	z[#z + 1] = { name = "confirm", controls = { confirm.back, confirm.apply }, columns = 2 }
 	return z
 end
@@ -254,7 +243,7 @@ function confirm.build(pane, opts)
 		end,
 	})
 	confirm.amountRow:SetPoint("TOPLEFT", wrap, "TOPLEFT", 0, 0)
-	-- keyboard-task: freeform 1-80 char reason input (all 5 presets work by controller alone)
+	-- keyboard-task: mandatory ledger adjustment reason (all presets work by controller alone)
 	confirm.reason = UIStyle.CreateTextField(wrap, 280, {
 		placeholder = "Reason (1-80 characters)",
 		maxBytes = ns.mut.REASON_MAX,
@@ -270,7 +259,7 @@ function confirm.build(pane, opts)
 	confirm.back = UIStyle.CreateButton(wrap, "Cancel", 120, function()
 		confirm.cancel()
 	end)
-	confirm.apply = UIStyle.CreateButton(wrap, "Confirm & Log", 120, function()
+	confirm.apply = UIStyle.CreateButton(wrap, "Apply", 120, function()
 		confirm.applyPending()
 	end, { primary = true })
 	return confirm

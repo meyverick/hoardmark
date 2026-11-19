@@ -1,5 +1,5 @@
--- tooltips.lua -- hover and focus tooltips: items with cost and note, queue rows, the socket,
--- config rows, tiers (with the missing requirement named) and the EP/IP/PR headers.
+-- tooltips.lua -- hover and focus tooltips: items with note, queue rows, the socket,
+-- config rows, tiers (with the missing requirement named) and the IP/Tickets/iLvl headers.
 
 local ns = _G.Hoardmark
 
@@ -7,7 +7,10 @@ local tips = {}
 ns.tooltips = tips
 
 tips.TIER = {
-	N = { "Need", "Highest tier, for players who can use this item. Ranked by priority (PR). Costs IP when you win." },
+	N = {
+		"Need",
+		"Highest tier, for players who can use this item. Weighted ticket draw; costs up to 100 IP, set by competition.",
+	},
 	G = { "Greed", "A free roll for players who can use this item. Any Need ranks above it." },
 	R = { "Roll", "A free roll open to everyone. Ranked below Need and Greed." },
 	X = { "Pass", "You give up this item. Always available and costs no IP." },
@@ -20,15 +23,12 @@ local function open(owner)
 	GameTooltip:SetOwner(owner, side)
 end
 
-function tips.item(owner, link, cost, note)
+function tips.item(owner, link, note)
 	if not link then
 		return
 	end
 	open(owner)
 	GameTooltip:SetHyperlink(link)
-	if cost then
-		GameTooltip:AddLine("Cost: " .. cost .. " IP")
-	end
 	if note and note ~= "" then
 		GameTooltip:AddLine("Master Looter: " .. note)
 	end
@@ -37,13 +37,13 @@ end
 
 function tips.queue(owner, entry)
 	if entry then
-		tips.item(owner, entry.link, entry.cost, entry.note)
+		tips.item(owner, entry.link, entry.note)
 	end
 end
 
 function tips.socket(owner, item)
 	if item then
-		tips.item(owner, item.link, item.cost, item.note)
+		tips.item(owner, item.link, item.note)
 	else
 		open(owner)
 		GameTooltip:SetText("Item socket")
@@ -54,7 +54,7 @@ end
 
 function tips.config(owner, entry)
 	if entry and entry.link then
-		tips.item(owner, entry.link, entry.cost, entry.note)
+		tips.item(owner, entry.link, entry.note)
 	elseif entry then
 		open(owner)
 		GameTooltip:SetText(entry.name or "Item")

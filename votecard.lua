@@ -36,7 +36,12 @@ function card.statusText(d)
 	end
 	if d.phase == "locked" then
 		if d.winner then
-			return display(d.winner) .. " wins " .. ns.drawhost.TIER_NAME[d.winnerTier]
+			local base = display(d.winner) .. " wins " .. ns.drawhost.TIER_NAME[d.winnerTier]
+			if d.winnerTier == ns.TIER.NEED and d.record then
+				local charge = (d.record.price and d.record.price > 0) and (d.record.price .. " IP") or "free"
+				return base .. " (" .. charge .. ")"
+			end
+			return base
 		end
 		return "No votes."
 	elseif d.phase == "locking" then
@@ -45,6 +50,9 @@ function card.statusText(d)
 	local mine = d.myTier or (d.tally and d.tally[ns.playerName()] and d.tally[ns.playerName()].tier)
 	if mine then
 		return "You voted " .. ns.drawhost.TIER_NAME[mine]
+	end
+	if d.pendingTier then
+		return "Sending " .. ns.drawhost.TIER_NAME[d.pendingTier] .. "..."
 	end
 	if ns.draw.frozen then
 		return ns.combat.status() or "Frozen by combat"
@@ -58,7 +66,7 @@ function card.detailLine(d)
 	if not d then
 		return ""
 	end
-	local mine = d.myTier or (d.tally and d.tally[ns.playerName()] and d.tally[ns.playerName()].tier)
+	local mine = d.myTier or d.pendingTier or (d.tally and d.tally[ns.playerName()] and d.tally[ns.playerName()].tier)
 	if d.phase ~= "open" or mine or ns.draw.frozen then
 		return card.statusText(d)
 	end
@@ -99,16 +107,17 @@ function card.tierState(d)
 		}
 	end
 	local tiers, reasons, _, pending =
-		ns.eligibility.tiers(d.filter, ns.eligibilityFacts.read(), d.itemId, d.phase ~= "open")
-	local live = d.phase == "open" and not ns.draw.frozen and d.myTier == nil
+		ns.eligibility.tiers(d.filter, ns.eligibilityFacts.read(d.itemId), d.itemId, d.phase ~= "open")
+	local chosenTier = d.myTier or d.pendingTier
+	local live = d.phase == "open" and not ns.draw.frozen and chosenTier == nil
 	local state = {}
 	for _, tier in ipairs(card.TIERS) do
 		local key = tier.key
 		state[key] = {
 			enabled = live and tiers[key],
 			pending = live and pending[key] == true,
-			chosen = d.myTier == key,
-			unchosen = d.myTier ~= nil and d.myTier ~= key,
+			chosen = chosenTier == key,
+			unchosen = chosenTier ~= nil and chosenTier ~= key,
 			reason = reasons[key],
 		}
 	end
@@ -137,6 +146,8 @@ ns.on("DRAW_STARTED", onShow)
 ns.on("DRAW_SYNCED", onShow)
 ns.on("DRAW_LOCKED", onUpdate)
 ns.on("VOTE_CAST", onUpdate)
+ns.on("DRAW_ACK", onUpdate)
+ns.on("DRAW_DECLINE", onUpdate)
 ns.on("DRAW_TALLY", onUpdate)
 -- A member leaving can cancel the draw; eligibility and lock state repaint.
 ns.on("GROUP_ROSTER_UPDATE", onUpdate)

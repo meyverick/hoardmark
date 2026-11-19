@@ -23,9 +23,9 @@ local function played(voice)
 	end
 end
 
--- Signed single-player adjustment (the reason modal's confirm).
-function actions.adjust(name, category, delta, reason)
-	local result, why = ns.mut.adjust(name, category, delta, reason)
+-- Signed single-player IP adjustment (the inline confirm's apply).
+function actions.adjust(name, delta, reason)
+	local result, why = ns.mut.adjust(name, delta, reason)
 	if not result then
 		return nil, why
 	end
@@ -43,30 +43,13 @@ function actions.adjust(name, category, delta, reason)
 	return result
 end
 
-function actions.bulk(category, amount, reason)
-	local result, why = ns.mut.bulk(category, amount, reason, ns.standingsRows.presentNames())
-	if not result then
-		return nil, why
-	end
-	ns.mutwire.broadcast("ADJUST", ns.mutwire.adjustFields(result))
-	say("Everyone present " .. result.entry.delta .. " (" .. announcerSafe(result.entry.reason) .. ")")
-	played("coin")
-	ns.dispatch("LEDGER_CHANGED")
-	return result
-end
-
-function actions.reset(op, reason)
-	local result, why = ns.mut.wholeDb(op, reason)
+function actions.newSession(reason)
+	local result, why = ns.mut.newSession(reason)
 	if not result then
 		return nil, why
 	end
 	ns.mutwire.broadcast("OP", ns.mutwire.opFields(result))
-	say(
-		(op == "RESET" and "All standings reset" or "Item Points reset for a new session")
-			.. " ("
-			.. announcerSafe(result.entry.reason)
-			.. ")"
-	)
+	say("New session started (" .. announcerSafe(result.entry.reason) .. ")")
 	played("coin")
 	ns.dispatch("LEDGER_CHANGED")
 	return result

@@ -1,4 +1,4 @@
--- test_sync_tx.lua -- lanes, backoff, restriction pause, request limits, flood behaviour.
+-- test_sync_tx.lua -- lanes (vote > control > logs), whispers, backoff, restriction pause, limits.
 local S = assert(loadfile("tests/stub.lua"))()
 
 local function check(label, ok)
@@ -11,12 +11,23 @@ local ns = S.fullLoad()
 S.setGroup({ "Alice" })
 local tx = ns.tx
 
--- First message leaves immediately.
+check("LANE_TALLY removed in favor of LANE_VOTE", tx.LANE_TALLY == nil and tx.LANE_VOTE == 1)
+
+-- First message leaves immediately on the group channel.
 tx.enqueue(tx.LANE_CONTROL, "one")
 check("first message immediate", #S.sent == 1 and S.sent[1].text == "one")
-check("group channel", S.sent[1].channel == "PARTY")
+check("group channel", S.sent[1].channel == "PARTY" and S.sent[1].target == nil)
 
--- Lanes: tally before control before logs once the burst is spent.
+-- Targeted message sends as WHISPER through the same pacer.
+tx.reset()
+S.sent = {}
+tx.enqueue(tx.LANE_VOTE, "HDM1|DECLARE|1:1|N", "Alice-Realm")
+check(
+	"targeted item sends as WHISPER",
+	#S.sent == 1 and S.sent[1].channel == "WHISPER" and S.sent[1].target == "Alice-Realm"
+)
+
+-- Lanes: vote before control before logs once the burst is spent (whispers share the same bucket).
 tx.reset()
 S.sent = {}
 for index = 1, ns.tx.BURST do
@@ -24,13 +35,20 @@ for index = 1, ns.tx.BURST do
 end
 tx.enqueue(tx.LANE_LOGS, "log")
 tx.enqueue(tx.LANE_CONTROL, "control")
-tx.enqueue(tx.LANE_TALLY, "tally")
+tx.enqueue(tx.LANE_VOTE, "vote", "Alice-Realm")
 S.advance(5)
 local order = {}
 for index = ns.tx.BURST + 1, #S.sent do
-	order[#order + 1] = S.sent[index].text
+	order[#order + 1] = S.sent[index]
 end
-check("tally, control, logs order", order[1] == "tally" and order[2] == "control" and order[3] == "log")
+check(
+	"vote, control, logs order",
+	order[1].text == "vote"
+		and order[1].channel == "WHISPER"
+		and order[1].target == "Alice-Realm"
+		and order[2].text == "control"
+		and order[3].text == "log"
+)
 
 -- Backoff on throttle, then recovery.
 tx.reset()
@@ -66,7 +84,7 @@ check("paused while restricted", #S.sent == 0)
 S.fire("ADDON_RESTRICTION_STATE_CHANGED", 1, 0)
 check("resumed when inactive", #S.sent == 1)
 
--- Flood: 30 queued control-adjacent log answers still let CLOSE out inside the latency budget.
+-- Flood: 30 queued log answers still let CLOSE out inside the latency budget.
 tx.reset()
 S.sent = {}
 for index = 1, 30 do
@@ -96,28 +114,6 @@ S.sendResult = 0
 S.advance(1)
 check("latest text sent", #S.sent == 1 and S.sent[1].text == "v2")
 
--- 40 queued tally rows keep cast order; first sends immediately.
-tx.reset()
-S.sent = {}
-local rows = {}
-for index = 1, 40 do
-	rows[index] = { voter = "R" .. index, tier = "N", roll = index, order = index }
-end
-local messages = ns.tallyMessages("1:1", rows)
-tx.enqueueAll(tx.LANE_TALLY, messages)
-check("first tally message immediate", #S.sent >= 1 and S.sent[1].text == messages[1])
-for _ = 1, 40 do
-	S.advance(0.5)
-end
-check("all tally messages sent", #S.sent == #messages)
-local last = 0
-for _, entry in ipairs(S.sent) do
-	for _, row in ipairs(ns.readTally(ns.decode(entry.text).fields).rows) do
-		check("cast order preserved", row.order > last)
-		last = row.order
-	end
-end
-
 -- Per-sender request limits hold under flood.
 tx.reset()
 local allowed = 0
@@ -131,13 +127,13 @@ check("another sender unaffected", tx.allowRequest("Alice-Realm"))
 S.advance(tx.REQ_WINDOW + 0.1)
 check("window reopens", tx.allowRequest("Mallory-Realm"))
 
--- Reassembly convergence for a 40-member roster payload.
+-- Reassembly convergence for a 40-member IP-only roster payload.
 local roster = {}
 for index = 1, 40 do
-	roster[index] = "Raider" .. index .. "-Stormrage~" .. 12500 .. "~" .. 3400 .. "~" .. 123456
+	roster[index] = "Raider" .. index .. "-Stormrage~" .. (index * 10)
 end
 local chunks = assert(ns.chunk("STATEFULL", "r1", roster))
-check("40-member roster in 7-14 chunks", #chunks >= 7 and #chunks <= 14)
+check("40-member roster chunks fit budget", #chunks >= 3 and #chunks <= 14)
 local rebuilt
 for index = #chunks, 1, -1 do -- out of order arrival
 	rebuilt = ns.assemble("Alice-Realm", ns.decode(chunks[index])) or rebuilt

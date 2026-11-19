@@ -1,5 +1,5 @@
--- queue.lua -- the roll queue: list operations only. Items carry their stage-frozen cost, filter and
--- note. The queue freezes while a draw is open, and it persists on the saved profile.
+-- queue.lua -- the roll queue: list operations only. Items carry their filter and note.
+-- The queue freezes while a draw is open, and it persists on the saved profile.
 
 local ns = _G.Hoardmark
 
@@ -72,7 +72,8 @@ function queue.add(item)
 		itemId = item.itemId,
 		name = item.name,
 		quality = item.quality,
-		cost = item.cost,
+		itemLevel = item.itemLevel,
+		requiredLevel = item.requiredLevel,
 		filter = ns.filter.copy(item.filter or ns.filter.normalize(item.tags or {})),
 		note = item.note or "",
 	}

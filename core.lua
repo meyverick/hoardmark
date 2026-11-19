@@ -9,13 +9,12 @@ end
 
 ns.ADDON = "Hoardmark"
 ns.PREFIX = "Hoardmark"
-ns.LEGACY_PREFIX = "LootRoll"
 ns.PROTOCOL = "HDM1"
-ns.LEGACY_PROTOCOL = "LRR1"
 ns.MAX_MESSAGE_BYTES = 255
 ns.DEFAULT_DURATION = 60
 ns.TIER = { NEED = "N", GREED = "G", ROLL = "R" }
 ns.RESULT_SUCCESS = 0
+ns.WHISPER_KINDS = { FACTS = true, DECLARE = true, ACK = true }
 
 -- Events that exist on every Forever build. A wrong name here would abort file load.
 ns.EVENTS = {
@@ -72,47 +71,32 @@ local function dispatch(event, ...)
 end
 ns.dispatch = dispatch
 
--- Saved-variable migration (shim release): HoardmarkDB is canonical. On load with
--- an empty HoardmarkDB and a non-empty legacy LootRollDB, deep-copy every row
--- once, then read and write only the new key. Never clobbers established data.
-local function copySaved(value, seen)
-	if type(value) ~= "table" then
-		return value
-	end
-	seen = seen or {}
-	if seen[value] then
-		return seen[value]
-	end
-	local out = {}
-	seen[value] = out
-	for key, item in pairs(value) do
-		out[copySaved(key, seen)] = copySaved(item, seen)
-	end
-	return out
-end
-
 local function savedDatabase()
 	if type(_G.HoardmarkDB) ~= "table" then
 		_G.HoardmarkDB = {}
 	end
-	if next(_G.HoardmarkDB) == nil and type(_G.LootRollDB) == "table" and next(_G.LootRollDB) ~= nil then
-		for key, item in pairs(_G.LootRollDB) do
-			_G.HoardmarkDB[key] = copySaved(item)
-		end
-	end
 	return _G.HoardmarkDB
 end
 
--- Inbound addon traffic: group channels only, group members only, then the router.
+-- Inbound addon traffic: group channels, plus WHISPER strictly for FACTS, DECLARE and ACK from
+-- resolved group members. Every other channel, prefix, sender or whispered kind is dropped.
 function ns.onAddonMessage(prefix, text, channel, sender)
-	if prefix ~= ns.PREFIX and prefix ~= ns.LEGACY_PREFIX then
+	if prefix ~= ns.PREFIX then
 		return
 	end
-	if channel ~= "PARTY" and channel ~= "RAID" and channel ~= "INSTANCE_CHAT" then
+	local isGroup = channel == "PARTY" or channel == "RAID" or channel == "INSTANCE_CHAT"
+	local isWhisper = channel == "WHISPER"
+	if not isGroup and not isWhisper then
 		return
 	end
-	if type(sender) ~= "string" or sender == "" then
+	if type(sender) ~= "string" or sender == "" or type(text) ~= "string" then
 		return
+	end
+	if isWhisper then
+		local proto, kind = text:match("^([^|]*)|([^|]*)")
+		if proto ~= ns.PROTOCOL or not ns.WHISPER_KINDS[kind] then
+			return
+		end
 	end
 	-- Resolve once: handlers receive the canonical roster name whatever form the client presented.
 	local member = ns.resolveSender(sender)
@@ -120,7 +104,7 @@ function ns.onAddonMessage(prefix, text, channel, sender)
 		return
 	end
 	if ns.route then
-		ns.route(text, member.name)
+		ns.route(text, member.name, channel)
 	end
 end
 
@@ -134,7 +118,6 @@ frame:SetScript("OnEvent", function(_, event, ...)
 		dispatch("ADDON_LOADED", savedDatabase())
 	elseif event == "PLAYER_LOGIN" then
 		C_ChatInfo.RegisterAddonMessagePrefix(ns.PREFIX)
-		C_ChatInfo.RegisterAddonMessagePrefix(ns.LEGACY_PREFIX)
 		dispatch("PLAYER_LOGIN")
 	elseif event == "CHAT_MSG_ADDON" then
 		ns.onAddonMessage(...)

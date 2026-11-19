@@ -266,7 +266,9 @@ function UIStyle.Icon(parent, atlas, size, fallback)
 			self.region:SetVertexColor(r, g, b, a or 1)
 		end
 	end
+	-- snap-ok: UIStyle.Icon alpha pass-through helper used by eased callbacks
 	function icon:SetAlpha(alpha)
+		-- snap-ok: UIStyle.Icon alpha pass-through helper used by eased callbacks
 		self.region:SetAlpha(alpha)
 	end
 	return icon

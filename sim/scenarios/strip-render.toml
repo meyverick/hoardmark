@@ -1,8 +1,6 @@
-# Strip render states for meyverick/hoardmark#11: an uncommon item with no note and a 1-digit cost,
-# the tab junction at zoom 4, a declared state, and a 4-digit cost; plus the loot rows' sockets.
+# Strip render states: an uncommon item with no note and 100 Tickets (0 IP),
+# the tab junction at zoom 4, a declared state, and a second draw after adjusting Bob's IP to 50 (50 Tickets).
 #   wow-ui-sim run sim/scenarios/strip-render.toml --addon sim/SimShim --out <dir> --fail-on-error
-# `/simcost` (SimShim) prices the second draw at 1250 IP: fixtures carry no item level, so the
-# formula alone prices every simulator item in single digits.
 format_version = 1
 seed = 20261117
 start_epoch = 1794918600
@@ -170,7 +168,7 @@ path = "HoardmarkVoteCard.content.roll"
 action = "advance"
 seconds = 2.0
 
-# A second draw at 1250 IP: the cost steps down only as far as it must and stays centred.
+# Adjust Bob's IP to +100 IP (33 Tickets) before the second draw so the dock reflects updated tickets.
 [[steps]]
 action = "slash"
 client = "Host"
@@ -179,12 +177,40 @@ text = "/hoardmark"
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.rail.create"
+path = "HoardmarkTool.rail.standings"
 
 [[steps]]
-action = "slash"
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "click"
 client = "Host"
-text = "/simcost 1250"
+path = "HoardmarkTool.standings.list.row1"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.standings.inspector.ipUp"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.standings.inspector.preset1"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.standings.inspector.confirm"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.rail.create"
 
 [[steps]]
 action = "slash"
@@ -221,7 +247,7 @@ seconds = 1.5
 [[steps]]
 action = "snapshot"
 client = "Bob"
-name = "strip-long-cost"
+name = "strip-after-ip"
 frame = "HoardmarkVoteCard"
 zoom = 2
 annotate = true
@@ -230,7 +256,7 @@ backdrops = ["black", "grey", "white"]
 [[steps]]
 action = "snapshot"
 client = "Bob"
-name = "strip-long-cost-dock"
+name = "strip-after-ip-dock"
 frame = "HoardmarkVoteCard.tab"
 zoom = 4
 annotate = true

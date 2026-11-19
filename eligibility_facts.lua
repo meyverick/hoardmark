@@ -1,7 +1,7 @@
 -- eligibility_facts.lua -- what this client knows about its own character, read locally when a vote
--- card opens: class, active spec, primary professions with skill, known recipe spells, and owned
--- collectibles. Every game call is guarded. A value the client cannot answer is nil, never a
--- guess, so the filter test that needs it does not pass. Nothing here leaves the client.
+-- card opens: class, active spec, primary professions with skill, known recipe spells, owned
+-- collectibles, usable check and owned gear level. Every game call is guarded; an unreadable
+-- value is nil, never a guess.
 
 local ns = _G.Hoardmark
 
@@ -121,18 +121,37 @@ local function requiredLevel(itemId)
 	local ok, _, _, _, _, minLevel = safe(space.GetItemInfo, itemId)
 	return ok and type(minLevel) == "number" and minLevel or nil
 end
+facts.requiredLevel = requiredLevel
 
 local function readLevel()
 	local ok, level = safe(_G.UnitLevel, "player")
 	return ok and type(ns.readable(level)) == "number" and ns.readable(level) or nil
 end
 
--- A fresh snapshot of this client's facts.
-function facts.read()
+local function readOwned(itemId)
+	if not itemId or not ns.ownedGear or not ns.ownedGear.level then
+		return false, "nonequip"
+	end
+	local level, status = ns.ownedGear.level(itemId)
+	if status == "ok" then
+		return level, "ok"
+	elseif status == "nonequip" then
+		return false, "nonequip"
+	end
+	return nil, "unknown"
+end
+
+-- A fresh local facts table for eligibility.evaluate / eligibility.tiers.
+-- Passing itemId also populates ownedLevel and ownedUnknown so Need holds on "checking" while unreadable.
+function facts.read(itemId)
 	local token, classId
 	if type(_G.UnitClass) == "function" then
 		local _
 		_, token, classId = UnitClass("player")
+	end
+	local ownedLevel, ownedStatus
+	if itemId ~= nil then
+		ownedLevel, ownedStatus = readOwned(itemId)
 	end
 	return {
 		classToken = ns.readable(token),
@@ -143,5 +162,37 @@ function facts.read()
 		canUse = canUse,
 		level = readLevel(),
 		requiredLevel = requiredLevel,
+		ownedLevel = ownedLevel,
+		ownedUnknown = ownedStatus == "unknown",
+	}
+end
+
+-- Concrete wire-ready fact set for FACTS / DECLARE messages.
+function facts.snapshot(filter, itemId, raw)
+	raw = raw or facts.read(itemId)
+	local ownedLevel = raw.ownedLevel
+	if ownedLevel == nil and not raw.ownedUnknown and itemId ~= nil then
+		ownedLevel = readOwned(itemId)
+	end
+	local knowsRecipe
+	if filter and filter.recipe and filter.recipe.spell then
+		knowsRecipe = raw.knowsSpell and raw.knowsSpell(filter.recipe.spell)
+	end
+	local ownsCollectible
+	if filter and filter.collect and filter.collect ~= "wear" and itemId then
+		ownsCollectible = raw.owns and raw.owns(filter.collect, itemId)
+	end
+	local usable = itemId and raw.canUse and raw.canUse(itemId) or nil
+	local avg = ns.ilvl and ns.ilvl.ownLevel and ns.ilvl.ownLevel() or nil
+	return {
+		classToken = raw.classToken,
+		specName = raw.specName,
+		level = raw.level,
+		professions = raw.professions,
+		knowsRecipe = knowsRecipe,
+		ownsCollectible = ownsCollectible,
+		canUse = usable,
+		ownedLevel = ownedLevel,
+		avgIlvl = avg,
 	}
 end

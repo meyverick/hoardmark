@@ -4,7 +4,7 @@
 
 local ns = _G.Hoardmark
 
-local sync = { LOG_PAGES = 5, ENTRY_FIELDS = 10, QUEUE_FIELDS = 10 }
+local sync = { LOG_PAGES = 5, ENTRY_FIELDS = 9, QUEUE_FIELDS = 9 }
 ns.sync = sync
 
 local lastLogAnswer = -1000
@@ -37,7 +37,7 @@ local function readWatermarks(text)
 	return marks
 end
 
--- Present-subset standings with the scope marker, importEpoch baseline and watermarks.
+-- Present-subset standings with the scope marker, importEpoch baseline, watermarks and sessionStart.
 function sync.stateFullFields(nonce)
 	local snap = ns.session.snapshot(presentSet())
 	local fields = {
@@ -47,9 +47,10 @@ function sync.stateFullFields(nonce)
 		snap.importEpoch,
 		snap.partial and 1 or 0,
 		watermarkText(snap.watermarks),
+		snap.sessionStart or 0,
 	}
 	for _, row in ipairs(snap.rows) do
-		fields[#fields + 1] = ns.escapeField(row.name) .. "~" .. row.ep .. "~" .. row.ip
+		fields[#fields + 1] = ns.escapeField(row.name) .. "~" .. row.ip
 	end
 	return fields
 end
@@ -60,10 +61,10 @@ function sync.readStateFull(fields)
 		return nil
 	end
 	local rows = {}
-	for index = 7, #fields do
-		local name, ep, ip = fields[index]:match("^(.-)~(%d+)~(%d+)$")
+	for index = 8, #fields do
+		local name, ip = fields[index]:match("^(.-)~(%d+)$")
 		if name then
-			rows[#rows + 1] = { name = ns.unescapeField(name), ep = tonumber(ep), ip = tonumber(ip) }
+			rows[#rows + 1] = { name = ns.unescapeField(name), ip = tonumber(ip) }
 		end
 	end
 	return {
@@ -73,6 +74,7 @@ function sync.readStateFull(fields)
 		importEpoch = tonumber(fields[4]) or 0,
 		partial = fields[5] == "1",
 		watermarks = readWatermarks(fields[6]),
+		sessionStart = tonumber(fields[7]) or 0,
 		rows = rows,
 	}
 end
@@ -82,7 +84,6 @@ function sync.queueFields(nonce)
 	for _, item in ipairs(ns.queue.list()) do
 		fields[#fields + 1] = item.link
 		fields[#fields + 1] = item.itemId or 0
-		fields[#fields + 1] = item.cost
 		for _, text in ipairs({ ns.filter.toWire(item.filter) }) do
 			fields[#fields + 1] = text
 		end
@@ -104,11 +105,10 @@ function sync.readQueue(fields)
 			uid = ns.newNonce() .. "." .. #items,
 			link = fields[index],
 			itemId = tonumber(fields[index + 1]),
-			cost = tonumber(fields[index + 2]) or 0,
-			filter = ns.filter.fromWire(fields[index + 3], fields[index + 4], fields[index + 5], fields[index + 6]),
-			note = fields[index + 7],
-			name = fields[index + 8],
-			quality = tonumber(fields[index + 9]),
+			filter = ns.filter.fromWire(fields[index + 2], fields[index + 3], fields[index + 4], fields[index + 5]),
+			note = fields[index + 6],
+			name = fields[index + 7],
+			quality = tonumber(fields[index + 8]),
 		}
 	end
 	return { nonce = fields[1], epoch = epoch, seq = seq, items = items }

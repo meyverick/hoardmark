@@ -98,6 +98,24 @@ function announcer.pump()
 	end
 end
 
+-- Open-draw chat line: names item, choices and countdown, never a cost.
+function announcer.openLine(link, duration)
+	return "Roll open for " .. tostring(link or "") .. ": Need, Greed or Roll in " .. tostring(duration or 60) .. "s"
+end
+
+-- Award chat line: names winner, item, winning tier and charge (or free).
+function announcer.awardLine(winner, link, tierName, charged)
+	local charge = (type(charged) == "number" and charged > 0) and (math.floor(charged) .. " IP") or "free"
+	return tostring(winner or "")
+		.. " wins "
+		.. tostring(link or "")
+		.. " with "
+		.. tostring(tierName or "")
+		.. " ("
+		.. charge
+		.. ")"
+end
+
 function announcer.say(text)
 	for _, line in ipairs(announcer.lines(text)) do
 		queue[#queue + 1] = line

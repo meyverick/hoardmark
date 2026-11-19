@@ -45,6 +45,15 @@ return function(S)
 				end
 			end
 			S.professions = client.professions or {}
+			S.equipment = client.equipment or {}
+			S.bags = client.bags or {}
+			S.dualWield = client.dualWield == true
+			S.unusable = client.unusable or {}
+			if client.canUse ~= nil then
+				S.canUse = client.canUse
+			else
+				S.canUse = true
+			end
 			S.trial = client.trial == true
 			S.sender = client.name .. "-Realm"
 			S.secretClass = client.secretClass
@@ -78,7 +87,12 @@ return function(S)
 				end
 				for _, entry in ipairs(batch) do
 					for _, client in ipairs(world.clients) do
-						if not (world.drop and world.drop(entry, client.name)) then
+						local deliver = entry.channel ~= "WHISPER"
+							or (
+								entry.target ~= nil
+								and (entry.target == client.name .. "-Realm" or entry.target == client.name)
+							)
+						if deliver and not (world.drop and world.drop(entry, client.name)) then
 							world.use(client)
 							client.ns.onAddonMessage(entry.prefix, entry.text, entry.channel, entry.sender)
 						end

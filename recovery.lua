@@ -38,13 +38,14 @@ local function entryFromDraw(d)
 		itemId = d.itemId,
 		name = d.name,
 		quality = d.quality,
-		cost = d.cost,
+		itemLevel = d.itemLevel,
+		requiredLevel = d.requiredLevel,
 		filter = ns.filter.copy(d.filter),
 		note = d.note,
 	}
 end
 
--- Abort the open draw unsealed: the item returns to the front with its frozen cost, filter and note.
+-- Abort the open draw unsealed: the item returns to the front with its frozen filter and note.
 function recovery.abortDraw()
 	local d = ns.draw.current
 	if not d then
@@ -70,7 +71,6 @@ local function requeueFromReply(parsed)
 		uid = ns.newNonce() .. ".s",
 		link = parsed.link,
 		itemId = parsed.itemId,
-		cost = parsed.cost,
 		filter = parsed.filter,
 		note = parsed.note,
 	}
@@ -181,6 +181,14 @@ function recovery.finish()
 	ns.dispatch("RECOVERY_DONE", epoch)
 end
 
+local function hashSlot(text)
+	local h = 7
+	for index = 1, #text do
+		h = (h * 31 + text:byte(index)) % 2147483647
+	end
+	return h % 8
+end
+
 -- Any client answers a recovery solicitation, ranked by a deterministic name hash; it stays quiet
 -- when it hears an equal or newer replica first.
 function recovery.onSolicit(sender, fields)
@@ -188,7 +196,7 @@ function recovery.onSolicit(sender, fields)
 	if ns.sameCharacter(from, ns.playerName()) or fields[2] ~= "R" then
 		return
 	end
-	local slot = ns.election.hash((ns.playerName() or "") .. fields[1]) % 8
+	local slot = hashSlot((ns.playerName() or "") .. fields[1])
 	replyAt = {
 		when = ns.now() + slot * recovery.REPLY_SLOT,
 		nonce = fields[1],

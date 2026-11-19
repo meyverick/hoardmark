@@ -1,5 +1,6 @@
--- drawhost.lua -- the Master Looter's draw lifecycle: start, accept declarations, lock and elect,
--- validate, re-roll, dismiss, and queue advance. Only the host elects; peers display the CLOSE.
+-- drawhost.lua -- the Master Looter's draw lifecycle: start, receive FACTS, accept whispered
+-- declarations with private ACK, lock via drawseal, validate, cancel, and advance the queue.
+-- Only the host elects; peers display CLOSE.
 
 local ns = _G.Hoardmark
 
@@ -10,19 +11,16 @@ local VALID_TIERS = { N = true, G = true, R = true, X = true }
 local TIER_NAME = { N = "Need", G = "Greed", R = "Roll", X = "Pass" }
 host.TIER_NAME = TIER_NAME
 
--- Declarations that arrive before the voter's HELLO: held per voter until presence
--- lands or HOLD_WINDOW lapses, so a fast declare is never silently lost.
+-- Declarations that arrive before the voter's HELLO or while roster class is unreadable.
 host.HOLD_WINDOW = 2.5
 local heldDeclares = {}
 
--- Re-run held declarations whose handshake has since landed; drop expired or stale ones.
 function host.flushHeld()
 	local d = ns.draw.current
 	local now = ns.now()
 	local due = {}
 	for voter, held in pairs(heldDeclares) do
 		local live = d ~= nil and d.host and d.phase == "open" and held.drawId == d.id
-		-- A roster hold is re-checked until the draw locks; a handshake hold lapses after HOLD_WINDOW.
 		local expired = not live or (not held.roster and now - held.at >= host.HOLD_WINDOW)
 		if expired then
 			heldDeclares[voter] = nil
@@ -33,11 +31,10 @@ function host.flushHeld()
 	for _, voter in ipairs(due) do
 		local held = heldDeclares[voter]
 		heldDeclares[voter] = nil
-		host.accept(voter, held.tier, held.drawId) -- holds again when the roster still cannot place the voter
+		host.accept(voter, held.tier, held.drawId, held.facts)
 	end
 end
 
--- The draw ticker calls this every frame; the roster holds are re-checked about twice a second.
 local flushWait = 0
 function host.tick(elapsed)
 	flushWait = flushWait + elapsed
@@ -60,6 +57,16 @@ local function say(text)
 	end
 end
 
+local function sendAck(voter, drawId, accepted, reason)
+	if ns.sameCharacter(voter, ns.playerName()) then
+		return
+	end
+	local text = ns.encode("ACK", { drawId, accepted and "1" or "0", reason or "" })
+	if text then
+		ns.tx.enqueue(ns.tx.LANE_VOTE, text, voter)
+	end
+end
+
 local function refusal()
 	if not ns.canHost() then
 		return "only the Master Looter can run draws"
@@ -70,8 +77,6 @@ local function refusal()
 	return nil
 end
 
--- Unit gate: refusal, no open draw, and every member out of combat and connected.
--- Shared by queue starts and direct socketed starts; only the queue path also needs entries.
 function host.clearUnits()
 	local why = refusal()
 	if why then
@@ -100,8 +105,6 @@ function host.clearUnits()
 	return nil
 end
 
--- Full Start gate: the unit gate plus a non-empty queue. Queue steps and the Start
--- button use this; the chain stops (instead of opening) on any failure.
 function host.clearToStart()
 	local why = refusal()
 	if why then
@@ -116,7 +119,19 @@ function host.clearToStart()
 	return host.clearUnits()
 end
 
--- Open a draw for a staged item (a queue entry or a socketed item).
+-- Record the host's own local facts for the open draw without sending a whisper.
+function host.recordOwnFacts(d)
+	d = d or ns.draw.current
+	if not d or not d.host or d.phase ~= "open" then
+		return
+	end
+	local me = ns.playerName()
+	if not me or not ns.eligibilityFacts or not ns.eligibilityFacts.snapshot then
+		return
+	end
+	ns.drawseal.recordFacts(d, me, ns.eligibilityFacts.snapshot(d.filter, d.itemId))
+end
+
 function host.start(item)
 	local why = host.clearUnits()
 	if why then
@@ -129,14 +144,18 @@ function host.start(item)
 		itemId = item.itemId,
 		name = item.name,
 		quality = item.quality,
-		cost = item.cost,
+		itemLevel = item.itemLevel,
+		requiredLevel = item.requiredLevel,
 		filter = item.filter,
 		note = item.note,
 		host = true,
 	})
 	ns.draw.respondents[ns.playerName()] = true
+	host.recordOwnFacts(d)
 	broadcast("START", ns.draw.fields())
-	say("Roll open for " .. item.link .. " (" .. item.cost .. " IP): Need, Greed or Roll in " .. d.duration .. "s")
+	if ns.announcer then
+		say(ns.announcer.openLine(item.link, d.duration))
+	end
 	if ns.dispatch then
 		ns.dispatch("DRAW_STARTED", d)
 	end
@@ -144,7 +163,6 @@ function host.start(item)
 	return d
 end
 
--- Start Queue / Start: the first queue entry leaves the queue as its draw opens.
 function host.startQueue()
 	local why = host.clearToStart()
 	if why then
@@ -161,8 +179,28 @@ function host.startQueue()
 	return d, reason
 end
 
--- Acceptance path shared by the wire and the host's own declaration.
-function host.accept(voter, tier, drawId)
+-- FACTS reply from a peer: store latest facts (freezing the first known ownedLevel).
+function host.onFacts(sender, fields)
+	if not ns.canHost() then
+		return
+	end
+	local d = ns.draw.current
+	if not d or not d.host or d.phase ~= "open" or fields[1] ~= d.id then
+		return
+	end
+	local voter = ns.canonical(sender)
+	if not voter or not ns.isGroupMember(voter) then
+		return
+	end
+	local set = ns.factsWire.decode(fields, 2)
+	if not set then
+		return
+	end
+	ns.drawseal.recordFacts(d, voter, set)
+end
+
+-- Acceptance path shared by whispered/fallback DECLARE and host self-declare.
+function host.accept(voter, tier, drawId, factSet)
 	local d = ns.draw.current
 	if not d or not d.host or d.phase ~= "open" then
 		return false, "not collecting"
@@ -177,52 +215,69 @@ function host.accept(voter, tier, drawId)
 		return false, "not a handshake respondent"
 	end
 	if not ns.draw.respondents[voter] then
-		-- Fast declare before HELLO: hold until presence lands, never silently drop.
-		heldDeclares[voter] = { tier = tier, drawId = drawId, at = ns.now() }
+		heldDeclares[voter] = { tier = tier, drawId = drawId, facts = factSet, at = ns.now() }
 		return false, "waiting for handshake"
 	end
 	if d.tally[voter] then
+		if d.tally[voter].tier == tier then
+			sendAck(voter, d.id, true, "")
+		end
 		return false, "already declared"
 	end
-	local allowed, why = ns.eligibility.hostAllows(d.filter, voter, tier)
+	local effectiveFacts = factSet or (d.facts[voter] and d.facts[voter].latest) or nil
+	local allowed, why, unverified = ns.eligibility.hostAllows(d.filter, voter, tier, effectiveFacts, d.itemId)
 	if not allowed then
 		if why == "hold" then
-			-- The roster cannot place the voter yet: hold and re-check until the draw locks.
-			heldDeclares[voter] = { tier = tier, drawId = drawId, at = ns.now(), roster = true }
+			heldDeclares[voter] = { tier = tier, drawId = drawId, facts = factSet, at = ns.now(), roster = true }
 			return false, "waiting for roster"
 		end
-		return false, "ineligible tier"
+		sendAck(voter, d.id, false, why or "ineligible tier")
+		return false, why or "ineligible tier"
 	end
-	local row = { voter = voter, tier = tier, roll = ns.draw.random(1, 100), order = d.order + 1 }
+	if factSet then
+		ns.drawseal.recordFacts(d, voter, factSet)
+	end
+	local row = {
+		voter = voter,
+		tier = tier,
+		tickets = ns.election.ticketsFor(voter, tier),
+		owned = ns.drawseal.ownedFor(d, voter),
+		unverified = unverified == true,
+		order = d.order + 1,
+	}
 	ns.draw.addRow(row)
-	ns.tx.enqueueAll(ns.tx.LANE_TALLY, ns.tallyMessages(d.id, { row }))
+	sendAck(voter, d.id, true, "")
 	ns.dispatch("DRAW_TALLY")
 	return true, row
 end
 
--- DECLARE from a peer (the router has already authenticated group membership).
 function host.onDeclare(sender, fields)
 	if not ns.canHost() then
 		return
 	end
-	host.accept(ns.canonical(sender), fields[2], fields[1])
+	local drawId, tier = fields[1], fields[2]
+	local factSet = nil
+	if #fields >= 2 + ns.factsWire.FIELD_COUNT then
+		local decoded = ns.factsWire.decode(fields, 3)
+		if not decoded then
+			return
+		end
+		factSet = decoded
+	end
+	host.accept(ns.canonical(sender), tier, drawId, factSet)
 end
 
--- The host declares through the same acceptance path, with no DECLARE message to itself.
-function host.declareSelf(tier)
+function host.declareSelf(tier, factSet)
 	local d = ns.draw.current
 	if not d then
 		return false, "no open draw"
 	end
-	return host.accept(ns.playerName(), tier, d.id)
+	local set = factSet or (ns.eligibilityFacts and ns.eligibilityFacts.snapshot(d.filter, d.itemId))
+	return host.accept(ns.playerName(), tier, d.id, set)
 end
 
--- Forward: seal calls advance before its definition site.
 local advance
 
--- Seal: prune leavers, elect, publish the tally and winner, charge at seal, announce and
--- advance. The seal is automatic and final: expiry or unanimity seals, an empty draw seals
--- winnerless with a no-award line, and the next entry opens while the gate passes.
 function host.lock()
 	local d = ns.draw.current
 	if not d or d.phase ~= "open" then
@@ -230,20 +285,18 @@ function host.lock()
 	end
 	heldDeclares = {}
 	ns.draw.pruneLeavers()
-	local result = ns.election.run(d.id, ns.draw.tallyRows())
+	local result, record, closeFields = ns.drawseal.resolve(d)
 	d.phase, d.winner, d.winnerTier, d.ranked = "locked", result.winner, result.tier, result.ranked
 	d.remaining = math.max(0, d.remaining)
-	local fields = { d.id, d.winner or "", d.winnerTier or "" }
-	for _, row in ipairs(ns.draw.tallyRows()) do
-		fields[#fields + 1] = ns.escapeField(row.voter) .. "~" .. row.tier .. "~" .. row.roll .. "~" .. row.order
-	end
-	broadcast("CLOSE", fields)
+	d.record = record
+	broadcast("CLOSE", closeFields)
 	if d.winner and ns.isGroupMember(d.winner) then
-		local awarded = ns.mut.award(d.winner, d.winnerTier, d.cost, d.link)
+		local awarded = ns.mut.award(d.winner, d.winnerTier, record.price, d.link)
 		if awarded then
 			broadcast("VALIDATE", ns.mutwire.validateFields(awarded, d.id, d.link))
-			local charge = awarded.charged > 0 and (awarded.charged .. " IP") or "free"
-			say(d.winner .. " wins " .. d.link .. " with " .. TIER_NAME[d.winnerTier] .. " (" .. charge .. ")")
+			if ns.announcer then
+				say(ns.announcer.awardLine(d.winner, d.link, TIER_NAME[d.winnerTier], awarded.charged))
+			end
 			if ns.lootintake then
 				ns.lootintake.drop(d.link)
 			end
@@ -262,9 +315,6 @@ function host.lock()
 	return true
 end
 
--- Advance after a seal: clear, then open the next entry while the gate passes. A blocked
--- step or an empty queue stops the chain instead of waiting: STOPPED stays editable and
--- the ML restarts via Start, ENDED closes the session.
 function advance()
 	ns.draw.clear()
 	if ns.dispatch then
@@ -283,9 +333,6 @@ function advance()
 	host.startQueue()
 end
 
--- Cancel: abort the open draw unsealed (no charge), re-queue its item at head, and stop the
--- queue. Peers clear on CANCEL and stay stopped; the ML restarts via Start once all clear.
--- Late declares for the cancelled id are fenced by the next Start's fresh draw id.
 function host.cancel(cause)
 	local d = ns.draw.current
 	if not d or not d.host then
@@ -297,7 +344,8 @@ function host.cancel(cause)
 		itemId = d.itemId,
 		name = d.name,
 		quality = d.quality,
-		cost = d.cost,
+		itemLevel = d.itemLevel,
+		requiredLevel = d.requiredLevel,
 		filter = ns.filter.copy(d.filter),
 		note = d.note,
 	})
@@ -311,8 +359,6 @@ function host.cancel(cause)
 	return true
 end
 
--- Cancel-on-interrupt probe for the combat poll: combat start with an open host draw
--- cancels it (cause names the flagged members); otherwise nothing happens.
 function host.cancelIfOpen()
 	local d = ns.draw.current
 	if not d or not d.host or d.phase ~= "open" then
@@ -324,8 +370,6 @@ function host.cancelIfOpen()
 	return true
 end
 
--- Roster probe: a respondent who left or disconnected mid-draw cancels it; the item
--- re-queues at head and the ML restarts once all clear.
 function host.checkRoster()
 	local d = ns.draw.current
 	if not d or not d.host or d.phase ~= "open" then
@@ -345,6 +389,7 @@ function host.checkRoster()
 	end
 end
 
+ns.msgHandlers.FACTS = host.onFacts
 ns.msgHandlers.DECLARE = host.onDeclare
 
 ns.on("GROUP_ROSTER_UPDATE", function()

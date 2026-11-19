@@ -147,7 +147,7 @@ function combat.onResume(_, fields)
 	end
 	local d = ns.draw.current
 	if ns.session.advance(epoch, seq) ~= "stale" then
-		ns.logs.append(ns.mut.entry(epoch, seq, "combat", "draw", "resume", fields[5], { ep = 0, ip = 0 }))
+		ns.logs.append(ns.mut.entry(epoch, seq, "combat", "draw", "resume", fields[5], { ip = 0 }))
 	end
 	if d and d.id == fields[3] and not d.host then
 		d.remaining = tonumber(fields[4]) or d.remaining

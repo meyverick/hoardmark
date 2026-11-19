@@ -1,6 +1,6 @@
 -- votecard_view.lua -- the vote strip's layout and refresh, built on the native loot-roll shell
 -- (votecard_shell) and the tier icons (votecard_tiers): rarity socket, name inset with the note or
--- result line, a 2x2 grid of Need, Greed, Roll and Pass, the seconds plus casting bar, and the docked IP tab. Every
+-- result line, a 2x2 grid of Need, Greed, Roll and Pass, the seconds plus casting bar, and the docked Tickets tab. Every
 -- control hangs off frame.content so the scenarios and tests keep their paths.
 
 local ns = _G.Hoardmark
@@ -37,9 +37,11 @@ local function buildSocket(frame, content)
 	frame.icon = frame.socket.icon
 	local rim = UIStyle.Tex(frame.iconHit, "edge.tga", "accent", 0, "OVERLAY", 2)
 	rim:SetAllPoints()
+	-- snap-ok: initial rest alpha at build before show
 	rim:SetAlpha(0)
 	frame.iconRim = rim
 	UIStyle.Interactive(frame.iconHit, function(_, hot)
+		-- snap-ok: driven by eased UIStyle.Interactive hot value
 		rim:SetAlpha(hot * UIStyle.DRAWN.buttonEdgeHover)
 	end)
 	ns.tooltips.bind(frame.iconHit, function(self)
@@ -100,7 +102,7 @@ local function buildTimer(frame, content)
 	frame.bar.spark:Hide()
 end
 
--- The dock: the cost in header text over a gold IP label, one block centred on the visible body.
+-- The dock: the viewer's Need tickets in header text over a gold Tickets label, one block centred on the visible body.
 local function buildTab(frame)
 	local tab = frame.tab
 	local block = CreateFrame("Frame", nil, tab)
@@ -111,7 +113,7 @@ local function buildTab(frame)
 	frame.costNum:SetJustifyH("CENTER")
 	frame.costCur = UIStyle.Text(block, "body", "voice")
 	frame.costCur:SetJustifyH("CENTER")
-	frame.costCur:SetText("IP")
+	frame.costCur:SetText("Tickets")
 end
 
 local COST_GAP, COST_MARGIN = 2, 6
@@ -121,10 +123,16 @@ local function height(fs)
 	return type(h) == "number" and UIStyle.CanAccess(h) and h or 0
 end
 
--- Fit the cost inside the body with a margin on each side, then centre number and label as a pair.
-local function paintCost(frame, cost)
+local function ownTickets()
+	local row = ns.session and ns.session.row and ns.session.row(ns.playerName())
+	local ip = row and row.ip or 0
+	return ns.tickets and ns.tickets.weight(ip) or 100
+end
+
+-- Fit the ticket count inside the body with a margin on each side, then centre number and label as a pair.
+local function paintTickets(frame, count)
 	local num, cur, block = frame.costNum, frame.costCur, frame.costBlock
-	num:SetText(tostring(cost or 0))
+	num:SetText(tostring(count or 0))
 	UIStyle.FitText(num, shell.TAB_BODY_WIDTH - 2 * COST_MARGIN)
 	UIStyle.Repaint1(num)
 	local mid = (height(cur) - height(num)) / 2
@@ -239,7 +247,7 @@ function view.refresh()
 	end
 	-- SetFontObject (inside FitText) resets the colour to the font's own, so colour last.
 	frame.itemName:SetTextColor(UIStyle.Quality(quality or 1))
-	paintCost(frame, d.cost)
+	paintTickets(frame, ownTickets())
 	tiers.paint(frame.tiers, card.tierState(d))
 	view.paintStatus()
 	ns.cardFocus.rebuild()

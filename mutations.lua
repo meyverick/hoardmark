@@ -1,4 +1,4 @@
--- mutations.lua -- Master Looter ledger mutations: award, reason-gated adjust, bulk, resets and
+-- mutations.lua -- Master Looter ledger mutations: award, reason-gated IP adjust, new session and
 -- import swap. Every path bumps seq, appends one log entry, and returns the wire fields the
 -- sender broadcasts. Peers apply the same results in mutwire.lua.
 
@@ -9,7 +9,7 @@ local mut = {
 	AMOUNT_MAX = 50000,
 	STEP_DEFAULT = 100,
 	STEP_MAX = 10000,
-	PRESETS = { "Correction", "Attendance", "Boss kill", "Loot received", "Import baseline" },
+	PRESETS = { "Correction", "Loot received", "Import baseline" },
 }
 ns.mut = mut
 
@@ -80,7 +80,6 @@ function mut.entry(epoch, seq, category, target, delta, reason, row)
 		target = target,
 		delta = delta,
 		reason = reason or "",
-		epAfter = row and row.ep or 0,
 		ipAfter = row and row.ip or 0,
 	}
 end
@@ -92,28 +91,31 @@ local function sealed(category, target, delta, reason, row)
 	return entry
 end
 
--- The log text of an award: "+40 IP" for a charge, "free greed" or "free roll" for a free win.
+-- The log text of an award: "+N IP" for a charge, else "free need", "free greed" or "free roll".
 function mut.deltaText(tier, charged)
-	if charged > 0 then
-		return "+" .. charged .. " IP"
+	if type(charged) == "number" and charged > 0 then
+		return "+" .. math.floor(charged) .. " IP"
+	end
+	if tier == ns.TIER.NEED then
+		return "free need"
 	end
 	return tier == ns.TIER.GREED and "free greed" or "free roll"
 end
 
 -- Validate and award: charge the winner and log it. Allowed while the draw is still open.
-function mut.award(winner, tier, cost, link)
+function mut.award(winner, tier, price, link)
 	local why = refusal(true)
 	if why then
 		return nil, why
 	end
-	local epoch, seq, row, charged = ns.session.charge(winner, tier, cost)
+	local epoch, seq, row, charged = ns.session.charge(winner, tier, price)
 	local delta = mut.deltaText(tier, charged)
 	local entry = sealed("award", winner, delta, link, row)
-	return { epoch = epoch, seq = seq, row = row, charged = charged, entry = entry, tier = tier, cost = cost }
+	return { epoch = epoch, seq = seq, row = row, charged = charged, entry = entry, tier = tier, price = charged }
 end
 
--- Signed single-player adjustment; values floor at zero and the clamped result is what logs.
-function mut.adjust(name, category, delta, reason)
+-- Signed single-player IP adjustment; values floor at zero and the clamped result is what logs.
+function mut.adjust(name, delta, reason)
 	local why = refusal(false)
 	if why then
 		return nil, why
@@ -126,58 +128,22 @@ function mut.adjust(name, category, delta, reason)
 	if not amount then
 		return nil, badAmount
 	end
-	if category ~= "EP" and category ~= "IP" then
-		return nil, "category must be EP or IP"
-	end
 	local row = ns.session.row(name, true)
-	local field = category == "EP" and "ep" or "ip"
-	local before = row[field]
-	row[field] = math.max(0, before + (delta < 0 and -amount or amount))
+	local before = row.ip
+	row.ip = math.max(0, before + (delta < 0 and -amount or amount))
 	local epoch, seq = ns.session.bump()
 	row.seq = seq
-	local entry = sealed("adjust", name, signed(row[field] - before) .. " " .. category, text, row)
+	local entry = sealed("adjust", name, signed(row.ip - before) .. " IP", text, row)
 	return {
 		epoch = epoch,
 		seq = seq,
 		entry = entry,
-		category = category,
-		rows = { { name = name, ep = row.ep, ip = row.ip } },
+		rows = { { name = name, ip = row.ip } },
 	}
 end
 
--- +EP All / +IP All for the present members, one sequence for every affected row.
-function mut.bulk(category, amount, reason, names)
-	local why = refusal(false)
-	if why then
-		return nil, why
-	end
-	local text, bad = mut.validReason(reason)
-	if not text then
-		return nil, bad
-	end
-	local value, badAmount = mut.validAmount(amount)
-	if not value then
-		return nil, badAmount
-	end
-	if category ~= "EP" and category ~= "IP" then
-		return nil, "category must be EP or IP"
-	end
-	local field = category == "EP" and "ep" or "ip"
-	local epoch, seq = ns.session.bump()
-	local rows = {}
-	table.sort(names)
-	for _, name in ipairs(names) do
-		local row = ns.session.row(name, true)
-		row[field] = row[field] + value
-		row.seq = seq
-		rows[#rows + 1] = { name = name, ep = row.ep, ip = row.ip }
-	end
-	local entry = sealed("bulk", "All", signed(value) .. " " .. category, text, { ep = 0, ip = 0 })
-	return { epoch = epoch, seq = seq, entry = entry, category = category, rows = rows }
-end
-
--- Whole-database operations: "RESET" restores 500/0 everywhere, "SESSION" zeroes IP only.
-function mut.wholeDb(op, reason)
+-- Whole-database operation: New session zeroes every tracked player's IP and stamps sessionStart.
+function mut.wholeDb(reason)
 	local why = refusal(false)
 	if why then
 		return nil, why
@@ -189,33 +155,31 @@ function mut.wholeDb(op, reason)
 	local state = ns.session.state
 	local epoch, seq = ns.session.bump()
 	for _, row in pairs(state.rows) do
-		if op == "RESET" then
-			row.ep, row.ip = ns.session.DEFAULT_EP, ns.session.DEFAULT_IP
-		else
-			row.ip = 0
-		end
+		row.ip = 0
 		row.seq = seq
 	end
-	local category = op == "RESET" and "reset" or "session"
-	local delta = op == "RESET" and "500/0" or "IP 0"
+	local started = ns.session.stampSessionStart()
 	state.watermarks = state.watermarks or {}
-	state.watermarks[op] = { epoch = epoch, seq = seq }
-	local entry = sealed(category, "All", delta, text, { ep = 0, ip = 0 })
-	return { epoch = epoch, seq = seq, entry = entry, op = op, importEpoch = state.importEpoch }
+	state.watermarks.SESSION = { epoch = epoch, seq = seq }
+	local entry = sealed("session", "All", "IP 0", text, { ip = 0 })
+	return {
+		epoch = epoch,
+		seq = seq,
+		entry = entry,
+		op = "SESSION",
+		importEpoch = state.importEpoch,
+		sessionStart = started,
+	}
 end
 
-function mut.resetAll(reason)
-	return mut.wholeDb("RESET", reason)
-end
-
-function mut.sessionReset(reason)
-	return mut.wholeDb("SESSION", reason)
+function mut.newSession(reason)
+	return mut.wholeDb(reason)
 end
 
 -- Import swap onto a fresh chain: the new epoch passes the highest seen, seq restarts at 1 with
 -- the import itself as the first live entry, and the log starts empty. Returns the follow-up
 -- present-subset snapshot and the export prompt flag.
-function mut.importSwap(rows, reason, present)
+function mut.importSwap(rows, reason, present, sessionStart)
 	local why = refusal(false)
 	if why then
 		return nil, why
@@ -224,20 +188,22 @@ function mut.importSwap(rows, reason, present)
 	local state = ns.session.state
 	local fresh = {}
 	for name, row in pairs(rows) do
-		fresh[name] = { ep = row.ep, ip = row.ip, seq = 1 }
+		fresh[name] = { ip = row.ip, seq = 1 }
 	end
 	local epoch = math.max(state.epoch, ns.session.highestVerified) + 1
 	state.rows, state.logs = fresh, {}
 	state.epoch, state.seq, state.importEpoch, state.partial = epoch, 1, epoch, false
 	state.watermarks = {}
+	state.sessionStart = (type(sessionStart) == "number" and sessionStart > 0) and sessionStart or wallClock()
 	ns.session.highestVerified = epoch
-	local entry = sealed("import", "All", tostring(ns.session.count()) .. " rows", text, { ep = 0, ip = 0 })
+	local entry = sealed("import", "All", tostring(ns.session.count()) .. " rows", text, { ip = 0 })
 	return {
 		epoch = epoch,
 		seq = 1,
 		entry = entry,
 		op = "IMPORT",
 		importEpoch = epoch,
+		sessionStart = state.sessionStart,
 		followup = ns.session.snapshot(present),
 		exportPrompt = true,
 	}

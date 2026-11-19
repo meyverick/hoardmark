@@ -44,7 +44,7 @@ local function badgeText()
 	return ns.filterDefaults.isCustomized(view.socketed.itemId) and "Customized" or "Default"
 end
 
--- Socket an item: stage it (frozen cost and resolved filter) and show its filter and note.
+-- Socket an item: stage it (resolved filter) and show its filter and note.
 function view.socketItem(link)
 	if frozen() then
 		return nil, "a draw is open"
@@ -159,8 +159,9 @@ function view.build(page)
 						link = entry.link,
 						itemId = entry.itemId,
 						name = entry.name,
-						cost = entry.cost,
 						quality = entry.quality,
+						itemLevel = entry.itemLevel,
+						requiredLevel = entry.requiredLevel,
 						filter = entry.filter or ns.filter.empty(),
 						note = entry.note or "",
 					}
@@ -242,7 +243,6 @@ function view.refresh()
 	page.socket:SetEntry(
 		item and (item.link or item.itemId) or nil,
 		item and (item.link or item.name) or "",
-		item and (item.cost .. " IP") or "",
 		badgeText(),
 		"Click loot or drop item here to socket.",
 		item and item.quality

@@ -137,24 +137,38 @@ S.trial, S.veteranTrial = false, true
 check("veteran trial cannot host", not ns.canHost())
 S.veteranTrial = false
 
--- Forged senders: traffic from outside the group never reaches the router.
-local routed = 0
-ns.route = function()
-	routed = routed + 1
+-- Forged senders and whisper channel rules: only Hoardmark prefix; WHISPER only for FACTS/DECLARE/ACK from members.
+local routed = {}
+ns.route = function(text, who, channel)
+	routed[#routed + 1] = { text = text, who = who, channel = channel }
 end
 S.setGroup({ "Alice" })
-ns.onAddonMessage("LootRoll", "x", "PARTY", "Alice-Realm")
-check("member accepted", routed == 1)
-ns.onAddonMessage("LootRoll", "x", "PARTY", "Mallory-Realm")
-check("non-member forged sender rejected", routed == 1)
-ns.onAddonMessage("LootRoll", "x", "WHISPER", "Alice-Realm")
-check("non-group channel rejected", routed == 1)
-ns.onAddonMessage("Other", "x", "PARTY", "Alice-Realm")
-check("foreign prefix rejected", routed == 1)
-ns.onAddonMessage("LootRoll", "x", "INSTANCE_CHAT", "Alice-Realm")
-check("instance chat accepted", routed == 2)
-ns.onAddonMessage("Hoardmark", "x", "PARTY", "Alice-Realm")
-check("new prefix accepted", routed == 3)
+ns.onAddonMessage("Hoardmark", "HDM1|HELLO|1", "PARTY", "Alice-Realm")
+check("member accepted on PARTY", #routed == 1 and routed[1].who == "Alice-Realm")
+ns.onAddonMessage("Hoardmark", "HDM1|HELLO|1", "PARTY", "Mallory-Realm")
+check("non-member forged sender rejected", #routed == 1)
+ns.onAddonMessage("LootRoll", "LRR1|HELLO|1", "PARTY", "Alice-Realm")
+check("legacy LootRoll prefix rejected", #routed == 1)
+ns.onAddonMessage("Other", "HDM1|HELLO|1", "PARTY", "Alice-Realm")
+check("foreign prefix rejected", #routed == 1)
+ns.onAddonMessage("Hoardmark", "HDM1|HELLO|1", "INSTANCE_CHAT", "Alice-Realm")
+check("instance chat accepted", #routed == 2)
+
+-- Whispers: FACTS, DECLARE, ACK accepted from group members only; other kinds and non-members dropped.
+ns.onAddonMessage("Hoardmark", "HDM1|DECLARE|1:1|N", "WHISPER", "Alice-Realm")
+check("whispered DECLARE from group member accepted", #routed == 3 and routed[3].channel == "WHISPER")
+ns.onAddonMessage("Hoardmark", "HDM1|FACTS|1:1|?", "WHISPER", "Alice-Realm")
+check("whispered FACTS from group member accepted", #routed == 4)
+ns.onAddonMessage("Hoardmark", "HDM1|ACK|1:1|1|", "WHISPER", "Alice-Realm")
+check("whispered ACK from group member accepted", #routed == 5)
+ns.onAddonMessage("Hoardmark", "HDM1|DECLARE|1:1|N", "WHISPER", "Mallory-Realm")
+check("whispered DECLARE from non-member dropped", #routed == 5)
+ns.onAddonMessage("Hoardmark", "HDM1|HELLO|1", "WHISPER", "Alice-Realm")
+check("whispered non-private kind (HELLO) dropped", #routed == 5)
+ns.onAddonMessage("Hoardmark", "HDM1|START|n|1/1|x", "WHISPER", "Alice-Realm")
+check("whispered START dropped", #routed == 5)
+ns.onAddonMessage("Hoardmark", "HDM1|DECLARE|1:1|N", "GUILD", "Alice-Realm")
+check("non-group GUILD channel dropped", #routed == 5)
 
 -- Secret-restricted reads fail closed without errors.
 local sealed = S.sealed()

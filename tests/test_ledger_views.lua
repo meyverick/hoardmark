@@ -18,82 +18,96 @@ local tool = ns.tool
 tool.open("standings")
 local sv, spage, insp = ns.standingsView, ns.standingsView.page, ns.standingsInspector
 check("three active", spage.count.text == "3 Active" and #spage.list.items == 3)
-check("default sort is PR descending", sv.sort.key == "pr" and sv.sort.dir == "desc")
+check(
+	"session start header shown",
+	spage.sessionStart ~= nil and spage.sessionStart.text:find("Session started", 1, true) ~= nil
+)
+check("default sort is Tickets descending", sv.sort.key == "tickets" and sv.sort.dir == "desc")
 spage.sortColDrop:SelectKey("name")
 spage.sortDirDrop:SelectKey("asc")
 check("dropdowns sort Raider ascending", sv.sort.key == "name" and sv.sort.dir == "asc")
 spage.sortDirDrop:SelectKey("desc")
 check("order dropdown flips to descending", sv.sort.dir == "desc")
-spage.sortColDrop:SelectKey("ep")
-check("column dropdown switches to EP", sv.sort.key == "ep" and sv.sort.dir == "desc")
-spage.sortColDrop:SelectKey("pr")
+spage.sortColDrop:SelectKey("ip")
+check("column dropdown switches to IP", sv.sort.key == "ip" and sv.sort.dir == "desc")
+spage.sortColDrop:SelectKey("tickets")
 check(
 	"headers carry hover and focus overlays",
-	spage.colHitep ~= nil and spage.colHitip ~= nil and spage.colHitpr ~= nil
+	spage.colHitep == nil
+		and spage.colHitpr == nil
+		and spage.colHitip ~= nil
+		and spage.colHittickets ~= nil
+		and spage.colHitilvl ~= nil
 )
-spage.colHitep:SetHot(true)
+spage.colHitip:SetHot(true)
 check(
-	"EP header explains effort on focus",
-	GameTooltip.lines[1] == "Effort Points" and (GameTooltip.lines[2] or ""):find("Higher EP", 1, true) ~= nil
+	"IP header explains competition charge on focus",
+	GameTooltip.lines[1] == "Item Points" and (GameTooltip.lines[2] or ""):find("competition", 1, true) ~= nil
 )
-spage.colHitep:SetHot(false)
-spage.colHitpr:SetHot(true)
-check("PR header names the ratio", GameTooltip.lines[1] == "Priority")
-spage.colHitpr:SetHot(false)
+spage.colHitip:SetHot(false)
+spage.colHittickets:SetHot(true)
+check(
+	"Tickets header explains halving rule on focus",
+	GameTooltip.lines[1] == "Need Tickets" and (GameTooltip.lines[2] or ""):find("50 IP halves", 1, true) ~= nil
+)
+spage.colHittickets:SetHot(false)
 local srow1 = spage.list:RowForIndex(1)
+local pickedTarget = srow1.target
 srow1:Click()
-check("row click selects the focused raider", sv.selectedTarget == srow1.target)
-insp.epUp:Click()
+check("row click selects the focused raider", sv.selectedTarget == pickedTarget)
+insp.ipUp:Click()
 check(
-	"inspector +EP arms inline confirmation without leaving standings",
+	"inspector +IP arms inline confirmation without leaving standings",
 	tool.active == "standings"
 		and ns.standingsConfirm.wrap:IsShown()
-		and ns.standingsConfirm.pending.target == srow1.target
+		and ns.standingsConfirm.pending.target == pickedTarget
 		and ns.standingsConfirm.pending.delta == 1
 )
-insp.cancel:Click()
-check("cancel restores idle inspector on standings", tool.active == "standings" and ns.standingsConfirm.pending == nil)
-insp.bulkEp:Click()
-check("bulk arms inline confirmation", tool.active == "standings" and ns.standingsConfirm.pending.kind == "bulk")
-insp.preset2:Click()
+insp.preset1:Click()
 insp.confirm:Click()
 check(
-	"bulk +EP All applied to everyone present inline",
-	tool.active == "standings"
-		and ns.standingsConfirm.pending == nil
-		and ns.session.row("Bob-Realm").ep == 600
-		and ns.session.row("Me-Realm").ep == 600
+	"adjust +IP applied to selected raider inline",
+	tool.active == "standings" and ns.standingsConfirm.pending == nil and ns.session.row(pickedTarget).ip == 100
 )
-insp.sessionReset:Click()
+insp.newSession:Click()
 check(
-	"session reset arms without an amount stepper",
+	"new session arms without an amount stepper",
 	ns.standingsConfirm.pending.kind == "session" and insp.amount.shown == false
 )
-insp.cancel:Click()
+insp.preset1:Click()
+_G.GetServerTime = function()
+	return 7200
+end
+insp.confirm:Click()
+_G.GetServerTime = nil
+check(
+	"new session zeroes balances and updates session start",
+	ns.session.row(pickedTarget).ip == 0 and ns.session.sessionStart() == 7200
+)
 insp.stepRow:Step(1)
 check("step stepper", ns.mut.getStep() == 110)
 ns.mut.setStep(100)
 insp.export:Click()
 check("export opens the inline envelope sub-page", tool.active == "envelope" and ns.iowindow.window:IsShown())
 tool.closeSubpage(true)
-ns.draw.open({ id = "1:1", epoch = 1, link = "x", cost = 1, tags = {}, host = true })
+ns.draw.open({ id = "1:1", epoch = 1, link = "x", filter = ns.filter.empty(), host = true })
 sv.refresh()
 check(
 	"lock banner while a draw is open",
-	insp.lock.text:find("locked", 1, true) ~= nil and insp.bulkEp.enabled == false and insp.epUp.enabled == false
+	insp.lock.text:find("locked", 1, true) ~= nil and insp.newSession.enabled == false and insp.ipUp.enabled == false
 )
 ns.draw.clear()
 check(
-	"standings zones: sort dropdowns, header tips, scroll rows, adjust, step, bulk, io",
+	"standings zones: sort dropdowns, header tips, scroll rows, adjust, step, session, io",
 	(function()
 		local zones = sv.zones()
 		return #zones == 7
 			and zones[1].columns == 4
-			and zones[2].columns == 4
+			and zones[2].columns == 3
 			and zones[3].columns == 1
-			and zones[4].columns == 4
+			and zones[4].columns == 2
 			and zones[5].columns == 1
-			and zones[6].columns == 2
+			and zones[6].columns == 1
 			and zones[7].columns == 2
 	end)()
 )
@@ -147,10 +161,9 @@ ns.logs.append({
 	category = "adjust",
 	actor = "Me",
 	target = "Bob-Realm",
-	delta = "+1 EP",
+	delta = "+10 IP",
 	reason = "r",
-	epAfter = 1,
-	ipAfter = 0,
+	ipAfter = 10,
 })
 lv.refresh()
 S.cursorX, S.cursorY = (S.cursorX or 0) + 10, (S.cursorY or 0) + 10
@@ -180,10 +193,9 @@ for index = 1, 40 do
 		category = "adjust",
 		actor = "Me",
 		target = "Bob-Realm",
-		delta = "+1 EP",
+		delta = "+10 IP",
 		reason = "r",
-		epAfter = 1,
-		ipAfter = 0,
+		ipAfter = 10,
 	})
 end
 lv.refresh()

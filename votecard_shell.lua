@@ -1,6 +1,6 @@
 -- votecard_shell.lua -- the vote strip's native loot-roll shell: a DefaultDialogPanelTemplate frame
 -- dressed with the client's own LootToast background and border art (no title bar, no close button,
--- no veil), a docked IP tab, and the same scale, drag, presence and Escape wiring every window gets.
+-- no veil), a docked Tickets tab, and the same scale, drag, presence and Escape wiring every window gets.
 
 local ns = _G.Hoardmark
 local UIStyle = ns.UIStyle
@@ -9,7 +9,7 @@ local shell = {
 	NAME = "HoardmarkVoteCard",
 	WIDTH = 340,
 	HEIGHT = 108,
-	-- The docked IP tab protrudes 63 units past the right edge (72 width minus the 9-unit
+	-- The docked Tickets tab protrudes 63 units past the right edge (72 width minus the 9-unit
 	-- shared-border overlap), so the strip rests that much further in.
 	DEFAULT_POS = { point = "TOPRIGHT", x = -102, y = -172 },
 	TAB_WIDTH = 72,

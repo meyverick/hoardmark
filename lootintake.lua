@@ -1,6 +1,5 @@
 -- lootintake.lua -- staging sources: the loot window snapshot and the cursor. Items stage only when
--- the client has their data (never blind); a cache miss waits for GET_ITEM_INFO_RECEIVED. The cost
--- is resolved here once, at stage time, and never recomputed.
+-- the client has their data (never blind); a cache miss waits for GET_ITEM_INFO_RECEIVED.
 
 local ns = _G.Hoardmark
 
@@ -71,7 +70,7 @@ function intake.cursorItem()
 	return nil
 end
 
--- Build a staged item with its frozen cost, or note it unreadable and wait for the data.
+-- Build a staged item, or note it unreadable and wait for the data.
 function intake.stage(link, filter, note)
 	local facts = intake.itemFacts(link)
 	if not facts then
@@ -101,7 +100,8 @@ function intake.stage(link, filter, note)
 		name = facts.name,
 		quality = facts.quality,
 		icon = facts.icon,
-		cost = ns.cost.resolve(facts),
+		itemLevel = facts.itemLevel,
+		requiredLevel = facts.requiredLevel,
 		filter = filter,
 		note = note or "",
 	}

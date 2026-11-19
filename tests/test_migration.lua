@@ -1,5 +1,4 @@
--- test_migration.lua -- LootRollDB to HoardmarkDB one-time copy: migrate-once,
--- never-clobber, and fresh-player cases.
+-- test_migration.lua -- legacy LootRollDB and LRR1 are retired; fresh install starts empty.
 local S = assert(loadfile("tests/stub.lua"))()
 
 local function check(label, ok)
@@ -8,7 +7,7 @@ local function check(label, ok)
 	end
 end
 
--- Migrate-once: legacy rows copy over deeply, then the new key stands alone.
+-- Legacy LootRollDB is ignored: fresh install starts from an empty ledger.
 do
 	local ns = S.fullLoad()
 	_G.LootRollDB = {
@@ -22,30 +21,15 @@ do
 	S.guild = "G"
 	S.login()
 	local db = _G.HoardmarkDB
-	check("migration creates the new key", type(db) == "table")
-	local profile = db.profiles and db.profiles["guild:G-Cluster9Realm-Alliance"]
-	check("migration copies the profile", type(profile) == "table")
-	local row = profile and profile.rows and profile.rows["Alice-Realm"]
-	check("migration copies the row", row and row.ep == 500 and row.ip == 140 and row.seq == 7)
-	row.ep = 999
-	local legacy = _G.LootRollDB.profiles["guild:G-Cluster9Realm-Alliance"].rows["Alice-Realm"]
-	check("migration deep-copies, legacy untouched", legacy.ep == 500)
-	check("session binds the migrated profile", ns.session.state == profile)
-end
-
--- Never-clobber: established HoardmarkDB wins over any legacy key.
-do
-	S.guild = nil
-	S.fullLoad()
-	_G.HoardmarkDB = { profiles = {} }
-	_G.LootRollDB = { profiles = { ["guild:G-Cluster9Realm-Alliance"] = { epoch = 9 } } }
-	S.login()
-	check("established key keeps its table", _G.HoardmarkDB.profiles ~= nil)
-	check("legacy rows never merge in", _G.HoardmarkDB.profiles["guild:G-Cluster9Realm-Alliance"] == nil)
+	check("HoardmarkDB initializes", type(db) == "table")
+	check("legacy LootRollDB rows are not migrated", ns.session.row("Alice-Realm") == nil)
+	check("fresh session starts at epoch 0", ns.session.epoch() == 0)
+	check("only current Hoardmark prefix registered", S.prefixes.Hoardmark == true and S.prefixes.LootRoll == nil)
 end
 
 -- Fresh player: both keys absent initializes an empty new key and no legacy key.
 do
+	S.guild = nil
 	S.fullLoad()
 	S.login()
 	check("fresh key initializes", type(_G.HoardmarkDB) == "table")

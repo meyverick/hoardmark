@@ -19,32 +19,34 @@ local full = assert(filter.normalize({
 	collect = "mount",
 }))
 
--- START and STATE: the filter has four fixed fields, tally rows start at field 17.
+-- START and STATE: the filter has four fixed fields (6-9); tally rows are omitted while open and start at field 17 when locked.
 local d = ns.draw.open({
 	id = "1:1",
 	epoch = 1,
 	link = "[X]",
 	itemId = 19019,
-	cost = 40,
 	filter = full,
 	note = "n",
 	host = true,
 })
-ns.draw.addRow({ voter = "Alice-Realm", tier = "G", roll = 17, order = 1 })
-local fields = ns.draw.fields("nonce")
-check("fixed layout is sixteen fields then rows", #fields == 17 and fields[17] == "Alice-Realm~G~17~1")
-check("specs travel as a comma list", fields[7] == "Mage:All,Warrior:Arms")
+ns.draw.addRow({ voter = "Alice-Realm", tier = "G", tickets = 1, owned = 0, flags = "", order = 1 })
+local openFields = ns.draw.fields("nonce")
+check("open draw omits tally rows (sixteen header fields)", #openFields == 16)
+check("specs travel as a comma list", openFields[6] == "Mage:All,Warrior:Arms")
 check(
 	"professions, recipe and collect travel in order",
-	fields[8] == "Blacksmithing" and fields[9] == "3100:250" and fields[10] == "mount"
+	openFields[7] == "Blacksmithing" and openFields[8] == "3100:250" and openFields[9] == "mount"
 )
-check("note and phase follow the filter", fields[11] == "n" and fields[12] == "open")
+check("note and phase follow the filter", openFields[10] == "n" and openFields[11] == "open")
+d.phase = "locked"
+local fields = ns.draw.fields("nonce")
+check("locked draw includes tally rows starting at field 17", #fields == 17 and fields[17] == "Alice-Realm~G~1~0~")
 local parsed = ns.draw.fromFields(fields)
 check("the filter reads back equal", filter.equal(parsed.filter, full))
 check(
 	"note, phase, winner and rows read back",
 	parsed.note == "n"
-		and parsed.phase == "open"
+		and parsed.phase == "locked"
 		and parsed.winner == nil
 		and #parsed.rows == 1
 		and parsed.rows[1].tier == "G"
@@ -57,13 +59,13 @@ ns.draw.clear()
 
 -- A peer never trusts the wire: a filter that fails normalization reads as the empty filter.
 local bad = { unpack(fields) }
-bad[8] = "Cooking"
+bad[7] = "Cooking"
 check("a secondary profession on the wire reads as empty", filter.isEmpty(ns.draw.fromFields(bad).filter))
 bad = { unpack(fields) }
-bad[10] = "dragon"
+bad[9] = "dragon"
 check("an unknown collectible on the wire reads as empty", filter.isEmpty(ns.draw.fromFields(bad).filter))
 bad = { unpack(fields) }
-bad[9] = "junk"
+bad[8] = "junk"
 check("a junk recipe on the wire drops the recipe", ns.draw.fromFields(bad).filter.recipe == nil)
 
 -- QUEUESTATE records carry the filter too.
@@ -73,12 +75,11 @@ assert(ns.queue.add({
 	itemId = 19019,
 	name = "Sword",
 	quality = 4,
-	cost = 40,
 	filter = full,
 	note = "tank",
 }))
 local queueFields = ns.sync.queueFields("n")
-check("a record has ten fields", #queueFields == 3 + ns.sync.QUEUE_FIELDS and ns.sync.QUEUE_FIELDS == 10)
+check("a record has nine fields", #queueFields == 3 + ns.sync.QUEUE_FIELDS and ns.sync.QUEUE_FIELDS == 9)
 local read = ns.sync.readQueue(queueFields)
 check("the queued filter reads back equal", filter.equal(read.items[1].filter, full))
 check(

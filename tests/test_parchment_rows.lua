@@ -77,7 +77,6 @@ ns.senderToken = function()
 	return nil
 end
 ns.session = ns.session or {}
-ns.session.PR_BASE = ns.session.PR_BASE or 100
 local srow = U.CreateScrollList(win.content, {
 	rowHeight = 30,
 	blizzardRow = true,
@@ -92,7 +91,7 @@ local srow = U.CreateScrollList(win.content, {
 		end
 	end,
 })
-srow:SetItems({ { name = "Alice-Realm", ep = 600, ip = 100, pr = 3.0 } })
+srow:SetItems({ { name = "Alice-Realm", ip = 100, tickets = 33 } })
 local sbuilt = srow:RowForIndex(1)
 check("standings pooled row builds", sbuilt ~= nil)
 check("standings has no opaque BACKGROUND select fill", sbuilt.selectFill == nil)
@@ -122,7 +121,6 @@ full.logs.append({
 	target = "Bob-Realm",
 	delta = "+5 IP",
 	reason = "Blade of Eternal Darkness",
-	epAfter = 600,
 	ipAfter = 100,
 })
 lv.refresh()

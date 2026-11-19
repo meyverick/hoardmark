@@ -2,9 +2,9 @@
 ## AllowLoadGameType: forever
 ## ExcludeLoadGameType: standard, classic
 ## Title: Hoardmark
-## Notes: Persistent cross-night EPGP loot for Master Loot groups. The Master Looter queues drops, the group declares Need, Greed or Roll (or passes), and the standings carry over every raid night.
+## Notes: Session Item Points and weighted ticket loot draws for Master Loot groups. The Master Looter queues drops, raiders privately declare Need, Greed, Roll or Pass, and contested Need wins are priced at seal from competition and owned gear.
 ## Author: meyverick
-## Version: 0.2.0
+## Version: 0.3.0
 ## IconTexture: Interface\AddOns\Hoardmark\media\icon.tga
 ## SavedVariables: HoardmarkDB
 
@@ -22,9 +22,11 @@ legend.lua
 dev.lua
 group.lua
 protocol.lua
+facts_wire.lua
 sync_tx.lua
 cost.lua
 session.lua
+tickets.lua
 logs.lua
 mutations.lua
 mutwire.lua
@@ -37,12 +39,15 @@ filterdb.lua
 data/filters_1.lua
 filter_defaults.lua
 eligibility_facts.lua
+slotgroups.lua
+owned_gear.lua
 eligibility.lua
 election.lua
 announcer.lua
 queue.lua
 lootintake.lua
 draw.lua
+drawseal.lua
 drawhost.lua
 peerstate.lua
 ilvl.lua

@@ -125,6 +125,7 @@ function button.init()
 			self.ring:SetVertexColor(r1 + (r2 - r1) * hot, g1 + (g2 - g1) * hot, b1 + (b2 - b1) * hot, 0.9)
 		end
 		self.ringAccent.alpha = hot * 0.85
+		-- snap-ok: driven by eased UIStyle.Interactive hot value
 		self.hoverGlow:SetAlpha(hot * 0.45)
 	end)
 	UIStyle.Pressable(frame, frame.icon)

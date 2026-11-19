@@ -2,19 +2,63 @@
 
 # Hoardmark
 
-Hoardmark keeps raid loot fair across every raid night. The Master Looter lines up the drops, the group votes, and the addon picks the winner by how much each player has earned and spent over time, not by who got lucky tonight.
+**Loot night without the arguments.** Hoardmark is a fair-loot keeper for your raid on World of Warcraft: Forever. It remembers who has already walked away with the good drops, gives everyone else a better shot at the next one, and settles every item in seconds with a result nobody has to take on trust.
 
-## What it does
+## Sound familiar?
 
-- The Master Looter queues the night's drops and starts a vote for each one.
-- Everyone in the group picks how much they want the item: Need, Greed, Roll or Pass. Need and Greed are for players who can use the item.
-- The addon names the winner and the Master Looter confirms the award.
-- Standings carry over from night to night, so lasting fairness replaces the single-night luck of a plain roll.
+- The same three players win everything while everyone else watches.
+- Someone rolls Need on an upgrade they will never wear.
+- The raid leader gets blamed for a roll that simply went badly.
+- Fairness lives in a spreadsheet that nobody updates after the second boss.
 
-## Status
+Hoardmark replaces all of that with one simple idea: **the more you have won this session, the fewer tickets you hold in the next draw, but you are never shut out.**
 
-Hoardmark runs on World of Warcraft: Forever with a diegetic Projected HUD interface tailored for both mouse-and-keyboard and gamepad play. It adapts its colors automatically across dawn, day, dusk, and night, mutes cleanly into the background during combat, and keeps vote controls simple with a four-direction arcane compass. Catalog item data attributes [ForeverDB.net](https://foreverdb.net).
+## A night with Hoardmark
 
-## Development note
+The boss falls and the loot appears. Your Master Looter picks the drops worth contesting and presses Start.
 
-All commands live under the single `/hoardmark` name, and every window opens from it. A small development-only file lets the author host votes without holding the loot role. It is removed before any release, and the addon then follows the game's own Master Looter assignment.
+A small, native-looking vote card slides into the corner of every screen. Each player taps one of four icons: Need, Greed, Roll, or Pass. Votes are private, so nobody can see what anyone else picked, and nobody can change their mind after seeing the room.
+
+When the timer ends or everyone has voted, the draw settles itself. Whoever wins is announced in chat, the award is written to the log, and the next item opens. A whole boss's worth of loot takes about as long as it used to take to argue over one piece.
+
+## Why it feels fair
+
+- **Tickets, not luck alone.** Every player's chance in a Need draw depends on the Item Points they have spent this session. Start fresh and you hold 100 tickets; after spending 50 points you hold 50; after spending 150 you hold 25. Big winners step back naturally, and nobody ever drops to zero.
+- **Only real upgrades are worth fighting for.** Need and Greed open only to players who can actually use the item, and a dimmed button tells you exactly why it is closed.
+- **Winning costs what the win is worth.** When several players want the same item, the winner pays points scaled by how much competition there was and how big an upgrade it is over what they already own, from nothing at all up to 100. Uncontested wins and empty slots cost nothing.
+- **Greed, Roll, and Pass stay free.** Nobody is punished for taking a piece the raid does not need.
+- **A fresh start whenever you choose.** Standings survive reloads and relogs until the Master Looter starts a new session.
+
+## Why you can trust it
+
+- Your vote travels privately to the Master Looter and is confirmed back to you, so you know it counted.
+- The Master Looter's addon double-checks every vote against what the game says about you: your class, level, gear, and professions.
+- Every award is sealed with an audit record that lists who took part, how many tickets each held, what the item cost, and who won. Anyone can read it afterward in the Logs tab.
+
+## Made for Forever
+
+Hoardmark looks like it belongs in the game. It uses Forever's own window frames, a compact vote card in the style of the loot roll, and adapts its light accents to dawn, day, dusk, and night. It fades politely into the background during combat. Every part of it works with a controller as well as a mouse and keyboard, and the whole addon is English-only.
+
+## Who does what
+
+**The Master Looter**
+- Opens the Hoardmark window and queues the drops worth a vote.
+- Presses Start, and the rest runs itself.
+- Adjusts a player's points if something went wrong, starts a new session when the night is done, and exports the standings to keep or share.
+
+**Everyone else**
+- Votes on the card that appears.
+- Checks the Standings tab to see where they stand and the Logs tab to see what happened.
+- Tunes the look and feel in Settings.
+
+**Players without the addon** still follow every draw through plain chat lines. They just cannot vote with the card, so get your whole raid on it for the best night.
+
+## Get started
+
+1. Copy the Hoardmark folder into the game's AddOns folder, as with any other addon. Ask the raid to do the same.
+2. Make someone Master Looter and type the Hoardmark command, or click its minimap-style beacon, to open the window.
+3. Queue a drop, press Start, and watch the first draw settle.
+
+Step-by-step guides, every tab explained, and the full technical details live in the [documentation](wiki/Home.md). Start with [Getting Started](wiki/Getting-Started.md).
+
+Item data comes from [ForeverDB.net](https://foreverdb.net).

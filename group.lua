@@ -254,6 +254,23 @@ function ns.masterLooterName()
 	return nil
 end
 
+-- Canonical name of the resolved host for whispers: dev override owner when active, else Master Looter.
+function ns.hostTarget()
+	if overrideActive() then
+		local me = ns.playerName()
+		if me and ns.hostOverride.isOwner(me) then
+			return me
+		end
+		for _, member in ipairs(ns.roster()) do
+			if ns.hostOverride.isOwner(member.name) then
+				return member.name
+			end
+		end
+		return nil
+	end
+	return ns.masterLooterName()
+end
+
 -- True only for the authorized host: the injected override owner or the resolved Master Looter.
 function ns.isHostSender(sender)
 	if type(sender) ~= "string" or sender == "" then

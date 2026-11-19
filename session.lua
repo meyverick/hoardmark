@@ -1,19 +1,30 @@
--- session.lua -- the persistent EP/IP ledger: integer rows, rational priority, (epoch, seq)
--- versioning, merge-never-replace adoption. State lives on the saved profile table itself, so
--- every in-memory write already mutates what the client flushes on logout or reload.
+-- session.lua -- session-scoped IP ledger: integer rows { ip, seq }, sessionStart stamp,
+-- (epoch, seq) versioning, merge-never-replace adoption. State lives on the saved profile table
+-- itself, so every in-memory write already mutates what the client flushes on logout or reload.
 
 local ns = _G.Hoardmark
 
 local session = {
-	DEFAULT_EP = 500,
 	DEFAULT_IP = 0,
-	PR_BASE = 100,
 	ANOMALY_SPAN = 50,
 }
 ns.session = session
 
+local function wallClock()
+	return _G.GetServerTime and GetServerTime() or 0
+end
+
 local function freshState()
-	return { epoch = 0, seq = 0, importEpoch = 0, partial = false, rows = {}, templates = {}, logs = {} }
+	return {
+		epoch = 0,
+		seq = 0,
+		importEpoch = 0,
+		partial = false,
+		sessionStart = 0,
+		rows = {},
+		templates = {},
+		logs = {},
+	}
 end
 
 session.state = freshState()
@@ -57,31 +68,29 @@ function session.loadSaved(db)
 end
 ns.on("ADDON_LOADED", session.loadSaved)
 
--- Priority ratio PR = EP / (IP + 100), compared exactly as cross-multiplied integers.
-function session.compare(a, b)
-	local left = a.ep * (b.ip + session.PR_BASE)
-	local right = b.ep * (a.ip + session.PR_BASE)
-	if left > right then
-		return 1
-	elseif left < right then
-		return -1
-	end
-	return 0
-end
-
-function session.priority(row)
-	return row.ep / (row.ip + session.PR_BASE)
-end
-
--- The row for a player; a first-seen player starts at 500 EP and 0 IP.
+-- The row for a player; a first-seen player starts at 0 IP. Creating the first row stamps sessionStart.
 function session.row(name, create)
-	local rows = session.state.rows
+	local state = session.state
+	local rows = state.rows
 	local row = rows[name]
 	if not row and create then
-		row = { ep = session.DEFAULT_EP, ip = session.DEFAULT_IP, seq = 0 }
+		if (state.sessionStart or 0) <= 0 and next(rows) == nil then
+			state.sessionStart = wallClock()
+		end
+		row = { ip = session.DEFAULT_IP, seq = 0 }
 		rows[name] = row
 	end
 	return row
+end
+
+function session.sessionStart()
+	return session.state.sessionStart or 0
+end
+
+function session.stampSessionStart(stamp)
+	local value = type(stamp) == "number" and stamp > 0 and stamp or wallClock()
+	session.state.sessionStart = value
+	return value
 end
 
 function session.epoch()
@@ -146,7 +155,7 @@ function session.adoptEpoch(epoch)
 	return true
 end
 
--- Sorted present-subset snapshot, with the scope marker.
+-- Sorted present-subset snapshot, with the scope marker and session start timestamp.
 function session.snapshot(present)
 	local state = session.state
 	local names = {}
@@ -159,13 +168,14 @@ function session.snapshot(present)
 	local rows = {}
 	for index, name in ipairs(names) do
 		local row = state.rows[name]
-		rows[index] = { name = name, ep = row.ep, ip = row.ip }
+		rows[index] = { name = name, ip = row.ip }
 	end
 	return {
 		epoch = state.epoch,
 		seq = state.seq,
 		importEpoch = state.importEpoch,
 		partial = true,
+		sessionStart = state.sessionStart or 0,
 		rows = rows,
 		watermarks = state.watermarks or {},
 	}
@@ -194,7 +204,10 @@ function session.adopt(snapshot, opts)
 	end
 	for _, entry in ipairs(snapshot.rows) do
 		local row = session.row(entry.name, true)
-		row.ep, row.ip, row.seq = entry.ep, entry.ip, snapshot.seq
+		row.ip, row.seq = entry.ip, snapshot.seq
+	end
+	if type(snapshot.sessionStart) == "number" and snapshot.sessionStart > 0 then
+		state.sessionStart = snapshot.sessionStart
 	end
 	if opts and opts.recovery and snapshot.partial then
 		state.partial = true
@@ -215,27 +228,28 @@ function session.clearPartial()
 	session.state.partial = false
 end
 
--- Sealed win: Need adds the full cost to IP; Greed and Roll add zero. Returns the
+-- Sealed win: Need adds the priced charge to IP; Greed and Roll add zero. Returns the
 -- (epoch, seq) of the mutation, the winner's row and the IP actually charged.
-function session.charge(name, tier, cost)
+function session.charge(name, tier, price)
 	local row = session.row(name, true)
-	local charged = (tier == ns.TIER.NEED) and cost or 0
+	local amount = (type(price) == "number" and price > 0) and math.floor(price) or 0
+	local charged = (tier == ns.TIER.NEED) and amount or 0
 	local epoch, seq = session.bump()
 	row.ip = row.ip + charged
 	row.seq = seq
 	return epoch, seq, row, charged
 end
 
--- Peer side of VALIDATE: apply the winner's resulting row values exactly once. Returns "stale"
+-- Peer side of VALIDATE: apply the winner's resulting IP exactly once. Returns "stale"
 -- for a duplicate or old message, "gap" when the sequence jumped (the caller requests state),
 -- else "applied". A matching log entry is inserted atomically by id.
-function session.applyValidate(epoch, seq, name, ep, ip, entry)
+function session.applyValidate(epoch, seq, name, ip, entry)
 	if not session.isNewer(epoch, seq) then
 		return "stale"
 	end
 	local gap = session.advance(epoch, seq) == "gap"
 	local row = session.row(name, true)
-	row.ep, row.ip, row.seq = ep, ip, seq
+	row.ip, row.seq = ip, seq
 	if entry then
 		ns.logs.append(entry)
 	end

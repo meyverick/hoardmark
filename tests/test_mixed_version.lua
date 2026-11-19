@@ -1,6 +1,5 @@
--- test_mixed_version.lua -- mixed Hoardmark + legacy LootRoll raid: every message the
--- addon sends carries the Hoardmark prefix / HDM1 tag, while legacy-tagged
--- duplicates of live traffic converge identically and never double-apply.
+-- test_mixed_version.lua -- Hoardmark uses only the Hoardmark prefix / HDM1 tag; legacy
+-- LootRoll / LRR1 traffic and retired REROLL frames are dropped while live HDM1 draws converge once.
 local S = assert(loadfile("tests/stub.lua"))()
 local W = assert(loadfile("tests/world.lua"))()(S)
 
@@ -11,16 +10,26 @@ local function check(label, ok)
 end
 
 local SWORD = "|cffa335ee|Hitem:19019::::::::60:::::|h[Thunderfury]|h|r"
+local OWNED = "|cffa335ee|Hitem:20001::::::::60:::::|h[Old Sword]|h|r"
 
 local world = W.new({ "Me", "Bob" }, "Me")
 world.classes = { Me = "WARRIOR", Bob = "MAGE" }
+S.items[19019] = { name = "Thunderfury", quality = 4, ilvl = 80, req = 60, equipLoc = "INVTYPE_WEAPONMAINHAND" }
+S.items[SWORD] = S.items[19019]
+S.items[20001] = { name = "Old Sword", quality = 4, ilvl = 80, req = 60, equipLoc = "INVTYPE_WEAPONMAINHAND" }
+S.items[OWNED] = S.items[20001]
+world.byName.Me.equipment = { [16] = { link = OWNED, ilvl = 80 } }
+world.byName.Bob.equipment = { [16] = { link = OWNED, ilvl = 80 } }
 for _, name in ipairs({ "Me", "Bob" }) do
 	world.fire(name, "GROUP_ROSTER_UPDATE")
 end
 world.advance(2)
 
--- Queue and open one draw; the peer converges over the new wire.
+-- Queue and open one draw; the peer converges over the HDM1 wire.
 local hostNs, hostClient = world.as("Me")
+hostNs.draw.random = function()
+	return 1
+end -- elects Bob (sorted before Me)
 local staged = assert(hostNs.lootintake.stage(SWORD, { specs = {}, professions = {} }, ""))
 assert(hostNs.queue.add(staged))
 local d = assert(hostNs.drawhost.startQueue())
@@ -29,16 +38,16 @@ world.advance(1)
 local peerNs, peerClient = world.as("Bob")
 check("peer holds the draw", peerNs.draw.current and peerNs.draw.current.id == d.id)
 
--- All traffic the addon sends uses the new identity.
+-- All traffic the addon sends uses the Hoardmark prefix.
 for _, entry in ipairs(S.sent) do
 	check("send prefix is Hoardmark", entry.prefix == "Hoardmark")
 end
 
--- Declarations: host locally, peer over the wire; a legacy-tagged duplicate of the
--- peer's DECLARE reaches the host first and must not double-count.
+-- Legacy LootRoll / LRR1 DECLARE is ignored; canonical Hoardmark / HDM1 DECLARE lands once.
 hostNs = world.as("Me")
 hostNs.peerstate.declare("N")
 S.sent = {}
+peerNs, peerClient = world.as("Bob")
 peerNs.peerstate.declare("N")
 local declares = {}
 for _, entry in ipairs(S.sent) do
@@ -50,17 +59,15 @@ check("peer DECLARE captured", #declares >= 1)
 world.use(hostClient)
 for _, entry in ipairs(declares) do
 	local legacy = entry.text:gsub("^HDM1|", "LRR1|")
-	hostNs.onAddonMessage("LootRoll", legacy, entry.channel, "Bob-Realm")
+	hostNs.onAddonMessage("LootRoll", legacy, "WHISPER", "Bob-Realm")
 end
 local tallyRows = 0
 for _ in pairs(hostNs.draw.current.tally) do
 	tallyRows = tallyRows + 1
 end
-check("legacy DECLARE duplicate never double-counts", tallyRows == 2)
--- Bob outranks on priority, so the unanimous seal charges him deterministically.
+check("legacy DECLARE is ignored (only host row present)", tallyRows == 1)
+
 local ipBefore = hostNs.session.row("Bob-Realm", true).ip
-hostNs.session.row("Bob-Realm", true).ep = 700
-S.sent = {}
 local validates = {}
 world.drop = function(entry)
 	if entry.text:find("|VALIDATE|", 1, true) then
@@ -71,8 +78,7 @@ end
 world.flush()
 world.advance(1)
 world.drop = nil
--- Unanimity auto-seals at once: the charge lands once and legacy VALIDATE duplicates
--- never double-apply.
+-- Unanimity auto-seals at once: the charge lands once and legacy VALIDATE duplicates are ignored.
 check("unanimity auto-seals", hostNs.draw.current == nil)
 check("VALIDATE captured", #validates >= 1)
 world.use(peerClient)
@@ -84,13 +90,13 @@ world.flush()
 world.advance(1)
 local hostIp = hostNs.session.row("Bob-Realm").ip
 local peerIp = peerNs.session.row("Bob-Realm").ip
-check("winner charged full cost", hostIp == ipBefore + d.cost)
-check("legacy VALIDATE duplicate never double-charges", peerIp == hostIp)
+check("winner charged contested Need price", hostIp == ipBefore + 100)
+check("peer converges to the same IP", peerIp == hostIp)
 check("peer logs the award once", peerNs.logs.count() == 1)
 check("host logs the award once", hostNs.logs.count() == 1)
 check("epochs converge", peerNs.session.state.epoch == hostNs.session.state.epoch)
 
--- Retired REROLL traffic is a tolerant drop: no draw reopens, nothing applies.
+-- Retired REROLL traffic is dropped: no draw reopens, nothing applies.
 world.use(hostClient)
 local rerolls = assert(hostNs.chunk("REROLL", "zz", { d.id, "0:99", 60 }))
 for _, text in ipairs(rerolls) do

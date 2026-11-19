@@ -58,7 +58,7 @@ action = "snapshot"
 client = "Host"
 name = "standings-sorted"
 
-# Selecting a row focuses that raider in the right-pane Inspector; +EP arms inline confirmation seeded from Step.
+# Selecting a row focuses that raider in the right-pane Inspector; +IP arms inline confirmation seeded from Step.
 [[steps]]
 action = "click"
 client = "Host"
@@ -67,7 +67,7 @@ path = "HoardmarkTool.standings.list.row1"
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.standings.inspector.epUp"
+path = "HoardmarkTool.standings.inspector.ipUp"
 
 [[steps]]
 action = "advance"
@@ -111,7 +111,7 @@ name = "peer-sees-adjust"
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.standings.inspector.bulkIp"
+path = "HoardmarkTool.standings.inspector.newSession"
 
 [[steps]]
 action = "advance"

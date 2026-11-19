@@ -1,5 +1,6 @@
--- peerstate.lua -- the client side of a draw: presence handshake, the host's START/STATE/CLOSE/
--- VALIDATE/DISMISS/REROLL traffic, declare-once, and Locking reconvergence. Peers never elect.
+-- peerstate.lua -- client side of a draw: presence handshake, private FACTS replies, whispered
+-- DECLARE with ACK confirmation and one group-channel fallback after DECLARE_WAIT, CLOSE audit
+-- parsing, VALIDATE/DISMISS/CANCEL handling, and Locking reconvergence. Peers never elect.
 
 local ns = _G.Hoardmark
 
@@ -66,6 +67,47 @@ function peer.onReqState(sender, fields)
 	peer.answerState(ns.canonical(sender), fields[1])
 end
 
+-- Build and whisper FACTS to the host (or record locally when host). Deduplicates identical sends.
+function peer.sendFacts(d, force)
+	d = d or ns.draw.current
+	if not d or d.phase ~= "open" then
+		return false
+	end
+	if not ns.eligibilityFacts or not ns.eligibilityFacts.snapshot then
+		return false
+	end
+	local set = ns.eligibilityFacts.snapshot(d.filter, d.itemId)
+	local encoded = ns.factsWire and ns.factsWire.encode(set)
+	if not encoded then
+		return false
+	end
+	local sig = table.concat(encoded, "|")
+	if not force and d.lastFactsSig == sig then
+		return false
+	end
+	d.lastFactsSig = sig
+	if d.host then
+		if ns.drawhost and ns.drawhost.recordOwnFacts then
+			ns.drawhost.recordOwnFacts(d)
+		end
+		return true
+	end
+	local hostName = ns.hostTarget and ns.hostTarget() or ns.masterLooterName()
+	if not hostName then
+		return false
+	end
+	local fields = { d.id }
+	for _, value in ipairs(encoded) do
+		fields[#fields + 1] = value
+	end
+	local text = ns.encode("FACTS", fields)
+	if not text then
+		return false
+	end
+	ns.tx.enqueue(ns.tx.LANE_VOTE, text, hostName)
+	return true
+end
+
 -- Peer: apply a host snapshot (START or STATE). Stale-host epochs are dropped.
 local function applySnapshot(_, fields)
 	local parsed = ns.draw.fromFields(fields)
@@ -85,6 +127,13 @@ local function applySnapshot(_, fields)
 	if current and current.host then
 		return
 	end
+	local sameDraw = current and current.id == parsed.id
+	local prevMyTier = sameDraw and current.myTier or nil
+	local prevPending = sameDraw and current.pendingTier or nil
+	local prevDeclaredAt = sameDraw and current.declaredAt or nil
+	local prevResent = sameDraw and current.resentGroup or nil
+	local prevDeclareText = sameDraw and current.pendingDeclareText or nil
+	local prevFactsSig = sameDraw and current.lastFactsSig or nil
 	local d = ns.draw.open(parsed)
 	d.host = false
 	d.suppressed = parsed.suppressed
@@ -92,11 +141,20 @@ local function applySnapshot(_, fields)
 	for _, row in ipairs(parsed.rows) do
 		ns.draw.addRow(row)
 	end
+	d.myTier = prevMyTier
+	d.pendingTier = prevPending
+	d.declaredAt = prevDeclaredAt
+	d.resentGroup = prevResent
+	d.pendingDeclareText = prevDeclareText
+	d.lastFactsSig = prevFactsSig
 	local me = ns.playerName()
 	if me and d.tally[me] then
 		d.myTier = d.tally[me].tier
 	end
 	d.winner, d.winnerTier = parsed.winner, parsed.winnerTier
+	if d.phase == "open" then
+		peer.sendFacts(d)
+	end
 	if ns.dispatch then
 		ns.dispatch("DRAW_SYNCED", d)
 	end
@@ -107,15 +165,29 @@ local function matches(drawId)
 	return d ~= nil and not d.host and d.id == drawId
 end
 
-function peer.onTally(_, fields)
-	local d = ns.draw.current
-	if not d or d.id ~= fields[1] then
+-- Private ACK from the host confirming acceptance or naming the rejection reason.
+function peer.onAck(_, fields)
+	if not matches(fields[1]) then
 		return
 	end
-	for _, row in ipairs(ns.readTally(fields).rows) do
-		ns.draw.addRow(row)
+	local d = ns.draw.current
+	local accepted = fields[2] == "1"
+	local reason = fields[3] or ""
+	if accepted then
+		d.myTier = d.pendingTier or d.myTier
+		d.pendingTier, d.declaredAt, d.resentGroup, d.pendingDeclareText, d.ackError = nil, nil, nil, nil, nil
+		if ns.dispatch then
+			ns.dispatch("DRAW_ACK", d)
+			ns.dispatch("VOTE_CAST", d.myTier)
+		end
+	else
+		d.myTier, d.pendingTier, d.declaredAt, d.resentGroup, d.pendingDeclareText = nil, nil, nil, nil, nil
+		d.ackError = reason ~= "" and reason or "declaration rejected"
+		ns.print("declaration rejected: " .. d.ackError)
+		if ns.dispatch then
+			ns.dispatch("DRAW_DECLINE", d, d.ackError)
+		end
 	end
-	ns.dispatch("DRAW_TALLY")
 end
 
 function peer.onClose(_, fields)
@@ -124,22 +196,27 @@ function peer.onClose(_, fields)
 	end
 	local d = ns.draw.current
 	d.tally, d.order = {}, 0
-	for index = 4, #fields do
-		local voter, tier, roll, order = fields[index]:match("^(.-)~(%a)~(%d+)~(%d+)$")
-		if voter then
-			ns.draw.addRow({
-				voter = ns.unescapeField(voter),
-				tier = tier,
-				roll = tonumber(roll),
-				order = tonumber(order),
-			})
+	for index = 10, #fields do
+		local row = ns.draw.decodeRow(fields[index], index - 9)
+		if row then
+			ns.draw.addRow(row)
 		end
 	end
 	d.phase = "locked"
 	d.winner = fields[2] ~= "" and fields[2] or nil
 	d.winnerTier = fields[3] ~= "" and fields[3] or nil
-	if d.myTier and not d.tally[ns.playerName() or ""] then
-		d.myTier, d.declaredAt = nil, nil
+	d.record = {
+		u = tonumber(fields[4]) or 0,
+		S = tonumber(fields[5]) or 0,
+		eligible = tonumber(fields[6]) or 0,
+		claimants = tonumber(fields[7]) or 0,
+		price = tonumber(fields[8]) or 0,
+		itemLevel = tonumber(fields[9]) or 0,
+	}
+	local hadVote = d.myTier ~= nil or d.pendingTier ~= nil
+	d.pendingTier, d.declaredAt, d.resentGroup, d.pendingDeclareText = nil, nil, nil, nil
+	if hadVote and not d.tally[ns.playerName() or ""] then
+		d.myTier = nil
 		ns.print("your declaration was not accepted; declare again on the next draw")
 		if ns.dispatch then
 			ns.dispatch("DRAW_DECLINE", d)
@@ -170,7 +247,6 @@ function peer.onDismiss(_, fields)
 end
 
 -- CANCEL: the host aborted the open draw unsealed and re-queued its item at head.
--- Peers clear and stay stopped; the ML restarts via Start once all clear.
 function peer.onCancel(_, fields)
 	if matches(fields[1]) then
 		ns.draw.clear()
@@ -182,45 +258,57 @@ end
 
 ns.msgHandlers.CANCEL = peer.onCancel
 
--- REROLL retired: no host sends it. Kept as a tolerant drop so mixed-version groups
--- never break on a stale sender; the draw simply stays as it is.
+-- REROLL retired: kept as a tolerant drop.
 function peer.onReroll(_, _)
 	return
 end
 
--- Declare once per tier and draw id. The host runs the acceptance path locally; peers send DECLARE.
+-- Declare once per draw id. The host runs the acceptance path locally; peers whisper DECLARE
+-- carrying the fresh fact set and wait for ACK to confirm myTier.
 function peer.declare(tier)
 	local d = ns.draw.current
 	if not d or d.phase ~= "open" then
 		return false, "the draw is not collecting"
 	end
-	if d.myTier then
+	if d.myTier or d.pendingTier then
 		return false, "you already declared"
 	end
-	-- The filter is checked against this client's own facts, host included. Roll and Pass are
-	-- always open; Pass counts toward unanimity but never wins.
-	local tiers, reasons = ns.eligibility.tiers(d.filter, ns.eligibilityFacts.read(), d.itemId, d.phase ~= "open")
+	local raw = ns.eligibilityFacts.read(d.itemId)
+	local tiers, reasons = ns.eligibility.tiers(d.filter, raw, d.itemId, d.phase ~= "open")
 	if tier ~= "X" and not tiers[tier] then
 		return false, reasons[tier] or "that tier is unavailable"
 	end
+	local set = ns.eligibilityFacts.snapshot(d.filter, d.itemId, raw)
 	if d.host then
-		local ok, why = ns.drawhost.declareSelf(tier)
+		local ok, why = ns.drawhost.declareSelf(tier, set)
 		if ok then
 			d.myTier = tier
 		end
 		return ok, why
 	end
-	d.myTier = tier
-	d.declaredAt = ns.now()
-	local text = ns.encode("DECLARE", { d.id, tier })
-	if text then
-		ns.tx.enqueue(ns.tx.LANE_CONTROL, text)
+	local encoded, why = ns.factsWire.encode(set)
+	if not encoded then
+		return false, why or "facts over budget"
 	end
+	local fields = { d.id, tier }
+	for _, value in ipairs(encoded) do
+		fields[#fields + 1] = value
+	end
+	local text, encodeErr = ns.encode("DECLARE", fields)
+	if not text then
+		return false, encodeErr or "declare over budget"
+	end
+	local hostName = ns.hostTarget and ns.hostTarget() or ns.masterLooterName()
+	d.pendingTier = tier
+	d.declaredAt = ns.now()
+	d.resentGroup = hostName == nil
+	d.pendingDeclareText = text
+	ns.tx.enqueue(ns.tx.LANE_VOTE, text, hostName)
 	return true
 end
 
 -- Locking: a peer stuck past the wait asks for the state, rate-limited.
--- Unconfirmed declare: no tally row past DECLARE_WAIT frees the voter to retry.
+-- Unacknowledged declare: resend ONCE on the group channel after DECLARE_WAIT, then free if still unconfirmed.
 function peer.tick()
 	local now = ns.now()
 	if helloDue and now >= helloDue then
@@ -228,12 +316,18 @@ function peer.tick()
 		peer.sendHello()
 	end
 	local d = ns.draw.current
-	if d and d.myTier and not d.host and d.phase == "open" and d.declaredAt then
-		if now - d.declaredAt >= peer.DECLARE_WAIT and not d.tally[ns.playerName() or ""] then
-			d.myTier, d.declaredAt = nil, nil
-			ns.print("your declaration was not confirmed; declare again")
-			if ns.dispatch then
-				ns.dispatch("DRAW_DECLINE", d)
+	if d and not d.host and d.phase == "open" and d.pendingTier and not d.myTier and d.declaredAt then
+		if now - d.declaredAt >= peer.DECLARE_WAIT then
+			if not d.resentGroup and d.pendingDeclareText then
+				d.resentGroup = true
+				d.declaredAt = now
+				ns.tx.enqueue(ns.tx.LANE_VOTE, d.pendingDeclareText)
+			else
+				d.pendingTier, d.declaredAt, d.resentGroup, d.pendingDeclareText = nil, nil, nil, nil
+				ns.print("your declaration was not confirmed; declare again")
+				if ns.dispatch then
+					ns.dispatch("DRAW_DECLINE", d)
+				end
 			end
 		end
 	end
@@ -256,7 +350,7 @@ ns.msgHandlers.HELLO = peer.onHello
 ns.msgHandlers.REQSTATE = peer.onReqState
 ns.msgHandlers.START = applySnapshot
 ns.msgHandlers.STATE = applySnapshot
-ns.msgHandlers.TALLY = peer.onTally
+ns.msgHandlers.ACK = peer.onAck
 ns.msgHandlers.CLOSE = peer.onClose
 ns.msgHandlers.VALIDATE = peer.onValidate
 ns.msgHandlers.DISMISS = peer.onDismiss

@@ -120,8 +120,8 @@ end
 
 local HEADERS = {
 	config = "Item Config Editor",
-	standings = "EP / IP Standings",
-	logs = "EP / IP Logs",
+	standings = "IP Standings",
+	logs = "IP Logs",
 	settings = "Display & Controls",
 	envelope = "Import / Export",
 }

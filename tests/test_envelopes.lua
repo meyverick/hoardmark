@@ -1,4 +1,4 @@
--- test_envelopes.lua -- LVR1 codec, validation, import swap, templates, catalog.
+-- test_envelopes.lua -- LVR1 v2 IP-only codec, rejection of older versions, import swap, templates.
 local S = assert(loadfile("tests/stub.lua"))()
 
 local function check(label, ok)
@@ -16,7 +16,7 @@ end
 
 local ns, session, ie = host()
 session.state.epoch, session.state.seq = 3, 9
-session.row("Alice-Realm", true).ep = 650
+session.row("Alice-Realm", true).ip = 65
 session.row("Absent-Realm", true).ip = 40
 ns.templates.save(19019, { specs = { "Warrior:Arms" }, professions = { "Blacksmithing" }, note = "tank first" })
 ns.logs.append({
@@ -28,17 +28,20 @@ ns.logs.append({
 	target = "Alice",
 	delta = "+5 IP",
 	reason = "x",
-	epAfter = 1,
-	ipAfter = 2,
+	ipAfter = 65,
 })
 
--- Session string: standings only, absent members included.
+-- Session string: IP-only standings, version 2, absent members included.
 local sessionText = assert(ie.export("S"))
 check("header", sessionText:sub(1, 5) == "LVR1:")
 local scratch = assert(ie.decode(sessionText))
 check(
-	"session carries absent members",
-	scratch.k == "S" and scratch.rows["Absent-Realm"].ip == 40 and scratch.rows["Alice-Realm"].ep == 650
+	"session carries v2 absent members without ep",
+	scratch.v == 2
+		and scratch.k == "S"
+		and scratch.rows["Absent-Realm"].ip == 40
+		and scratch.rows["Alice-Realm"].ip == 65
+		and scratch.rows["Alice-Realm"].ep == nil
 )
 check("session has no templates or logs", scratch.templates == nil and scratch.logs == nil)
 
@@ -58,39 +61,35 @@ local function fails(label, text, cause)
 		session.state.rows == rowsBefore and session.row("Absent-Realm") ~= nil and session.epoch() == 3
 	)
 end
+local function craft(envelope)
+	S.cbor[#S.cbor + 1] = envelope
+	return "LVR1:" .. C_EncodingUtil.EncodeBase64(C_EncodingUtil.CompressString("CBOR" .. #S.cbor))
+end
 fails("bad header", "XYZ:abcd", "LVR1: header")
 fails("mockup FVR1 string", "FVR1:abcd", "FVR1")
 fails("empty body", "LVR1:", "no data")
 fails("bad base64", "LVR1:zz", "base64 decoding")
 fails("not a string", nil, "nothing to import")
-S.cbor[#S.cbor + 1] = { v = 2, k = "S", standings = {} }
 fails(
-	"future version",
-	"LVR1:" .. C_EncodingUtil.EncodeBase64(C_EncodingUtil.CompressString("CBOR" .. #S.cbor)),
-	"unsupported version 2"
+	"older v1 EP/IP string rejected",
+	craft({ v = 1, k = "S", standings = { { n = "A-R", e = 500, i = 10 } } }),
+	"unsupported version 1"
 )
-local function craft(envelope)
-	S.cbor[#S.cbor + 1] = envelope
-	return "LVR1:" .. C_EncodingUtil.EncodeBase64(C_EncodingUtil.CompressString("CBOR" .. #S.cbor))
-end
+fails("future v3 string rejected", craft({ v = 3, k = "S", standings = {} }), "unsupported version 3")
 fails("garbage data", "LVR1:" .. C_EncodingUtil.EncodeBase64(C_EncodingUtil.CompressString("nope")), "corrupt")
-fails("unknown kind", craft({ v = 1, k = "Z", standings = {} }), "unknown string kind")
-fails("missing standings", craft({ v = 1, k = "S" }), "standings are missing")
-fails("invalid row name", craft({ v = 1, k = "S", standings = { { n = "", e = 1, i = 1 } } }), "invalid name")
-fails("negative EP", craft({ v = 1, k = "S", standings = { { n = "A-R", e = -1, i = 1 } } }), "invalid EP or IP")
-fails("fractional IP", craft({ v = 1, k = "S", standings = { { n = "A-R", e = 1, i = 1.5 } } }), "invalid EP or IP")
-fails(
-	"duplicate row",
-	craft({ v = 1, k = "S", standings = { { n = "A-R", e = 1, i = 1 }, { n = "A-R", e = 2, i = 2 } } }),
-	"repeats"
-)
-fails("over-large value", craft({ v = 1, k = "S", standings = { { n = "A-R", e = 1e9, i = 1 } } }), "invalid EP or IP")
+fails("unknown kind", craft({ v = 2, k = "Z", standings = {} }), "unknown string kind")
+fails("missing standings", craft({ v = 2, k = "S" }), "standings are missing")
+fails("invalid row name", craft({ v = 2, k = "S", standings = { { n = "", i = 1 } } }), "invalid name")
+fails("negative IP", craft({ v = 2, k = "S", standings = { { n = "A-R", i = -1 } } }), "invalid IP")
+fails("fractional IP", craft({ v = 2, k = "S", standings = { { n = "A-R", i = 1.5 } } }), "invalid IP")
+fails("duplicate row", craft({ v = 2, k = "S", standings = { { n = "A-R", i = 1 }, { n = "A-R", i = 2 } } }), "repeats")
+fails("over-large value", craft({ v = 2, k = "S", standings = { { n = "A-R", i = 1e9 } } }), "invalid IP")
 fails(
 	"bad template",
-	craft({ v = 1, k = "A", standings = {}, templates = { [1] = { specs = { "nocolon" } } } }),
+	craft({ v = 2, k = "A", standings = {}, templates = { [1] = { specs = { "nocolon" } } } }),
 	"Class:Spec"
 )
-fails("bad log entry", craft({ v = 1, k = "A", standings = {}, logs = { { category = "x" } } }), "epoch and seq")
+fails("bad log entry", craft({ v = 2, k = "A", standings = {}, logs = { { category = "x" } } }), "epoch and seq")
 
 -- Codec step failures name their step.
 S.codecFail.serialize = true
@@ -107,7 +106,7 @@ check(
 	"fresh chain past the highest epoch",
 	swapped.epoch == 4 and session.seq() == 1 and session.state.importEpoch == 4
 )
-check("standings swapped in", session.row("Alice-Realm").ep == 650 and session.row("Absent-Realm").ip == 40)
+check("standings swapped in", session.row("Alice-Realm").ip == 65 and session.row("Absent-Realm").ip == 40)
 check("local templates kept on session import", ns.templates.get(19019) ~= nil)
 check("live log is the import alone", ns.logs.count() == 1 and ns.logs.newestFirst()[1].category == "import")
 check("export prompt and follow-up", swapped.exportPrompt and #swapped.followup.rows == 1 and swapped.kind == "S")
@@ -173,7 +172,7 @@ ns, session, ie = host()
 session.state.epoch = 2
 for index = 1, 100 do
 	local row = session.row("Raider" .. index .. "-Stormrage", true)
-	row.ep, row.ip = 500 + index, index % 37
+	row.ip = index % 37
 end
 for id = 1, 25 do
 	ns.templates.save(id, { specs = { "Mage:All" }, professions = { "Mining" }, note = "n" .. id })
@@ -186,9 +185,8 @@ for seq = 1, 230 do
 		category = "adjust",
 		actor = "Me-Realm",
 		target = "Raider1-Stormrage",
-		delta = "+1 EP",
+		delta = "+1 IP",
 		reason = "r" .. seq,
-		epAfter = 501,
 		ipAfter = 1,
 	})
 end
@@ -207,7 +205,7 @@ assert(ie.import(big, {}))
 check(
 	"the import restores every row, template and archived log",
 	session.count() == 100
-		and session.row("Raider100-Stormrage").ep == 600
+		and session.row("Raider100-Stormrage").ip == (100 % 37)
 		and ns.templates.count() == 25
 		and #ns.logs.history() == 200
 )

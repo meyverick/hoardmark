@@ -1,4 +1,4 @@
--- protocol.lua -- HDM1 wire (accepts legacy LRR1 inbound): pipe-delimited escaped ASCII under the 255-byte cap.
+-- protocol.lua -- HDM1 wire: pipe-delimited escaped ASCII under the 255-byte cap.
 -- Single kinds fit one message by construction; every large kind is serialized to one byte
 -- string and then sliced, so no single field can exceed the ceiling.
 
@@ -7,8 +7,9 @@ local ns = _G.Hoardmark
 -- Fit one message: HDM1|KIND|f1|f2...
 local SINGLE = {
 	HELLO = true,
+	FACTS = true,
 	DECLARE = true,
-	TALLY = true,
+	ACK = true,
 	REQSTATE = true,
 	REQLOGS = true,
 	COMBAT_ENTER = true,
@@ -123,7 +124,7 @@ function ns.decode(payload)
 		return nil
 	end
 	local protocol, kind, rest = payload:match("^([^|]*)|([^|]*)|?(.*)$")
-	if protocol ~= ns.PROTOCOL and protocol ~= ns.LEGACY_PROTOCOL then
+	if protocol ~= ns.PROTOCOL then
 		return nil
 	end
 	if SINGLE[kind] then
@@ -240,53 +241,20 @@ end
 ns.on("GROUP_ROSTER_UPDATE", ns.resetAssembly)
 ns.on("PLAYER_ENTERING_WORLD", ns.resetAssembly)
 
--- TALLY rows: voter~tier~roll~order, coalesced into as few single messages as the budget allows.
-function ns.tallyMessages(drawId, rows)
-	local messages, current = {}, {}
-	local function flush()
-		if #current > 0 then
-			local fields = { drawId }
-			for _, row in ipairs(current) do
-				fields[#fields + 1] = row
-			end
-			messages[#messages + 1] = assert(ns.encode("TALLY", fields))
-			current = {}
-		end
-	end
-	for _, row in ipairs(rows or {}) do
-		local text = escapeField(row.voter) .. "~" .. row.tier .. "~" .. row.roll .. "~" .. row.order
-		local candidate = { drawId }
-		for _, existing in ipairs(current) do
-			candidate[#candidate + 1] = existing
-		end
-		candidate[#candidate + 1] = text
-		if not ns.encode("TALLY", candidate) then
-			flush()
-		end
-		current[#current + 1] = text
-	end
-	flush()
-	return messages
-end
-
-function ns.readTally(fields)
-	local rows = {}
-	for index = 2, #fields do
-		local voter, tier, roll, order = fields[index]:match("^(.-)~(%a)~(%d+)~(%d+)$")
-		if voter and voter ~= "" then
-			rows[#rows + 1] =
-				{ voter = unescapeField(voter), tier = tier, roll = tonumber(roll), order = tonumber(order) }
-		end
-	end
-	return { drawId = fields[1], rows = rows }
-end
-
 -- Kinds a recovering client accepts from any member when the reply carries its nonce.
 local RECOVERY = { STATE = true, STATEFULL = true, QUEUESTATE = true, LOGSYNC = true }
 -- Requests and hints any group member may send.
-local OPEN = { HELLO = true, DECLARE = true, REQSTATE = true, REQLOGS = true, COMBAT_ENTER = true, COMBAT_EXIT = true }
+local OPEN = {
+	HELLO = true,
+	FACTS = true,
+	DECLARE = true,
+	REQSTATE = true,
+	REQLOGS = true,
+	COMBAT_ENTER = true,
+	COMBAT_EXIT = true,
+}
 -- Member-origin presence traffic: accepted from any group member (membership is
--- authenticated upstream in onAddonMessage). Pull requests stay host-only.
+-- authenticated upstream in onAddonMessage). Pull requests and ACK stay host-only.
 local MEMBER = { ILVL = true, VER = true }
 
 ns.solicited = {}
@@ -300,12 +268,15 @@ local function deliver(kind, sender, fields)
 end
 
 -- Inbound router: authenticate, assemble, then hand the field list to the kind's handler.
-function ns.route(text, sender)
+function ns.route(text, sender, channel)
 	local message = ns.decode(text)
 	if not message then
 		return
 	end
 	local kind = message.kind
+	if channel == "WHISPER" and not ns.WHISPER_KINDS[kind] then
+		return
+	end
 	if OPEN[kind] then
 		deliver(kind, sender, message.fields)
 		return
@@ -315,12 +286,6 @@ function ns.route(text, sender)
 	if SINGLE[kind] then
 		if MEMBER[kind] then
 			deliver(kind, sender, message.fields)
-			return
-		end
-		if kind == "TALLY" then
-			if ns.isHostSender(sender) and ns.activeDrawId ~= nil and message.fields[1] == ns.activeDrawId then
-				deliver(kind, sender, message.fields)
-			end
 			return
 		end
 		if ns.isHostSender(sender) then

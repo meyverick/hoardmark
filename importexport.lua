@@ -8,7 +8,7 @@ local ns = _G.Hoardmark
 local ie = {
 	HEADER = "LVR1:",
 	FOREIGN_HEADER = "FVR1:",
-	VERSION = 1,
+	VERSION = 2,
 	NAME_MAX = 64,
 	VALUE_MAX = 99999999,
 }
@@ -40,7 +40,7 @@ local function sortedRows(rows)
 	table.sort(names)
 	local list = {}
 	for index, name in ipairs(names) do
-		list[index] = { n = name, e = rows[name].ep, i = rows[name].ip }
+		list[index] = { n = name, i = rows[name].ip }
 	end
 	return list
 end
@@ -53,6 +53,7 @@ function ie.build(kind)
 		k = kind,
 		epoch = state.epoch,
 		partial = state.partial == true,
+		sessionStart = state.sessionStart or 0,
 		standings = sortedRows(state.rows),
 	}
 	if kind == "A" then
@@ -106,11 +107,11 @@ local function validateStandings(list)
 		if seen[row.n] then
 			return nil, "row " .. index .. " repeats " .. row.n
 		end
-		if not validInteger(row.e) or not validInteger(row.i) then
-			return nil, "row " .. index .. " (" .. row.n .. ") has an invalid EP or IP"
+		if not validInteger(row.i) then
+			return nil, "row " .. index .. " (" .. row.n .. ") has an invalid IP"
 		end
 		seen[row.n] = true
-		rows[row.n] = { ep = row.e, ip = row.i }
+		rows[row.n] = { ip = row.i }
 	end
 	return rows
 end
@@ -176,8 +177,14 @@ function ie.decode(text)
 	if not rows then
 		return nil, reason
 	end
-	local scratch =
-		{ v = envelope.v, k = envelope.k, epoch = envelope.epoch, partial = envelope.partial == true, rows = rows }
+	local scratch = {
+		v = envelope.v,
+		k = envelope.k,
+		epoch = envelope.epoch,
+		partial = envelope.partial == true,
+		sessionStart = type(envelope.sessionStart) == "number" and envelope.sessionStart or 0,
+		rows = rows,
+	}
 	if envelope.k == "A" then
 		for id, template in pairs(envelope.templates or {}) do
 			local clean, bad = ns.templates.validate(template)
@@ -203,7 +210,7 @@ function ie.import(text, present)
 	if not scratch then
 		return nil, reason
 	end
-	local result, refused = ns.mut.importSwap(scratch.rows, "Import baseline", present)
+	local result, refused = ns.mut.importSwap(scratch.rows, "Import baseline", present, scratch.sessionStart)
 	if not result then
 		return nil, refused
 	end
