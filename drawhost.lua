@@ -21,10 +21,11 @@ function host.flushHeld()
 	local due = {}
 	for voter, held in pairs(heldDeclares) do
 		local live = d ~= nil and d.host and d.phase == "open" and held.drawId == d.id
-		local expired = not live or (not held.roster and now - held.at >= host.HOLD_WINDOW)
+		local keepUntilLock = held.roster or held.lockHold
+		local expired = not live or (not keepUntilLock and now - held.at >= host.HOLD_WINDOW)
 		if expired then
 			heldDeclares[voter] = nil
-		elseif held.roster or ns.draw.respondents[voter] then
+		elseif keepUntilLock or ns.draw.respondents[voter] then
 			due[#due + 1] = voter
 		end
 	end
@@ -68,6 +69,9 @@ local function sendAck(voter, drawId, accepted, reason)
 end
 
 local function refusal()
+	if ns.session and ns.session.loading then
+		return "standings are loading"
+	end
 	if not ns.canHost() then
 		return "only the Master Looter can run draws"
 	end
@@ -150,6 +154,7 @@ function host.start(item)
 		note = item.note,
 		host = true,
 	})
+	d.openedAt = ns.now()
 	ns.draw.respondents[ns.playerName()] = true
 	host.recordOwnFacts(d)
 	broadcast("START", ns.draw.fields())
@@ -197,6 +202,7 @@ function host.onFacts(sender, fields)
 		return
 	end
 	ns.drawseal.recordFacts(d, voter, set)
+	host.flushHeld()
 end
 
 -- Acceptance path shared by whispered/fallback DECLARE and host self-declare.
@@ -237,6 +243,11 @@ function host.accept(voter, tier, drawId, factSet)
 	if factSet then
 		ns.drawseal.recordFacts(d, voter, factSet)
 	end
+	if tier == ns.TIER.NEED and ns.drawseal.itemHasSlot(d) and ns.drawseal.ownedFor(d, voter) == nil then
+		heldDeclares[voter] = { tier = tier, drawId = drawId, at = ns.now(), lockHold = true }
+		return false, "waiting for owned level"
+	end
+	heldDeclares[voter] = nil
 	local row = {
 		voter = voter,
 		tier = tier,
@@ -286,25 +297,28 @@ function host.lock()
 	heldDeclares = {}
 	ns.draw.pruneLeavers()
 	local result, record, closeFields = ns.drawseal.resolve(d)
-	d.phase, d.winner, d.winnerTier, d.ranked = "locked", result.winner, result.tier, result.ranked
-	d.remaining = math.max(0, d.remaining)
-	d.record = record
-	broadcast("CLOSE", closeFields)
-	if d.winner and ns.isGroupMember(d.winner) then
-		local awarded = ns.mut.award(d.winner, d.winnerTier, record.price, d.link)
-		if awarded then
-			broadcast("VALIDATE", ns.mutwire.validateFields(awarded, d.id, d.link))
-			if ns.announcer then
-				say(ns.announcer.awardLine(d.winner, d.link, TIER_NAME[d.winnerTier], awarded.charged))
-			end
-			if ns.lootintake then
-				ns.lootintake.drop(d.link)
-			end
-		else
-			broadcast("DISMISS", { d.id })
-			say("No award for " .. d.link)
+	if result.winner and ns.isGroupMember(result.winner) then
+		local awarded, why = ns.mut.award(result.winner, result.tier, record.price, d.link)
+		if not awarded then
+			host.cancel("award refused: " .. tostring(why or "refused"))
+			return false
+		end
+		d.phase, d.winner, d.winnerTier, d.ranked = "locked", result.winner, result.tier, result.ranked
+		d.remaining = math.max(0, d.remaining)
+		d.record = record
+		broadcast("CLOSE", closeFields)
+		broadcast("VALIDATE", ns.mutwire.validateFields(awarded, d.id, d.link))
+		if ns.announcer then
+			say(ns.announcer.awardLine(d.winner, d.link, TIER_NAME[d.winnerTier], awarded.charged))
+		end
+		if ns.lootintake then
+			ns.lootintake.drop(d.link)
 		end
 	else
+		d.phase, d.winner, d.winnerTier, d.ranked = "locked", result.winner, result.tier, result.ranked
+		d.remaining = math.max(0, d.remaining)
+		d.record = record
+		broadcast("CLOSE", closeFields)
 		broadcast("DISMISS", { d.id })
 		say("No award for " .. d.link)
 	end

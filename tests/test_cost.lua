@@ -37,6 +37,15 @@ check("owned 0 gives 0 even when contested", cost.price(4, 4, 0, 150) == 0)
 check("eligible clamped to at least claimants", cost.price(4, 2, 150, 150) == 100)
 check("owned above item level caps at 100", cost.price(4, 4, 200, 150) == 100)
 
+-- cost.ownedArg: numeric only for equipment items; unknown or non-equipment becomes nil (R = 1).
+check("ownedArg keeps numeric level on equipment", cost.ownedArg(75, true) == 75)
+check("ownedArg keeps zero for empty slot on equipment", cost.ownedArg(0, true) == 0)
+check("ownedArg maps unknown level to nil on equipment", cost.ownedArg(nil, true) == nil)
+check("ownedArg maps false to nil on equipment", cost.ownedArg(false, true) == nil)
+check("ownedArg maps non-equipment to nil", cost.ownedArg(75, false) == nil and cost.ownedArg(0, false) == nil)
+check("unknown winner level prices as equal item, never free", cost.price(2, 2, cost.ownedArg(nil, true), 150) == 100)
+check("empty slot prices at zero", cost.price(2, 2, cost.ownedArg(0, true), 150) == 0)
+
 -- Bounds and monotonicity in owned item level.
 for e = 2, 10 do
 	for c = 1, e do

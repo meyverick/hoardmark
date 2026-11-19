@@ -209,6 +209,25 @@ action = "snapshot"
 client = "Host"
 name = "export-archive"
 
+# Last backup loads the pre-New-session archive string into the field with metadata feedback.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.envelope.backup"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "export-last-backup"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = true
+backdrops = ["black", "grey", "white"]
+
 [[steps]]
 action = "click"
 client = "Host"

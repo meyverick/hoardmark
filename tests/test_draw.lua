@@ -297,4 +297,185 @@ check("queue ended", world.as("Me").queue.runState() == "ENDED")
 check("no-award announced", S.announced[#S.announced].text:find("No award", 1, true) ~= nil)
 check("standings unlock after the chain", world.as("Me").mut.adjust("Bob-Realm", 5, "Correction") ~= nil)
 
+-- Owned-level rules for Need on equipment and non-equipment items.
+do
+	-- 1. Unknown owned level is held then accepted on a later FACTS reply (and acknowledged privately).
+	local ow = group({ "Me", "Bob", "Cat" }, { Me = "WARRIOR", Bob = "MAGE", Cat = "PRIEST" })
+	ow.byName.Me.equipment = { [5] = { id = 5002, ilvl = 150 } }
+	ow.byName.Cat.equipment = { [5] = { id = 5001, ilvl = 75 } }
+	local ons, od = stageAndStart(ow, CHEST)
+	od.facts["Bob-Realm"] = nil
+	local unk = assert(ons.factsWire.encode({ classToken = "MAGE", professions = {}, ownedLevel = nil }))
+	local declFields = { od.id, "N" }
+	for _, v in ipairs(unk) do
+		declFields[#declFields + 1] = v
+	end
+	local bobNs = ow.as("Bob")
+	bobNs.draw.current.pendingTier = "N"
+	ons = ow.as("Me")
+	local ok, why =
+		ons.drawhost.accept("Bob-Realm", "N", od.id, { classToken = "MAGE", professions = {}, ownedLevel = nil })
+	check("unknown owned level on equipment is held", ok == false and why == "waiting for owned level")
+	check("held Need is not in tally yet", od.tally["Bob-Realm"] == nil)
+	ow.advance(1)
+	check("still held while level remains unknown", od.tally["Bob-Realm"] == nil)
+	local known = assert(ons.factsWire.encode({ classToken = "MAGE", professions = {}, ownedLevel = 75 }))
+	local factsFields = { od.id }
+	for _, v in ipairs(known) do
+		factsFields[#factsFields + 1] = v
+	end
+	ons = ow.as("Me")
+	ons.drawhost.onFacts("Bob-Realm", factsFields)
+	ow.flush()
+	check(
+		"later FACTS with owned level releases held Need and sends ACK",
+		od.tally["Bob-Realm"] ~= nil and od.tally["Bob-Realm"].owned == 75 and ow.as("Bob").draw.current.myTier == "N"
+	)
+
+	-- 2. Owned level that never arrives drops at lock without error.
+	local ow2 = group({ "Me", "Bob" }, { Me = "WARRIOR", Bob = "MAGE" })
+	local ons2, od2 = stageAndStart(ow2, CHEST)
+	od2.facts["Bob-Realm"] = nil
+	local ok2 =
+		ons2.drawhost.accept("Bob-Realm", "N", od2.id, { classToken = "MAGE", professions = {}, ownedLevel = nil })
+	check("unknown Need held before lock", ok2 == false and od2.tally["Bob-Realm"] == nil)
+	ons2.drawhost.lock()
+	check("unsettled owned-level Need drops at lock without entering draw", od2.tally["Bob-Realm"] == nil)
+
+	-- 3. Empty slot (owned level 0) is accepted immediately and priced as an empty slot (0 IP).
+	local ow3 = group({ "Me", "Bob" }, { Me = "WARRIOR", Bob = "MAGE" })
+	ow3.byName.Me.equipment = { [5] = { id = 5002, ilvl = 150 } }
+	ow3.byName.Bob.equipment = {}
+	local ons3 = stageAndStart(ow3, CHEST)
+	ons3.draw.random = function()
+		return 1
+	end -- Bob-Realm sorts before Me-Realm
+	local bobIpBefore = ons3.session.row("Bob-Realm", true).ip
+	ow3.as("Me").peerstate.declare("N")
+	ow3.as("Bob").peerstate.declare("N")
+	ow3.flush()
+	ow3.advance(3)
+	ons3 = ow3.as("Me")
+	check(
+		"empty slot (0) Need accepted and priced at 0 IP (free need)",
+		ons3.draw.current == nil
+			and ons3.session.row("Bob-Realm").ip == bobIpBefore
+			and ons3.logs.newestFirst()[1].delta == "free need"
+	)
+
+	-- 4. Non-equipment item needs no owned level and prices as full replacement.
+	local ow4 = group({ "Me", "Bob" }, { Me = "WARRIOR", Bob = "MAGE" })
+	local ons4, od4 = stageAndStart(ow4, REAGENT)
+	ons4.draw.random = function()
+		return 1
+	end
+	od4.facts["Bob-Realm"] = nil
+	local ok4 =
+		ons4.drawhost.accept("Bob-Realm", "N", od4.id, { classToken = "MAGE", professions = {}, ownedLevel = nil })
+	check("non-equipment Need accepted without owned level", ok4 == true and od4.tally["Bob-Realm"] ~= nil)
+	ow4.as("Me").peerstate.declare("N")
+	ow4.flush()
+	ow4.advance(3)
+	ons4 = ow4.as("Me")
+	check(
+		"contested non-equipment Need prices as full replacement (100 IP)",
+		ons4.draw.current == nil and ons4.session.row("Bob-Realm").ip == 100
+	)
+
+	-- 5. Unknown winner level at seal is priced as an equal item (100 IP), never free.
+	local ow5 = group({ "Me", "Bob" }, { Me = "WARRIOR", Bob = "MAGE" })
+	ow5.byName.Me.equipment = { [5] = { id = 5002, ilvl = 150 } }
+	local ons5, od5 = stageAndStart(ow5, CHEST)
+	ons5.draw.random = function()
+		return 1
+	end
+	ons5.draw.addRow({ voter = "Bob-Realm", tier = "N", tickets = 100, order = 1 })
+	ons5.draw.addRow({ voter = "Me-Realm", tier = "N", tickets = 100, order = 2 })
+	od5.facts["Bob-Realm"] = nil
+	local res5, rec5 = ons5.drawseal.resolve(od5)
+	check(
+		"unknown winner level at seal prices as equal item (100 IP), never 0",
+		res5.winner == "Bob-Realm" and rec5.price == 100
+	)
+end
+
+-- Award-before-close ordering and refused-award cancellation.
+do
+	-- 1. Close follows a recorded award: ledger holds the award entry before CLOSE and VALIDATE leave host.
+	local aw = group({ "Me", "Bob", "Cat" }, { Me = "WARRIOR", Bob = "MAGE", Cat = "PRIEST" })
+	aw.byName.Me.equipment = { [5] = { id = 5001, ilvl = 75 } }
+	aw.byName.Bob.equipment = { [5] = { id = 5002, ilvl = 150 } }
+	aw.byName.Cat.equipment = { [5] = { id = 5001, ilvl = 75 } }
+	local ans = stageAndStart(aw, CHEST)
+	ans.draw.random = function()
+		return 1
+	end -- elects Bob-Realm
+	aw.as("Me").peerstate.declare("N")
+	aw.as("Bob").peerstate.declare("N")
+	aw.as("Cat").peerstate.declare("X")
+	aw.flush()
+	ans = aw.as("Me")
+	local steps, logsAtClose = {}, nil
+	local origAward = ans.mut.award
+	ans.mut.award = function(...)
+		local res, why = origAward(...)
+		steps[#steps + 1] = "award"
+		return res, why
+	end
+	local origEnqueue = ans.tx.enqueueAll
+	ans.tx.enqueueAll = function(lane, msgs)
+		for _, text in ipairs(msgs or {}) do
+			if text:find("|CLOSE|", 1, true) then
+				steps[#steps + 1] = "close"
+				logsAtClose = ans.logs.count()
+			elseif text:find("|VALIDATE|", 1, true) then
+				steps[#steps + 1] = "validate"
+			end
+		end
+		return origEnqueue(lane, msgs)
+	end
+	aw.advance(3)
+	ans.mut.award = origAward
+	ans.tx.enqueueAll = origEnqueue
+	check(
+		"award recorded before CLOSE and VALIDATE broadcast",
+		steps[1] == "award" and steps[2] == "close" and steps[3] == "validate" and logsAtClose == 1
+	)
+
+	-- 2. Refused award cancels draw before any CLOSE, re-queues item at front, and stops queue.
+	local rw = group({ "Me", "Bob", "Cat" }, { Me = "WARRIOR", Bob = "MAGE", Cat = "PRIEST" })
+	rw.byName.Me.equipment = { [5] = { id = 5001, ilvl = 75 } }
+	rw.byName.Bob.equipment = { [5] = { id = 5002, ilvl = 150 } }
+	rw.byName.Cat.equipment = { [5] = { id = 5001, ilvl = 75 } }
+	local rns = stageAndStart(rw, CHEST)
+	rw.as("Bob").peerstate.declare("N")
+	rw.flush()
+	local peerSawClose = false
+	rw.drop = function(entry, to)
+		if to ~= "Me" and entry.text:find("|CLOSE|", 1, true) then
+			peerSawClose = true
+		end
+		return false
+	end
+	rns = rw.as("Me")
+	-- Drop ML authority right before lock so ns.mut.award refuses cleanly.
+	S.lootMethod = { 0, 0, nil }
+	S.announced = {}
+	local locked = rns.drawhost.lock()
+	rw.flush()
+	rw.drop = nil
+	check("refused award returns false and sends no CLOSE to peers", locked == false and not peerSawClose)
+	check(
+		"refused award re-queues item at front and stops queue",
+		rns.draw.current == nil
+			and rns.queue.count() == 1
+			and rns.queue.list()[1].itemId == 19019
+			and rns.queue.runState() == "STOPPED"
+	)
+	check(
+		"refused award cancel announces the refusal reason",
+		S.announced[#S.announced] and S.announced[#S.announced].text:find("award refused", 1, true) ~= nil
+	)
+end
+
 S.realPrint("test_draw ok")

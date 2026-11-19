@@ -27,7 +27,7 @@ A compact prompt in the native **loot-roll** look (a `DefaultDialogPanelTemplate
 
 Declarations travel privately by addon whisper to the Master Looter (falling back once to the group channel after `5s` if no `ACK` arrives), so no other player sees votes while the draw is open. Once the host acknowledges (`ACK`), tiers lock: the chosen icon shows a checkmark and the rest dim, and the name inset's second line reads "You voted <tier>"; Need and Greed sit dimmed when you fail the item filter, with the failed test in their tooltip; Roll and Pass are always open. Clicking or pressing `PAD1` casts the vote. Chat announce lines (opening line with no cost, plus `wins`, `No award for`, `cancelled ... re-queued`) and `CLOSE` records form the audit trail.
 
-While a Need or Greed check (or your owned-gear read for Need) is unanswered, the tier is dimmed with a "checking" tooltip and does not animate; it opens or closes through the normal eased transition when the answer arrives and sends fresh `FACTS` to the host. Declaring on a pending tier is refused with the checking text. The host holds a declaration it cannot place in the roster yet until the draw locks.
+While a Need or Greed check (or your owned-gear read for Need) is unanswered, the tier is dimmed with a "checking" tooltip and does not animate; it opens or closes through the normal eased transition when the answer arrives and sends fresh `FACTS` to the host. Declaring on a pending tier is refused with the checking text. The host holds a declaration it cannot place in the roster yet, and holds a Need declaration on an equipment item while the voter's owned gear level is unknown, accepting it once a `FACTS` reply supplies the level or dropping it at lock if none arrives; an unknown winner level at seal is priced as an equal item and is never free. An all-declared draw waits for a `3`-second settle window from start before locking early, so replies in flight join the voting pool and a reloaded host never seals alone.
 
 ## After the seal
 
@@ -36,6 +36,8 @@ While a Need or Greed check (or your owned-gear read for Need) is unanswered, th
 | Winner present | Result line (`<winner> wins <tier>`) and the chat announce with the charge; the strip hides as the next draw opens |
 | Nobody voted | Result line (`No votes.`) and the `No award` chat line; the strip hides as the next draw opens |
 | Draw cancelled | Strip hides at once; the cancel chat line names the cause and the item re-queues at head; the ML restarts via `Start` once all clear |
+
+Each non-host client automatically replays every `CLOSE` audit record (winner from published tickets and winning ticket, Need price from counts and owned level, and Need ticket counts against its own complete standings). When anything differs, it prints one local notice (`audit mismatch on <item>: ...`) naming the discrepancy; the host's published result still applies and play is never blocked.
 
 ## Commands & Controller
 

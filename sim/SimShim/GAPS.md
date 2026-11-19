@@ -13,7 +13,9 @@ per-client `item_level` and the loaded manifests), and `sim/scenarios/standings-
 numeric item level cells with them. Also closed: `GetProfessions`, `GetProfessionInfo`, `IsPlayerSpell`, the
 spec queries (`C_SpecializationInfo`, `GetSpecializationInfoForClassID`), and the mount, toy, and heirloom
 queries come from the simulator, answering from the per-client `spec`, `professions`, `known_spells`, and
-`collected` fields, the item `collectible` kind, and the scenario `class_specs` table.
+`collected` fields, the item `collectible` kind, and the scenario `class_specs` table. Also closed: `IsInGuild`
+and `GetGuildInfo` now come from the simulator (answering guildless as a named approximation below; `GetGuildInfo`
+stand-in removed from `shim.lua`).
 
 ## Approximations (class C)
 
@@ -24,6 +26,8 @@ queries come from the simulator, answering from the per-client `spec`, `professi
 | Cross-client combat | `UnitAffectingCombat` of another client's unit stays false, so a fight on one client never freezes the others | no shared combat model; `test_combat_epoch.lua` covers the freeze across clients; in-game check |
 | Normalized realm | `GetNormalizedRealmName` returns the client's realm with spaces removed; the real client returns an internal id that differs from the realm `UnitFullName` shows | the simulator has one realm string per client; `test_group.lua` pins a divergent id in the stub; in-game check |
 | Group sender form | `CHAT_MSG_ADDON` senders read `Name Realm` on every channel; the real form was observed on whisper, guild, channel and `PARTY` traffic | `RAID` unobserved (it needs six players) and assumed to match `PARTY` |
+| Guild queries | `GetGuildInfo` and `IsInGuild` always answer "no guild" (`nil` / `false`) | no guild fixture in scenarios; `test_profilebind.lua` covers guild, unsettled, and switching paths; profile binding is reported as not verified in the simulator |
+| SavedVariables reload | `SavedVariables` and `SavedVariablesPerCharacter` (`HoardmarkDB`, `HoardmarkChar`) do not persist across a simulated reload | the simulator has no reload-persistence model; `test_profilebind.lua`, `test_session.lua`, and `test_backups.lua` cover reload paths headlessly; reported as not verified in the simulator |
 
 ## Open gaps
 
@@ -35,7 +39,7 @@ queries come from the simulator, answering from the per-client `spec`, `professi
 | Professions | `C_SkillInfo`, `C_TradeSkillUI.GetProfessionSkillLineID`, `SKILL_LINES_CHANGED` | B | derive from the client's declared professions (`GetProfessions` and `GetProfessionInfo` now come from the simulator) |
 | Loot window | `GetNumLootItems`, `GetLootSlotLink`, `LOOT_OPENED`, `LOOT_CLOSED` | B | loot fixtures (contract change: propose); `/simloot` stays as a test control |
 | Combat state | `UnitAffectingCombat`, `InCombatLockdown` state, `PLAYER_REGEN_*` | B | derive from scenario state; `/simcombat` stays as a test control |
-| Identity | `GetRaidRosterInfo`, `UnitIsConnected`, `UnitGroupRolesAssigned`, `UnitFactionGroup`, `GetGuildInfo`, `IsTrialAccount`, `IsVeteranTrialAccount` | B | derive from the roster and client spec |
+| Identity | `GetRaidRosterInfo`, `UnitIsConnected`, `UnitGroupRolesAssigned`, `UnitFactionGroup`, `IsTrialAccount`, `IsVeteranTrialAccount` | B | derive from the roster and client spec |
 | Loot method events | `PARTY_LOOT_METHOD_CHANGED`, `ADDON_RESTRICTION_STATE_CHANGED` | B | dispatch from the scenario |
 | Widgets | `SetMaxBytes`, `SetMaxLetters`, `EditBox:SetEnabled`, `EnableKeyboard`, `EnableMouseWheel`, `CopyToClipboard` | A | implement the widget methods, delete the stub |
 | Input | `GetCurrentKeyBoardFocus`, `GetCursorPosition`, `IsShiftKeyDown`, `GetMouseFoci` | B | cursor, focus, and key state from the live session |

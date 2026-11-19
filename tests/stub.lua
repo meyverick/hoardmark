@@ -86,7 +86,18 @@ UnitFullName = function(token)
 	return name, S.realms[token] or S.realm
 end
 
-GetGuildInfo = function()
+IsInGuild = function()
+	if S.inGuild ~= nil then
+		return S.inGuild == true
+	end
+	local g = type(S.guild) == "function" and S.guild("player") or S.guild
+	return type(g) == "string" and g ~= ""
+end
+
+GetGuildInfo = function(unit)
+	if type(S.guild) == "function" then
+		return S.guild(unit)
+	end
 	return S.guild
 end
 -- S.classes[token] = "WARRIOR"; S.professions = { "Mining", "Skinning" } (names, in slot order).
@@ -184,7 +195,8 @@ C_ChatInfo = {
 
 local newFrame = assert(loadfile("tests/stub_frames.lua"))()
 local applyTemplate = (assert(loadfile("tests/stub_ui.lua"))())(S, newFrame);
-(assert(loadfile("tests/stub_codec.lua"))())(S)
+(assert(loadfile("tests/stub_codec.lua"))())(S);
+(assert(loadfile("tests/stub_items.lua"))())(S)
 
 CreateFrame = function(kind, name, parent, template)
 	local frame = newFrame()
@@ -202,206 +214,6 @@ CreateFrame = function(kind, name, parent, template)
 	return frame
 end
 
-S.items, S.loot, S.cursor = {}, {}, {}
-S.equipment, S.bags, S.bagSlots, S.unusable, S.dualWield = {}, {}, {}, {}, false
--- The player can use every item unless a test sets S.canUse to false or nil-valued "unknown"
--- or marks a specific item id in S.unusable.
-S.canUse = true
-CanDualWield = function()
-	return S.dualWield == true
-end
-C_PlayerInfo = {
-	CanUseItem = function(itemId)
-		if itemId ~= nil and S.unusable[itemId] == true then
-			return false
-		end
-		if S.canUse == "unknown" then
-			return nil
-		end
-		return S.canUse
-	end,
-}
-
-local function itemLocationEntry(loc)
-	if type(loc) ~= "table" then
-		return nil
-	end
-	if loc.equipmentSlotIndex ~= nil then
-		return S.equipment[loc.equipmentSlotIndex]
-	end
-	if loc.bagID ~= nil and loc.slotIndex ~= nil then
-		local bag = S.bags[loc.bagID]
-		return bag and bag[loc.slotIndex] or nil
-	end
-	return nil
-end
-
-local function itemLocationLink(entry)
-	if not entry or entry.link == false then
-		return nil
-	end
-	if type(entry.link) == "string" then
-		return entry.link
-	end
-	if entry.id then
-		return "|Hitem:" .. tostring(entry.id) .. "|h[" .. (entry.name or ("Item " .. tostring(entry.id))) .. "]|h"
-	end
-	return nil
-end
-
-ItemLocation = {
-	CreateFromEquipmentSlot = function(_, slot)
-		return {
-			equipmentSlotIndex = slot,
-			IsEquipmentSlot = function(self)
-				return self.equipmentSlotIndex ~= nil
-			end,
-			IsBagAndSlot = function(self)
-				return self.bagID ~= nil and self.slotIndex ~= nil
-			end,
-			GetEquipmentSlot = function(self)
-				return self.equipmentSlotIndex
-			end,
-			GetBagAndSlot = function(self)
-				return self.bagID, self.slotIndex
-			end,
-		}
-	end,
-	CreateFromBagAndSlot = function(_, bag, slot)
-		return {
-			bagID = bag,
-			slotIndex = slot,
-			IsEquipmentSlot = function(self)
-				return self.equipmentSlotIndex ~= nil
-			end,
-			IsBagAndSlot = function(self)
-				return self.bagID ~= nil and self.slotIndex ~= nil
-			end,
-			GetEquipmentSlot = function(self)
-				return self.equipmentSlotIndex
-			end,
-			GetBagAndSlot = function(self)
-				return self.bagID, self.slotIndex
-			end,
-		}
-	end,
-}
-
-C_Container = {
-	GetContainerNumSlots = function(bag)
-		if S.bagSlots[bag] ~= nil then
-			return S.bagSlots[bag]
-		end
-		if type(bag) == "number" and bag >= 0 and bag <= 4 then
-			return 16
-		end
-		return 0
-	end,
-	GetContainerItemInfo = function(bag, slot)
-		local entry = S.bags[bag] and S.bags[bag][slot]
-		if not entry then
-			return nil
-		end
-		return {
-			itemID = entry.id,
-			hyperlink = itemLocationLink(entry),
-			stackCount = 1,
-			iconFileID = 134400,
-			itemName = entry.name or "Item",
-		}
-	end,
-}
-
-local function itemIdOf(item)
-	if type(item) == "number" then
-		return item
-	end
-	if type(item) == "string" then
-		return tonumber(item:match("item:(%d+)")) or tonumber(item)
-	end
-	return nil
-end
-
-local function lookupItem(item)
-	local info = S.items[item]
-	if info == nil then
-		local id = itemIdOf(item)
-		if id ~= nil then
-			info = S.items[id]
-		end
-	end
-	return info
-end
-
-local function defaultEquipLoc(info)
-	if info.equipLoc ~= nil then
-		return info.equipLoc
-	end
-	if info.class ~= nil and info.class ~= 2 and info.class ~= 4 then
-		return ""
-	end
-	return "INVTYPE_CHEST"
-end
-
-C_Item = {
-	GetItemInfo = function(link)
-		local info = lookupItem(link)
-		if info == false then
-			return nil
-		end
-		info = info or {}
-		return info.name or "Test Item",
-			link,
-			info.quality or 4,
-			info.ilvl or 81,
-			info.req or 60,
-			"Armor",
-			"Cloth",
-			1,
-			defaultEquipLoc(info),
-			"Interface\\Icons\\INV_Misc_QuestionMark",
-			info.price or 0,
-			info.class or 4,
-			info.subclass or 0
-	end,
-	GetItemInfoInstant = function(item)
-		local info = lookupItem(item)
-		if info == false then
-			return nil
-		end
-		local id = itemIdOf(item)
-		if not id then
-			return nil
-		end
-		info = info or {}
-		return id,
-			info.itemType or "Armor",
-			info.itemSubType or "Cloth",
-			defaultEquipLoc(info),
-			info.icon or "Interface\\Icons\\INV_Misc_QuestionMark",
-			info.class or 4,
-			info.subclass or 0
-	end,
-	DoesItemExist = function(loc)
-		return itemLocationEntry(loc) ~= nil
-	end,
-	GetItemLink = function(loc)
-		return itemLocationLink(itemLocationEntry(loc))
-	end,
-	GetCurrentItemLevel = function(loc)
-		local entry = itemLocationEntry(loc)
-		if not entry or entry.unknownIlvl then
-			return nil
-		end
-		return entry.ilvl
-	end,
-	GetItemInventoryTypeByID = function()
-		return 17
-	end,
-	GetItemQualityColor = function()
-		return 0.64, 0.21, 0.93
-	end,
-}
 date = os.date
 GetNumLootItems = function()
 	return #S.loot
@@ -455,6 +267,7 @@ function S.load(...)
 	local ns = {}
 	_G.LootRollDB = nil
 	_G.HoardmarkDB = nil
+	_G.HoardmarkChar = nil
 	_G.Hoardmark = ns
 	S.frames, S.sent, S.announced, S.chat = {}, {}, {}, {}
 	for _, file in ipairs({ ... }) do

@@ -76,9 +76,9 @@ world.drop = function(entry)
 	return false
 end
 world.flush()
-world.advance(1)
+world.advance(2)
 world.drop = nil
--- Unanimity auto-seals at once: the charge lands once and legacy VALIDATE duplicates are ignored.
+-- Unanimity auto-seals after the settle window: the charge lands once and legacy VALIDATE duplicates are ignored.
 check("unanimity auto-seals", hostNs.draw.current == nil)
 check("VALIDATE captured", #validates >= 1)
 world.use(peerClient)

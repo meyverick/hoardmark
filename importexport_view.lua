@@ -46,6 +46,42 @@ function io.setFieldText(text)
 	return #(box:GetText() or "")
 end
 
+local function formatBackupMeta(entry)
+	local stamp = entry.time and entry.time > 0 and date("%H:%M", entry.time) or "saved"
+	local kindLabel = entry.kind == "session" and "New session" or "Import"
+	local reason = (type(entry.reason) == "string" and entry.reason ~= "") and (": " .. entry.reason) or ""
+	return string.format("Backup from %s (%s%s)", stamp, kindLabel, reason)
+end
+
+local function syncBackupButton(page)
+	local hasBackup = ns.backups ~= nil and ns.backups.count() > 0
+	page.backup:SetEnabled(hasBackup)
+end
+
+function io.loadBackup()
+	local page = io.window
+	local entry = ns.backups and ns.backups.newest and ns.backups.newest()
+	local text, why
+	if ns.backups and ns.backups.string then
+		text, why = ns.backups.string()
+	end
+	if not entry or not text then
+		page.feedback:SetText(why or "No backup yet")
+		return false
+	end
+	local length = io.setFieldText(text)
+	page.count:SetText(io.countText(#text, length))
+	local meta = formatBackupMeta(entry)
+	if io.mode == "import" then
+		local _, ok = io.report(text)
+		page.apply:SetEnabled(ok)
+		page.feedback:SetText(meta .. (ok and " - ready to import." or " - cannot import."))
+	else
+		page.feedback:SetText(meta .. ".")
+	end
+	return true
+end
+
 function io.refreshExport()
 	local page = io.window
 	local text, why = ns.importexport.export(io.kind)
@@ -59,6 +95,7 @@ function io.refreshExport()
 	page.feedback:SetText("Select the string and copy it, or use Copy.")
 	page.session:SetEnabled(io.kind ~= "S")
 	page.archive:SetEnabled(io.kind ~= "A")
+	syncBackupButton(page)
 end
 
 function io.selectAll()
@@ -118,6 +155,11 @@ function io.layout()
 	page.copy:SetShown(not importing)
 	page.apply:SetShown(importing)
 	page.apply:SetEnabled(false)
+	page.backup:ClearAllPoints()
+	page.backup:SetPoint("RIGHT", importing and page.apply or page.copy, "LEFT", -6, 0)
+	page.selectAll:ClearAllPoints()
+	page.selectAll:SetPoint("RIGHT", page.backup, "LEFT", -6, 0)
+	syncBackupButton(page)
 	if ns.toolfocus then
 		ns.toolfocus.rebuild("envelope")
 	end
@@ -170,12 +212,22 @@ function io.buildPage(page)
 		ns.tool.closeSubpage(true)
 	end)
 	page.selectAll = UIStyle.CreateButton(page, "Select All", 104, io.selectAll)
+	page.backup = UIStyle.CreateButton(page, "Last backup", 116, io.loadBackup)
+	if page.backup.SetMotionScriptsWhileDisabled then
+		page.backup:SetMotionScriptsWhileDisabled(true)
+	end
+	ns.tooltips.bind(page.backup, function(self)
+		local entry = ns.backups and ns.backups.newest and ns.backups.newest()
+		local body = entry and formatBackupMeta(entry) or "No backup yet"
+		ns.tooltips.text(self, "Last backup", body)
+	end)
 	page.copy = UIStyle.CreateButton(page, "Copy", 90, io.copy)
 	page.apply = UIStyle.CreateButton(page, "Import", 104, io.apply, { primary = true })
 	page.close:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", 0, 0)
 	page.copy:SetPoint("RIGHT", page.close, "LEFT", -6, 0)
-	page.selectAll:SetPoint("RIGHT", page.copy, "LEFT", -6, 0)
 	page.apply:SetPoint("RIGHT", page.close, "LEFT", -6, 0)
+	page.backup:SetPoint("RIGHT", page.copy, "LEFT", -6, 0)
+	page.selectAll:SetPoint("RIGHT", page.backup, "LEFT", -6, 0)
 	return page
 end
 
@@ -215,7 +267,8 @@ function io.zones()
 		zones[#zones + 1] = { name = "kind", controls = { page.session, page.archive }, columns = 2 }
 	end
 	zones[#zones + 1] = { name = "field", controls = { page.field }, columns = 1 }
-	local actions = io.mode == "import" and { page.apply, page.close } or { page.selectAll, page.copy, page.close }
+	local actions = io.mode == "import" and { page.backup, page.apply, page.close }
+		or { page.selectAll, page.backup, page.copy, page.close }
 	zones[#zones + 1] = { name = "actions", controls = actions, columns = #actions }
 	return zones
 end
@@ -233,6 +286,6 @@ ns.tool.register("envelope", {
 	zones = io.zones,
 	default = io.default,
 	legend = function()
-		return { { button = "PAD1", key = "Enter", verb = "Select / Paste" } }
+		return { { button = "PAD1", key = "Enter", verb = "Select / Last backup" } }
 	end,
 })

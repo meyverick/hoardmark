@@ -39,7 +39,7 @@ local SORT_COL_LABEL = {
 local SORT_DIR_LABEL = { desc = "Descending", asc = "Ascending" }
 
 local function canEdit()
-	return ns.canHost() and not ns.mut.drawOpen()
+	return ns.canHost() and not ns.mut.drawOpen() and not (ns.session and ns.session.loading)
 end
 
 local function listWidth()
@@ -248,9 +248,15 @@ function view.refresh()
 	page.list:SetItems(items, true)
 	page.count:SetText(#items .. " Active")
 	page.sessionStart:SetText(srows.sessionStartText(ns.session.sessionStart and ns.session.sessionStart() or 0))
+	local loading = ns.session and ns.session.loading == true
+	page.empty:SetText(loading and "Standings are loading..." or "No group members yet.")
 	page.empty:SetShown(#items == 0)
 	local host = ns.canHost()
-	page.lock:SetText(not host and "Read-only (Master Looter only)" or "")
+	if loading then
+		page.lock:SetText("Standings are loading...")
+	else
+		page.lock:SetText(not host and "Read-only (Master Looter only)" or "")
+	end
 	ns.standingsInspector.sync({ focused = focused, host = host, canEdit = canEdit() })
 	updateSortDrops(page)
 	if ns.toolfocus then

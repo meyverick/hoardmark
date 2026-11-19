@@ -116,6 +116,7 @@ S.faction = "Horde"
 session.loadSaved(db)
 check("faction keeps profiles apart", session.key ~= guildKey and session.row("Alice-Realm") == nil)
 S.guild, S.faction = nil, "Alliance"
+_G.HoardmarkChar = {} -- a guildless character with no remembered key binds its local profile at once
 session.loadSaved(db)
 check("guildless host gets a named local profile", session.key:find("^local:") ~= nil)
 check("local profile is fresh", session.row("Alice-Realm") == nil)

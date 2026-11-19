@@ -28,6 +28,7 @@ ns.EVENTS = {
 -- Events registered under pcall so one unknown name can never abort the load.
 ns.OPTIONAL_EVENTS = {
 	"PARTY_LOOT_METHOD_CHANGED",
+	"PLAYER_GUILD_UPDATE",
 	"ADDON_RESTRICTION_STATE_CHANGED",
 	"PLAYER_REGEN_DISABLED",
 	"PLAYER_REGEN_ENABLED",
@@ -102,6 +103,9 @@ function ns.onAddonMessage(prefix, text, channel, sender)
 	local member = ns.resolveSender(sender)
 	if not member then
 		return
+	end
+	if ns.peerstate and ns.peerstate.markPresent then
+		ns.peerstate.markPresent(member.name)
 	end
 	if ns.route then
 		ns.route(text, member.name, channel)

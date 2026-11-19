@@ -109,6 +109,15 @@ function tips.beacon(owner, lines)
 	GameTooltip:Show()
 end
 
+function tips.text(owner, title, body)
+	open(owner)
+	GameTooltip:SetText(title)
+	if body and body ~= "" then
+		GameTooltip:AddLine(body)
+	end
+	GameTooltip:Show()
+end
+
 -- Bind unified mouse-hover and controller-focus tooltip display via UIStyle.Interactive onHot.
 function tips.bind(frame, render)
 	frame.onHot = function(self, hot)

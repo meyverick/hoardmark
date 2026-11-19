@@ -11,7 +11,7 @@ end
 
 local SWORD = "|cffa335ee|Hitem:19019::::::::60:::::|h[Thunderfury]|h|r"
 
--- 1. Early DECLARE waits for HELLO, then lands; no silent loss, no double count.
+-- 1. Early DECLARE (before respondent presence is recorded) waits for HELLO, then lands; no silent loss, no double count.
 local world = W.new({ "Me", "Bob" }, "Me")
 world.classes = { Me = "WARRIOR", Bob = "WARRIOR" }
 local hostNs = world.as("Me")
@@ -20,7 +20,15 @@ assert(hostNs.queue.add(staged))
 assert(hostNs.drawhost.startQueue())
 world.flush()
 local peerNs = world.as("Bob")
-check("peer declares", peerNs.peerstate.declare("N") == true)
+peerNs.draw.current.pendingTier = "N"
+hostNs = world.as("Me")
+hostNs.draw.respondents["Bob-Realm"] = nil
+hostNs.drawhost.accept(
+	"Bob-Realm",
+	"N",
+	hostNs.draw.current.id,
+	{ classToken = "WARRIOR", professions = {}, ownedLevel = 0 }
+)
 world.flush()
 local held = 0
 for _ in pairs(hostNs.draw.current.tally) do
@@ -35,6 +43,7 @@ for _ in pairs(hostNs.draw.current.tally) do
 	landed = landed + 1
 end
 check("held declare lands after HELLO", landed == 1 and peerNs.draw.current.myTier == "N")
+peerNs = world.as("Bob")
 check("no duplicate on redeclare", peerNs.peerstate.declare("N") == false)
 
 -- 2. Missing row at lock clears the vote with a visible DECLINE.

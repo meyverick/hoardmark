@@ -48,7 +48,7 @@ function seal.itemLevel(d)
 	return ns.cost.effectiveItemLevel(d.itemLevel, d.requiredLevel)
 end
 
-local function itemHasSlot(d)
+function seal.itemHasSlot(d)
 	local items = _G.C_Item
 	if type(items) ~= "table" or type(items.GetItemInfoInstant) ~= "function" then
 		return false
@@ -91,12 +91,7 @@ function seal.resolve(d)
 	local price = 0
 	if result.winner and result.tier == ns.TIER.NEED then
 		local winnerOwned = seal.ownedFor(d, result.winner)
-		local ownedArg
-		if winnerOwned == false or not itemHasSlot(d) then
-			ownedArg = nil
-		else
-			ownedArg = type(winnerOwned) == "number" and winnerOwned or 0
-		end
+		local ownedArg = ns.cost.ownedArg(winnerOwned, seal.itemHasSlot(d))
 		price = ns.cost.price(claimants, eligible, ownedArg, itemEffLevel)
 	end
 	local record = {

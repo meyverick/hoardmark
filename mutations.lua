@@ -23,6 +23,9 @@ end
 
 -- nil when the Master Looter may change standings now, else the refusal text.
 local function refusal(allowOpenDraw)
+	if ns.session and ns.session.loading then
+		return "standings are loading"
+	end
 	if not ns.canHost() then
 		return "only the Master Looter can change standings"
 	end
@@ -152,6 +155,9 @@ function mut.wholeDb(reason)
 	if not text then
 		return nil, bad
 	end
+	if ns.backups and ns.backups.save then
+		ns.backups.save("session", text)
+	end
 	local state = ns.session.state
 	local epoch, seq = ns.session.bump()
 	for _, row in pairs(state.rows) do
@@ -185,6 +191,9 @@ function mut.importSwap(rows, reason, present, sessionStart)
 		return nil, why
 	end
 	local text = mut.validReason(reason or "Import baseline") or "Import baseline"
+	if ns.backups and ns.backups.save then
+		ns.backups.save("import", text)
+	end
 	local state = ns.session.state
 	local fresh = {}
 	for name, row in pairs(rows) do

@@ -5,6 +5,7 @@ local ns = _G.Hoardmark
 
 local draw = {
 	DURATION = 60,
+	SETTLE = 3,
 	LOCKING_WAIT = 5,
 	REQSTATE_INTERVAL = 5,
 	current = nil,
@@ -321,7 +322,9 @@ function draw.tick(elapsed)
 	end
 	if d.host then
 		ns.drawhost.tick(elapsed)
-		if (d.remaining <= 0 and not draw.frozen) or draw.allDeclared() then
+		local expired = d.remaining <= 0 and not draw.frozen
+		local settled = d.openedAt == nil or (ns.now() - d.openedAt >= draw.SETTLE)
+		if expired or (settled and draw.allDeclared()) then
 			ns.drawhost.lock()
 		end
 	elseif d.remaining <= 0 and not draw.frozen then

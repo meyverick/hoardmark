@@ -4,9 +4,10 @@
 ## Title: Hoardmark
 ## Notes: Session Item Points and weighted ticket loot draws for Master Loot groups. The Master Looter queues drops, raiders privately declare Need, Greed, Roll or Pass, and contested Need wins are priced at seal from competition and owned gear.
 ## Author: meyverick
-## Version: 0.3.0
+## Version: 0.3.1
 ## IconTexture: Interface\AddOns\Hoardmark\media\icon.tga
 ## SavedVariables: HoardmarkDB
+## SavedVariablesPerCharacter: HoardmarkChar
 
 core.lua
 style.lua
@@ -25,6 +26,7 @@ protocol.lua
 facts_wire.lua
 sync_tx.lua
 cost.lua
+profilebind.lua
 session.lua
 tickets.lua
 logs.lua
@@ -33,6 +35,7 @@ mutwire.lua
 data/items.lua
 templates.lua
 importexport.lua
+backups.lua
 data/professions.lua
 filter.lua
 filterdb.lua
@@ -49,6 +52,7 @@ lootintake.lua
 draw.lua
 drawseal.lua
 drawhost.lua
+audit.lua
 peerstate.lua
 ilvl.lua
 combat.lua

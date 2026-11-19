@@ -42,7 +42,6 @@ fill("canaccessallvalues", function()
 	return true
 end)
 fill("CopyToClipboard", function() end)
-fill("GetGuildInfo", function() end)
 fill("UnitFactionGroup", function()
 	return "Alliance", "Alliance"
 end)

@@ -111,12 +111,16 @@ function insp.sync(opts)
 	insp.ipUp:SetEnabled(canEdit and target ~= nil)
 	insp.stepRow:SetEnabled(canEdit)
 	insp.stepRow.value:SetText(tostring(ns.mut.getStep()))
+	local loading = ns.session and ns.session.loading == true
 	insp.newSession:SetEnabled(canEdit)
-	insp.import:SetEnabled(host)
-	insp.export:SetEnabled(host)
+	insp.import:SetEnabled(host and not loading)
+	insp.export:SetEnabled(host and not loading)
 	insp.lock:SetText(
-		ns.mut.drawOpen() and "Editing is locked while a draw is open."
-			or (not host and "Only the Master Looter can edit standings." or "")
+		loading and "Standings are loading..."
+			or (
+				ns.mut.drawOpen() and "Editing is locked while a draw is open."
+				or (not host and "Only the Master Looter can edit standings." or "")
+			)
 	)
 	refreshHeader()
 	if C().pending then

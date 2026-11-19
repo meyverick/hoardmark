@@ -42,9 +42,9 @@ This file is documentation. The 500-line module ceiling does not apply to this f
 
 State lives on the saved profile table itself (`HoardmarkDB`). Every in-memory write mutates what the client flushes on logout or reload.
 
-`freshState` is `{ epoch = 0, seq = 0, importEpoch = 0, sessionStart = 0, partial = false, rows = {}, templates = {}, logs = {} }`.
+`freshState` is `{ epoch = 0, seq = 0, importEpoch = 0, sessionStart = 0, partial = false, rows = {}, templates = {}, logs = {}, backups = {} }`.
 
-`profileKey` MUST be `guild:<guild>-<realm>-<faction>` when guilded, else `local:<player>-<faction>`. `loadSaved` MUST bind `session.state` to that profile, fill missing fields from `freshState`, set `session.key`, raise `highestVerified` to at least `profile.epoch`, and park the send queue in `STOPPED`.
+A profile key MUST be `guild:<guild>-<realm>-<faction>` when guilded, else `local:<player>-<faction>`, built only by `profilebind.lua`. Each character MUST remember the key it last bound in `HoardmarkChar.lastKey` and `loadSaved` MUST bind that key at once; the key MAY change only on a settled reading (not in a guild, held 15 seconds before leaving a guild key, or a non-empty guild name), only while no draw is open. With no remembered key and an unsettled reading, standings MUST read as loading and refuse ledger changes and draws. Binding MUST set `session.state` to that profile, fill missing fields from `freshState`, set `session.key`, raise `highestVerified` to at least `profile.epoch`, and park the send queue in `STOPPED`.
 
 Rows are integers: `row = { ip, seq }`. Clients MUST NOT store floats in `ip`. `session.row(name, true)` MUST create missing rows as `{ ip = 0, seq = 0 }` and stamp `sessionStart` if it is `0`.
 

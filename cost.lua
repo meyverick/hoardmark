@@ -22,6 +22,15 @@ function cost.effectiveItemLevel(itemLevel, requiredLevel)
 	return 230 + 18 * (r - 80)
 end
 
+-- Owned level argument for cost.price: numeric only for equipment items;
+-- non-equipment items or unknown levels return nil (full replacement, R = 1).
+function cost.ownedArg(owned, hasSlot)
+	if hasSlot and type(owned) == "number" then
+		return owned
+	end
+	return nil
+end
+
 -- Seal-time Need price: C * R in [0, 100], single round-half-up integer division.
 -- owned == nil denotes a non-equipment item (full replacement, R = 1).
 function cost.price(claimants, eligible, owned, itemLevel)

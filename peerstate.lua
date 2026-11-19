@@ -11,6 +11,13 @@ local helloDue = nil
 local lastRequest = -1000
 local lastAnswer = -1000
 
+-- Any valid Hoardmark message from a current group member proves presence.
+function peer.markPresent(name)
+	if type(name) == "string" and name ~= "" and ns.draw then
+		ns.draw.respondents[name] = true
+	end
+end
+
 -- HELLO: presence plus the highest epoch seen, debounced and coalesced per roster burst.
 function peer.onRosterUpdate()
 	if helloDue == nil then
@@ -134,6 +141,7 @@ local function applySnapshot(_, fields)
 	local prevResent = sameDraw and current.resentGroup or nil
 	local prevDeclareText = sameDraw and current.pendingDeclareText or nil
 	local prevFactsSig = sameDraw and current.lastFactsSig or nil
+	local prevStartSeq = sameDraw and current.startSeq or nil
 	local d = ns.draw.open(parsed)
 	d.host = false
 	d.suppressed = parsed.suppressed
@@ -147,6 +155,7 @@ local function applySnapshot(_, fields)
 	d.resentGroup = prevResent
 	d.pendingDeclareText = prevDeclareText
 	d.lastFactsSig = prevFactsSig
+	d.startSeq = prevStartSeq ~= nil and prevStartSeq or (ns.session and ns.session.seq() or 0)
 	local me = ns.playerName()
 	if me and d.tally[me] then
 		d.myTier = d.tally[me].tier
@@ -213,6 +222,17 @@ function peer.onClose(_, fields)
 		price = tonumber(fields[8]) or 0,
 		itemLevel = tonumber(fields[9]) or 0,
 	}
+	if ns.audit and ns.audit.check and not d.audited then
+		d.audited = true
+		local complete = ns.session ~= nil and not ns.session.isPartial()
+		local diffs = ns.audit.check(d, complete)
+		if #diffs > 0 then
+			ns.print("audit mismatch on " .. tostring(d.link or d.id) .. ": " .. table.concat(diffs, "; "))
+			if ns.dispatch then
+				ns.dispatch("DRAW_AUDIT_MISMATCH", d, diffs)
+			end
+		end
+	end
 	local hadVote = d.myTier ~= nil or d.pendingTier ~= nil
 	d.pendingTier, d.declaredAt, d.resentGroup, d.pendingDeclareText = nil, nil, nil, nil
 	if hadVote and not d.tally[ns.playerName() or ""] then

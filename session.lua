@@ -24,29 +24,19 @@ local function freshState()
 		rows = {},
 		templates = {},
 		logs = {},
+		backups = {},
 	}
 end
 
 session.state = freshState()
 session.highestVerified = 0
 session.anomalies = 0
+session.loading = false
+session.db = nil
 
--- Storage key: guild, realm and faction keep alts and guilds apart; a guildless host gets a
--- named local profile.
-function session.profileKey()
-	local guild = _G.GetGuildInfo and GetGuildInfo("player")
-	local realm = (_G.GetNormalizedRealmName and GetNormalizedRealmName()) or "Realm"
-	local faction = (_G.UnitFactionGroup and UnitFactionGroup("player")) or "Neutral"
-	if type(guild) == "string" and guild ~= "" then
-		return "guild:" .. guild .. "-" .. realm .. "-" .. faction
-	end
-	return "local:" .. tostring(ns.playerName() or UnitName("player") or "unknown") .. "-" .. faction
-end
-
--- Bind the live state to the saved profile for this guild or local character.
-function session.loadSaved(db)
+-- Bind live state directly to db.profiles[key], filling any fields added since older saves.
+function session.bind(db, key)
 	db.profiles = db.profiles or {}
-	local key = session.profileKey()
 	local profile = db.profiles[key]
 	if type(profile) ~= "table" then
 		profile = freshState()
@@ -57,14 +47,29 @@ function session.loadSaved(db)
 			profile[field] = value
 		end
 	end
+	session.db = db
 	session.state = profile
 	session.key = key
+	session.loading = false
 	session.highestVerified = math.max(session.highestVerified, profile.epoch)
-	-- A fresh bind never resumes mid-chain: the queue starts STOPPED and the ML restarts.
 	if ns.queue and ns.queue.setRunState then
 		ns.queue.setRunState("STOPPED")
 	end
 	return profile
+end
+
+function session.setLoading(db)
+	session.db = db
+	session.state = freshState()
+	session.key = nil
+	session.loading = true
+	return session.state
+end
+
+-- Bind using the per-character remembered key and settled guild reading; stay loading if unsettled with no key.
+-- profilebind.lua owns the key formats and loads before this file.
+function session.loadSaved(db)
+	return ns.profilebind.loadSaved(db)
 end
 ns.on("ADDON_LOADED", session.loadSaved)
 
