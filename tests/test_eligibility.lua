@@ -44,7 +44,7 @@ local arms = f({ specs = { "Warrior:Arms" } })
 check("matching spec passes", elig.tiers(arms, facts({ classToken = "WARRIOR", specName = "Arms" })).G)
 check("matching spec ignores case", elig.tiers(arms, facts({ classToken = "WARRIOR", specName = "arms" })).G)
 check("another spec fails", not elig.tiers(arms, facts({ classToken = "WARRIOR", specName = "Fury" })).G)
-tiers, reasons = elig.tiers(arms, facts({ classToken = "WARRIOR" }))
+tiers, reasons = elig.tiers(arms, facts({ classToken = "WARRIOR" }), nil, true)
 check("an unreadable spec does not pass and says so", not tiers.N and reasons.N == "Could not check your spec")
 check("Roll and Pass stay open then", tiers.R and tiers.X)
 check(
@@ -55,7 +55,7 @@ check(
 	"class names normalise spaces",
 	elig.tiers(f({ specs = { "Death Knight:All" } }), facts({ classToken = "DEATHKNIGHT" })).N
 )
-tiers, reasons = elig.tiers(warrior, facts({ classToken = false }))
+tiers, reasons = elig.tiers(warrior, facts({ classToken = false }), nil, true)
 check("an unreadable class fails closed", not tiers.N and reasons.N == "Could not check your class")
 
 -- Profession rule: held primary profession; the recipe rule adds skill and not-yet-known.
@@ -101,7 +101,7 @@ check(
 	"Need fails below the skill, Greed ignores it",
 	not tiers.N and tiers.G and reasons.N == "Needs Blacksmithing skill 250"
 )
-tiers, reasons = elig.tiers(recipe, smithAt(300, nil, 40))
+tiers, reasons = elig.tiers(recipe, smithAt(300, nil, 40), nil, true)
 check("an unreadable level does not pass Need", not tiers.N and tiers.G and reasons.N == "Could not check your level")
 known = true
 tiers = elig.tiers(recipe, smithAt(300, 60, 40))
@@ -109,7 +109,7 @@ check("a known recipe closes both tiers", not tiers.N and not tiers.G)
 tiers = elig.tiers(recipe, facts({ professions = { Mining = 300 }, level = 60 }))
 check("a non-holder gets neither tier", not tiers.N and not tiers.G)
 known = false
-tiers, reasons = elig.tiers(recipe, facts({ professions = { Blacksmithing = 300 } }))
+tiers, reasons = elig.tiers(recipe, facts({ professions = { Blacksmithing = 300 } }), nil, true)
 check("no spell API fails and says so", not tiers.N and reasons.N == "Could not check your recipes")
 known = nil
 check("an unanswered spell check does not pass", not elig.tiers(
@@ -134,7 +134,7 @@ end
 check("an unowned collectible passes", elig.tiers(mount, owner(false)).G)
 tiers, reasons = elig.tiers(mount, owner(true))
 check("an owned collectible fails", not tiers.N and reasons.N == "Already collected")
-tiers, reasons = elig.tiers(mount, owner(nil))
+tiers, reasons = elig.tiers(mount, owner(nil), nil, true)
 check("an unanswerable collectible does not pass", not tiers.N and reasons.N == "Could not check your collection")
 
 -- Gear: Need reads `wear` (usable now, current level); Greed reads the class keys (expected wearer).
@@ -156,11 +156,27 @@ check(
 )
 tiers = elig.tiers(gear, usable(true, "MAGE"))
 check("another class can Need only what its client says is wearable", tiers.N and not tiers.G)
-tiers, reasons = elig.tiers(gear, usable(nil))
+local pending
+tiers, reasons, _, pending = elig.tiers(gear, usable(nil))
 check(
-	"an unanswerable wear check does not pass Need",
-	not tiers.N and reasons.N == "Could not check whether you can use this"
+	"an unanswered wear check is pending and reads checking while the draw is open",
+	not tiers.N and pending.N and reasons.N == elig.CHECKING
 )
+tiers, reasons, _, pending = elig.tiers(gear, usable(false))
+check("a definite no is not pending", not tiers.N and not pending.N and reasons.N == "Cannot use this item yet")
+tiers, reasons, _, pending = elig.tiers(gear, usable(true))
+check("an open tier is not pending", tiers.N and not pending.N and not pending.G)
+tiers, reasons, _, pending =
+	elig.tiers(f({ specs = { "Warrior:All" }, professions = { "Mining" } }), facts({ classToken = false }))
+check("one definite fail plus one unanswered rule is pending", pending.N and reasons.N == elig.CHECKING)
+tiers, reasons, _, pending = elig.tiers(gear, usable(nil), nil, true)
+check(
+	"a pending tier at the end of the draw says it could not be checked",
+	pending.N and reasons.N == "Could not check whether you can use this"
+)
+check("Roll and Pass stay open while pending", tiers.R and tiers.X)
+tiers = elig.tiers(gear, usable(nil))
+check("an unanswerable wear check does not pass Need", not tiers.N)
 tiers = elig.tiers(f({ collect = "wear" }), usable(false))
 check("a wear filter with no class key gives Greed the wear check", not tiers.N and not tiers.G)
 check("a wear filter is trusted for Need", elig.hostAllows(gear, "Mage-Realm", "N"))

@@ -8,7 +8,7 @@
 
 local ns = _G.Hoardmark
 
-local elig = {}
+local elig = { CHECKING = "Checking whether you can use this..." }
 ns.eligibility = elig
 
 local function normalizeClass(text)
@@ -168,6 +168,12 @@ function elig.evaluate(filter, facts, itemId, tier)
 	if result.pass then
 		result.failed = {}
 	end
+	-- Pending: nothing passes yet and some failed rule could still pass once it is answered.
+	for _, entry in ipairs(result.failed) do
+		if entry.unanswerable then
+			result.pending = true
+		end
+	end
 	return result
 end
 
@@ -179,25 +185,28 @@ local function reasonText(failed)
 	return table.concat(lines, "; ")
 end
 
--- The tier map and the reasons for a disabled tier. Roll and Pass are always open.
-function elig.tiers(filter, facts, itemId)
+-- The tier map, the reasons for a disabled tier, the Need result, and which tiers are still pending
+-- (an unanswered check that may yet pass). Roll and Pass are always open. `ended` is true once the
+-- draw is over, when a pending tier reads "could not be checked" instead of "checking".
+function elig.tiers(filter, facts, itemId, ended)
 	facts = facts or {}
 	local need = elig.evaluate(filter, facts, itemId, "N")
 	local greed = elig.evaluate(filter, facts, itemId, "G")
-	local tiers, reasons = { X = true, R = true }, {}
+	local tiers, reasons, pending = { X = true, R = true }, {}, {}
 	if need.unrestricted then
 		tiers.N, tiers.G = true, false
 		reasons.G = "No restriction on this item: use Roll"
 	else
 		tiers.N, tiers.G = need.pass, greed.pass
+		pending.N, pending.G = need.pending == true, greed.pending == true
 		if not need.pass then
-			reasons.N = reasonText(need.failed)
+			reasons.N = (pending.N and not ended) and elig.CHECKING or reasonText(need.failed)
 		end
 		if not greed.pass then
-			reasons.G = reasonText(greed.failed)
+			reasons.G = (pending.G and not ended) and elig.CHECKING or reasonText(greed.failed)
 		end
 	end
-	return tiers, reasons, need
+	return tiers, reasons, need, pending
 end
 
 -- Host check for an inbound declaration. Only the voter's class is verifiable (from the live
@@ -207,10 +216,10 @@ function elig.hostAllows(filter, voter, tier)
 		return true
 	end
 	if tier ~= "N" and tier ~= "G" then
-		return false
+		return false, "ineligible"
 	end
 	if ns.filter.isEmpty(filter) then
-		return tier == "N"
+		return tier == "N", "ineligible"
 	end
 	-- Everything but the class is trusted. Greed on a gear filter reads the class keys, so it is
 	-- still class-checked there; Need on gear (`wear`) is judged on the player's own client.
@@ -221,12 +230,13 @@ function elig.hostAllows(filter, voter, tier)
 	local token = ns.senderToken(voter)
 	local mine = normalizeClass(token and elig.classToken(token))
 	if not mine then
-		return false
+		-- The roster cannot name the voter's class yet: not a refusal, so the host holds and re-checks.
+		return false, "hold"
 	end
 	for _, key in ipairs(filter.specs) do
 		if normalizeClass(key:match("^([^:]+)")) == mine then
 			return true
 		end
 	end
-	return false
+	return false, "ineligible"
 end

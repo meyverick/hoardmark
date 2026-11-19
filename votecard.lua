@@ -98,13 +98,15 @@ function card.tierState(d)
 			X = { enabled = false },
 		}
 	end
-	local tiers, reasons = ns.eligibility.tiers(d.filter, ns.eligibilityFacts.read(), d.itemId)
+	local tiers, reasons, _, pending =
+		ns.eligibility.tiers(d.filter, ns.eligibilityFacts.read(), d.itemId, d.phase ~= "open")
 	local live = d.phase == "open" and not ns.draw.frozen and d.myTier == nil
 	local state = {}
 	for _, tier in ipairs(card.TIERS) do
 		local key = tier.key
 		state[key] = {
 			enabled = live and tiers[key],
+			pending = live and pending[key] == true,
 			chosen = d.myTier == key,
 			unchosen = d.myTier ~= nil and d.myTier ~= key,
 			reason = reasons[key],

@@ -19,14 +19,31 @@ local heldDeclares = {}
 function host.flushHeld()
 	local d = ns.draw.current
 	local now = ns.now()
+	local due = {}
 	for voter, held in pairs(heldDeclares) do
 		local live = d ~= nil and d.host and d.phase == "open" and held.drawId == d.id
-		if live and now - held.at < host.HOLD_WINDOW and ns.draw.respondents[voter] then
+		-- A roster hold is re-checked until the draw locks; a handshake hold lapses after HOLD_WINDOW.
+		local expired = not live or (not held.roster and now - held.at >= host.HOLD_WINDOW)
+		if expired then
 			heldDeclares[voter] = nil
-			host.accept(voter, held.tier, held.drawId)
-		elseif not live or now - held.at >= host.HOLD_WINDOW then
-			heldDeclares[voter] = nil
+		elseif held.roster or ns.draw.respondents[voter] then
+			due[#due + 1] = voter
 		end
+	end
+	for _, voter in ipairs(due) do
+		local held = heldDeclares[voter]
+		heldDeclares[voter] = nil
+		host.accept(voter, held.tier, held.drawId) -- holds again when the roster still cannot place the voter
+	end
+end
+
+-- The draw ticker calls this every frame; the roster holds are re-checked about twice a second.
+local flushWait = 0
+function host.tick(elapsed)
+	flushWait = flushWait + elapsed
+	if flushWait >= 0.5 then
+		flushWait = 0
+		host.flushHeld()
 	end
 end
 
@@ -167,7 +184,13 @@ function host.accept(voter, tier, drawId)
 	if d.tally[voter] then
 		return false, "already declared"
 	end
-	if not ns.eligibility.hostAllows(d.filter, voter, tier) then
+	local allowed, why = ns.eligibility.hostAllows(d.filter, voter, tier)
+	if not allowed then
+		if why == "hold" then
+			-- The roster cannot place the voter yet: hold and re-check until the draw locks.
+			heldDeclares[voter] = { tier = tier, drawId = drawId, at = ns.now(), roster = true }
+			return false, "waiting for roster"
+		end
 		return false, "ineligible tier"
 	end
 	local row = { voter = voter, tier = tier, roll = ns.draw.random(1, 100), order = d.order + 1 }

@@ -1,0 +1,160 @@
+# A gear vote whose item Bob's client has not cached: Need shows as checking, then opens on its own.
+#   wow-ui-sim run sim/scenarios/filter-retry.toml --addon sim/SimShim --out <dir> --fail-on-error
+# The Master Looter sets the "Wearable now" item check by hand (the simulator's items carry no class
+# data, so no default wear rule applies). Bob lists the item as uncached: it loads 0.5 virtual
+# seconds after the card asks for it, and Need opens without any input.
+format_version = 1
+seed = 20261114
+start_epoch = 1794918600
+resolution = [1920, 1080]
+
+[group]
+kind = "raid"
+leader = "Host"
+loot_method = "master"
+master_looter = "Host"
+
+[[clients]]
+name = "Host"
+class = "WARRIOR"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+
+[[clients.items]]
+id = 19021
+name = "Scaled Leather Tunic of Power of the Whale"
+quality = "epic"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "Chest"]
+
+[[clients]]
+name = "Bob"
+class = "DRUID"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+uncached_items = [19021]
+
+[[clients.items]]
+id = 19021
+name = "Scaled Leather Tunic of Power of the Whale"
+quality = "epic"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "Chest"]
+
+[[steps]]
+action = "advance"
+seconds = 3.0
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.rail.create"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19021"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.lootList.row1"
+
+# The item check cycles None, Mount, Toy, Heirloom, Wearable now.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.collectBtn"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.collectBtn"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.collectBtn"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.collectBtn"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "wear-rule-set"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.enqueue"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.start"
+
+# The card is up on Bob's client; the item has not loaded yet, so Need is still being checked.
+[[steps]]
+action = "advance"
+seconds = 0.15
+
+[[steps]]
+action = "hover"
+client = "Bob"
+path = "HoardmarkVoteCard.content.need"
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "retry-pending"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+backdrops = ["black", "grey", "white"]
+
+# The item arrives and Need opens with no input.
+[[steps]]
+action = "advance"
+seconds = 0.8
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "retry-resolved"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+backdrops = ["black", "grey", "white"]
+
+[[steps]]
+action = "click"
+client = "Bob"
+path = "HoardmarkVoteCard.content.need"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "retry-declared"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true

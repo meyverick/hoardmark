@@ -121,4 +121,28 @@ end
 check("an uncached item has no required level", facts.read().requiredLevel(777) == nil)
 C_Item.GetItemInfo = keep
 
+-- The usable-now answer counts only for a cached item: an uncached item answers false in game.
+_G.C_PlayerInfo = {
+	CanUseItem = function()
+		return false
+	end,
+}
+local realGet = C_Item.GetItemInfo
+C_Item.GetItemInfo = function()
+	return nil
+end
+check("an uncached item has no usable-now answer even when the game says false", facts.read().canUse(555) == nil)
+C_Item.GetItemInfo = realGet
+check("a cached item passes the game's answer through", facts.read().canUse(555) == false)
+_G.C_PlayerInfo.CanUseItem = function()
+	return true
+end
+check("a cached usable item reads true", facts.read().canUse(555) == true)
+_G.C_PlayerInfo.CanUseItem = function()
+	return "maybe"
+end
+check("a non-boolean answer is unanswered", facts.read().canUse(555) == nil)
+_G.C_PlayerInfo = nil
+check("a missing function is unanswered", facts.read().canUse(555) == nil)
+
 S.realPrint("test_eligibility_facts ok")

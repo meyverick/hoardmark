@@ -38,6 +38,8 @@ A compact vote strip appears at the top-right when the Master Looter starts a dr
 
 Need and Greed open only when the item is usable by you; for a recipe, Need also asks for the skill and character level to learn it now, while Greed only asks that you hold the profession and have not learned it. For gear, Need follows what you can wear or wield right now (your level, armor and weapon skills, asked of the game itself) while Greed follows your class, so a piece for a later level stays open to Greed. Otherwise the test is your class (and spec), a profession you hold (with the skill to learn a recipe you do not know yet), or a mount, toy or heirloom you do not own yet. A dimmed Need or Greed names the test you failed on hover. Roll and Pass are always open.
 
+A Need or Greed option that is dimmed with "Checking whether you can use this..." is still being checked, usually because the game has not loaded the item yet. It clears on its own within a moment; Roll and Pass are open meanwhile. If it never clears, the tooltip changes to "Could not check ..." when the draw ends.
+
 ## Where next
 
 [Playing a Draw](Playing-a-Draw.md) covers every window and command.

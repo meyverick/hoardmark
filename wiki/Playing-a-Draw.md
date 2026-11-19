@@ -27,6 +27,8 @@ A compact prompt in the native **loot-roll** look (a `DefaultDialogPanelTemplate
 
 Tiers lock on the first declaration: the chosen icon shows a checkmark and the rest dim, and the name inset's second line reads "You voted <tier>"; Need and Greed sit dimmed when you fail the item filter, with the failed test in their tooltip; Roll and Pass are always open. Clicking or pressing `PAD1` casts the vote. Chat announce lines (`wins`, `No award for`, `cancelled ... re-queued`) are the audit trail: no tally, no presets, no confirmations anywhere on the strip.
 
+While a Need or Greed check is unanswered the tier is dimmed with a "checking" tooltip and does not animate; it opens or closes through the normal eased transition when the answer arrives. Declaring on a pending tier is refused with the checking text. The host holds a declaration it cannot place in the roster yet until the draw locks.
+
 ## After the seal
 
 | State | Everyone sees |

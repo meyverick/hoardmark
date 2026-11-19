@@ -235,6 +235,7 @@ function draw.tick(elapsed)
 		d.remaining = math.max(0, d.remaining - elapsed)
 	end
 	if d.host then
+		ns.drawhost.tick(elapsed)
 		if (d.remaining <= 0 and not draw.frozen) or draw.allDeclared() then
 			ns.drawhost.lock()
 		end

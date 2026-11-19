@@ -99,6 +99,12 @@ local function canUse(itemId)
 	if type(space) ~= "table" then
 		return nil
 	end
+	-- An uncached item answers a definite false, so the answer counts only when the item's data is held.
+	local items = _G.C_Item
+	local cached, name = safe(type(items) == "table" and items.GetItemInfo or nil, itemId)
+	if not cached or type(name) ~= "string" then
+		return nil
+	end
 	local ok, usable = safe(space.CanUseItem, itemId)
 	if ok and type(usable) == "boolean" then
 		return usable

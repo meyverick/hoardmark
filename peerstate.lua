@@ -199,7 +199,7 @@ function peer.declare(tier)
 	end
 	-- The filter is checked against this client's own facts, host included. Roll and Pass are
 	-- always open; Pass counts toward unanimity but never wins.
-	local tiers, reasons = ns.eligibility.tiers(d.filter, ns.eligibilityFacts.read(), d.itemId)
+	local tiers, reasons = ns.eligibility.tiers(d.filter, ns.eligibilityFacts.read(), d.itemId, d.phase ~= "open")
 	if tier ~= "X" and not tiers[tier] then
 		return false, reasons[tier] or "that tier is unavailable"
 	end

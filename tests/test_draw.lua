@@ -407,4 +407,53 @@ check(
 UnitFullName = realName
 
 print = S.realPrint
-io.write("test_draw ok\n")
+
+-- Host hold: a voter the roster cannot place yet is held, then accepted or dropped at lock.
+do
+	local hw = group({ "Me", "Bob" }, { Me = "WARRIOR", Bob = "PRIEST" })
+	local hns = stageAndStart(hw)
+	local hd = hns.draw.current
+	local priest = assert(hns.filter.normalize({ specs = { "Priest:All" }, professions = {} }))
+	hd.filter = priest
+	local realUnitClass = UnitClass
+	local function unreadable()
+		UnitClass = function(unit)
+			if unit == "player" then
+				return realUnitClass(unit)
+			end
+			return nil
+		end
+	end
+	unreadable()
+	hns.drawhost.onDeclare("Bob-Realm", { hd.id, "N" })
+	check("an unplaceable voter is held, not accepted", hd.tally["Bob-Realm"] == nil)
+	hns.drawhost.flushHeld()
+	check("still unreadable keeps it held", hd.tally["Bob-Realm"] == nil)
+	UnitClass = realUnitClass
+	hns.drawhost.flushHeld()
+	check("the held declaration is accepted once the class is readable", hd.tally["Bob-Realm"] ~= nil)
+
+	-- A readable mismatch is dropped at once and never held.
+	local hw2 = group({ "Me", "Bob" }, { Me = "WARRIOR", Bob = "PRIEST" })
+	local ns2 = stageAndStart(hw2)
+	local d2 = ns2.draw.current
+	d2.filter = assert(ns2.filter.normalize({ specs = { "Warrior:All" }, professions = {} }))
+	ns2.drawhost.onDeclare("Bob-Realm", { d2.id, "N" })
+	ns2.drawhost.flushHeld()
+	check("a readable class mismatch is dropped and not held", d2.tally["Bob-Realm"] == nil)
+
+	-- Still unreadable at lock: dropped without error.
+	local hw3 = group({ "Me", "Bob" }, { Me = "WARRIOR", Bob = "PRIEST" })
+	local ns3 = stageAndStart(hw3)
+	local d3 = ns3.draw.current
+	d3.filter = priest
+	unreadable()
+	ns3.drawhost.onDeclare("Bob-Realm", { d3.id, "N" })
+	check("held while unreadable", d3.tally["Bob-Realm"] == nil)
+	ns3.drawhost.lock()
+	UnitClass = realUnitClass
+	ns3.drawhost.flushHeld()
+	check("a held declaration is dropped at lock", d3.tally["Bob-Realm"] == nil and d3.phase == "locked")
+end
+
+S.realPrint("test_draw ok")

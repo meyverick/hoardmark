@@ -73,6 +73,7 @@ minimap.lua
 slash.lua
 recovery_prompt.lua
 votecard.lua
+filter_retry.lua
 votecard_shell.lua
 votecard_tiers.lua
 votecard_view.lua

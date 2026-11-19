@@ -182,6 +182,9 @@ function view.build()
 end
 
 function view.onUpdate(_, elapsed)
+	if ns.filterRetry and view.frame and view.frame:IsShown() then
+		ns.filterRetry.step(elapsed) -- repaints through onChange when a tier changes
+	end
 	view.accum = view.accum + elapsed
 	if view.accum < card.STATUS_INTERVAL then
 		return
@@ -245,6 +248,10 @@ end
 
 function view.show()
 	view.build()
+	if ns.filterRetry then
+		ns.filterRetry.onChange = view.refresh
+		ns.filterRetry.begin(ns.draw.current)
+	end
 	UIStyle.Place(view.frame, view.frame.save, view.DEFAULT_POS)
 	UIStyle.Open(view.frame)
 	view.refresh()
