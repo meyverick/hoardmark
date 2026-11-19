@@ -36,7 +36,7 @@ A compact vote strip appears at the top-right when the Master Looter starts a dr
 | Roll | A free roll open to everyone. Ranked below Greed. |
 | Pass | You give the item up. |
 
-Need and Greed open only when the item is usable by you. For gear, Need follows what you can wear or wield right now (your level, armor and weapon skills, asked of the game itself) while Greed follows your class, so a piece for a later level stays open to Greed. Otherwise the test is your class (and spec), a profession you hold (with the skill to learn a recipe you do not know yet), or a mount, toy or heirloom you do not own yet. A dimmed Need or Greed names the test you failed on hover. Roll and Pass are always open.
+Need and Greed open only when the item is usable by you; for a recipe, Need also asks for the skill and character level to learn it now, while Greed only asks that you hold the profession and have not learned it. For gear, Need follows what you can wear or wield right now (your level, armor and weapon skills, asked of the game itself) while Greed follows your class, so a piece for a later level stays open to Greed. Otherwise the test is your class (and spec), a profession you hold (with the skill to learn a recipe you do not know yet), or a mount, toy or heirloom you do not own yet. A dimmed Need or Greed names the test you failed on hover. Roll and Pass are always open.
 
 ## Where next
 

@@ -106,6 +106,21 @@ local function canUse(itemId)
 	return nil
 end
 
+-- The level an item requires, nil when the client has not cached the item or cannot say.
+local function requiredLevel(itemId)
+	local space = _G.C_Item
+	if type(space) ~= "table" then
+		return nil
+	end
+	local ok, _, _, _, _, minLevel = safe(space.GetItemInfo, itemId)
+	return ok and type(minLevel) == "number" and minLevel or nil
+end
+
+local function readLevel()
+	local ok, level = safe(_G.UnitLevel, "player")
+	return ok and type(ns.readable(level)) == "number" and ns.readable(level) or nil
+end
+
 -- A fresh snapshot of this client's facts.
 function facts.read()
 	local token, classId
@@ -120,5 +135,7 @@ function facts.read()
 		knowsSpell = knowsSpell,
 		owns = owns,
 		canUse = canUse,
+		level = readLevel(),
+		requiredLevel = requiredLevel,
 	}
 end

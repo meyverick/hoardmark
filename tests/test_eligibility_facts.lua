@@ -104,4 +104,21 @@ _G.C_Heirloom = {
 check("heirloom ownership", facts.read().owns("heirloom", 30) == true and facts.read().owns("heirloom", 31) == false)
 check("an unknown kind is unanswerable", facts.read().owns("pet", 1) == nil)
 
+-- Level facts: the character level and the level an item requires; either may be unanswerable.
+UnitLevel = function()
+	return 43
+end
+S.items[777] = { req = 40 }
+local lv = facts.read()
+check("character level read", lv.level == 43)
+check("required level read", type(lv.requiredLevel(777)) == "number")
+UnitLevel = nil
+check("no level API leaves the level unknown", facts.read().level == nil)
+local keep = C_Item.GetItemInfo
+C_Item.GetItemInfo = function()
+	return nil
+end
+check("an uncached item has no required level", facts.read().requiredLevel(777) == nil)
+C_Item.GetItemInfo = keep
+
 S.realPrint("test_eligibility_facts ok")

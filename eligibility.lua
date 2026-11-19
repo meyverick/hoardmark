@@ -59,9 +59,24 @@ local function classRule(filter, facts)
 	return false, "Needs " .. classList(filter.specs)
 end
 
-local function professionRule(filter, facts)
+-- Need on a recipe also needs the character's level to reach the item's required level.
+local function levelRule(facts, itemId)
+	local level = facts.level
+	local required = facts.requiredLevel and facts.requiredLevel(itemId)
+	if type(level) ~= "number" or type(required) ~= "number" then
+		return false, "Could not check your level", true
+	end
+	if level < required then
+		return false, "Needs level " .. required
+	end
+	return true
+end
+
+-- Need judges a recipe now: the profession skill and the character level must both be reached.
+-- Greed judges the expected learner: holding the profession is enough. Both need the recipe unlearned.
+local function professionRule(filter, facts, itemId, needNow)
 	local recipe, held = filter.recipe, facts.professions or {}
-	local holds, learned, answered = false, false, true
+	local holds, learned, answered, open = false, false, true, false
 	for _, name in ipairs(filter.professions) do
 		local rank = held[name]
 		if rank then
@@ -69,10 +84,10 @@ local function professionRule(filter, facts)
 			if not recipe then
 				return true
 			end
-			if rank >= recipe.skill then
+			if not needNow or rank >= recipe.skill then
 				local known = facts.knowsSpell and facts.knowsSpell(recipe.spell)
 				if known == false then
-					return true
+					open = true
 				elseif known == nil then
 					answered = false
 				else
@@ -83,6 +98,12 @@ local function professionRule(filter, facts)
 	end
 	if not holds then
 		return false, "Needs " .. table.concat(filter.professions, ", ")
+	end
+	if open then
+		if needNow then
+			return levelRule(facts, itemId)
+		end
+		return true
 	end
 	if not answered then
 		return false, "Could not check your recipes", true
@@ -136,7 +157,7 @@ function elig.evaluate(filter, facts, itemId, tier)
 	}
 	for _, rule in ipairs(rules) do
 		if rule[2] then
-			local pass, why, unanswerable = rule[3](filter, facts, itemId)
+			local pass, why, unanswerable = rule[3](filter, facts, itemId, needNow)
 			if pass then
 				result.pass = true
 			else

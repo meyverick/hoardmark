@@ -79,7 +79,36 @@ known = true
 tiers, reasons = elig.tiers(recipe, smith(300))
 check("a known recipe fails", not tiers.N and reasons.N == "Already learned")
 known = false
-check("a learnable recipe passes", elig.tiers(recipe, smith(300)).G)
+check("Greed on a learnable recipe passes", elig.tiers(recipe, smith(300)).G)
+-- Need judges a recipe now (skill and character level); Greed only needs the profession.
+local function smithAt(rank, level, required)
+	local out = smith(rank)
+	out.level = level
+	out.requiredLevel = function()
+		return required
+	end
+	return out
+end
+tiers = elig.tiers(recipe, smithAt(300, 40, 40))
+check("Need passes with skill and level reached", tiers.N and tiers.G)
+tiers, reasons = elig.tiers(recipe, smithAt(300, 39, 40))
+check(
+	"Need fails below the required level, Greed ignores it",
+	not tiers.N and tiers.G and reasons.N == "Needs level 40"
+)
+tiers, reasons = elig.tiers(recipe, smithAt(100, 60, 40))
+check(
+	"Need fails below the skill, Greed ignores it",
+	not tiers.N and tiers.G and reasons.N == "Needs Blacksmithing skill 250"
+)
+tiers, reasons = elig.tiers(recipe, smithAt(300, nil, 40))
+check("an unreadable level does not pass Need", not tiers.N and tiers.G and reasons.N == "Could not check your level")
+known = true
+tiers = elig.tiers(recipe, smithAt(300, 60, 40))
+check("a known recipe closes both tiers", not tiers.N and not tiers.G)
+tiers = elig.tiers(recipe, facts({ professions = { Mining = 300 }, level = 60 }))
+check("a non-holder gets neither tier", not tiers.N and not tiers.G)
+known = false
 tiers, reasons = elig.tiers(recipe, facts({ professions = { Blacksmithing = 300 } }))
 check("no spell API fails and says so", not tiers.N and reasons.N == "Could not check your recipes")
 known = nil
