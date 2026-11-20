@@ -166,12 +166,11 @@ local ok, frameMeta = pcall(function()
 	return getmetatable(CreateFrame("Frame")).__index
 end)
 if ok and type(frameMeta) == "table" then
+	-- `SetResizable` and `SetResizeBounds` now come from the simulator itself.
 	for _, method in ipairs({
 		"EnableKeyboard",
 		"EnableMouseWheel",
 		"SetScale",
-		"SetResizable",
-		"SetResizeBounds",
 		"SetClampRectInsets",
 	}) do
 		if rawget(frameMeta, method) == nil then

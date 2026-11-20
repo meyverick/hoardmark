@@ -335,3 +335,6 @@ frame = "HoardmarkVoteCard"
 zoom = 2
 annotate = true
 backdrops = ["black", "grey", "white"]
+
+[lint]
+allow_file = "lint-allow.toml"

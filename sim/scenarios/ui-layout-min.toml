@@ -1,0 +1,127 @@
+# UI layout at minimum size: drag the tool window to its minimum through Blizzard's
+# own resize grip, then snapshot every tab. The grip clamps to the window's minimum,
+# so no step hard-codes a size.
+#   wow-ui-sim run sim/scenarios/ui-layout-min.toml --addon sim/SimShim --out <dir> --fail-on-error
+format_version = 1
+seed = 20261119
+start_epoch = 1794918600
+resolution = [1920, 1080]
+
+[group]
+kind = "raid"
+leader = "Host"
+loot_method = "master"
+master_looter = "Host"
+
+[[clients]]
+name = "Host"
+class = "WARRIOR"
+kind = "user"
+controller = true
+addons = ["SimShim", "Hoardmark"]
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "drag"
+client = "Host"
+path = "HoardmarkTool.resize"
+dx = -2000.0
+dy = 2000.0
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "min-standings"
+frame = "HoardmarkTool"
+annotate = true
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.rail.create"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "min-create"
+frame = "HoardmarkTool"
+annotate = true
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.rail.config"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "min-config"
+frame = "HoardmarkTool"
+annotate = true
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.rail.standings"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "min-standings-back"
+frame = "HoardmarkTool"
+annotate = true
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.rail.logs"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "min-logs"
+frame = "HoardmarkTool"
+annotate = true
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.rail.settings"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "min-settings"
+frame = "HoardmarkTool"
+annotate = true
+
+[lint]
+allow_file = "lint-allow.toml"

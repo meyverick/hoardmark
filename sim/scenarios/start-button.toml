@@ -306,3 +306,6 @@ frame = "HoardmarkTool.create.rightPane"
 zoom = 2
 annotate = true
 backdrops = ["black", "white"]
+
+[lint]
+allow_file = "lint-allow.toml"

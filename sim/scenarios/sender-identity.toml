@@ -140,3 +140,6 @@ seconds = 0.25
 action = "snapshot"
 client = "Host"
 name = "logs-after"
+
+[lint]
+allow_file = "lint-allow.toml"

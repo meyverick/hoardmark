@@ -1,0 +1,240 @@
+# Forty raiders with twelve-character names on Standings at the minimum size.
+#   wow-ui-sim run sim/scenarios/ui-raid40-names.toml --addon sim/SimShim --out <dir> --fail-on-error
+format_version = 1
+seed = 20261119
+start_epoch = 1794918600
+resolution = [1920, 1080]
+
+[group]
+kind = "raid"
+leader = "Host"
+loot_method = "master"
+master_looter = "Host"
+
+[[clients]]
+name = "BelhelbelXxx"
+class = "WARRIOR"
+kind = "bare"
+
+[[clients]]
+name = "BelvercorXxx"
+class = "PALADIN"
+kind = "bare"
+
+[[clients]]
+name = "CorselbelXxx"
+class = "HUNTER"
+kind = "bare"
+
+[[clients]]
+name = "DorhelulXxxx"
+class = "ROGUE"
+kind = "bare"
+
+[[clients]]
+name = "DorquelnorXx"
+class = "PRIEST"
+kind = "bare"
+
+[[clients]]
+name = "DorrathwynXx"
+class = "SHAMAN"
+kind = "bare"
+
+[[clients]]
+name = "DorseljorXxx"
+class = "MAGE"
+kind = "bare"
+
+[[clients]]
+name = "DorselselXxx"
+class = "WARLOCK"
+kind = "bare"
+
+[[clients]]
+name = "EthpernorXxx"
+class = "DRUID"
+kind = "bare"
+
+[[clients]]
+name = "FalwynyserXx"
+class = "WARRIOR"
+kind = "bare"
+
+[[clients]]
+name = "FalyserkelXx"
+class = "PALADIN"
+kind = "bare"
+
+[[clients]]
+name = "GorbelcorXxx"
+class = "HUNTER"
+kind = "bare"
+
+[[clients]]
+name = "HelcorrathXx"
+class = "ROGUE"
+kind = "bare"
+
+[[clients]]
+name = "HelcorselXxx"
+class = "PRIEST"
+kind = "bare"
+
+[[clients]]
+name = "Host"
+class = "SHAMAN"
+kind = "user"
+controller = true
+addons = ["SimShim", "Hoardmark"]
+
+[[clients]]
+name = "JorhelzalXxx"
+class = "MAGE"
+kind = "bare"
+
+[[clients]]
+name = "JorquelperXx"
+class = "WARLOCK"
+kind = "bare"
+
+[[clients]]
+name = "JorthorcorXx"
+class = "DRUID"
+kind = "bare"
+
+[[clients]]
+name = "KelethmorXxx"
+class = "WARRIOR"
+kind = "bare"
+
+[[clients]]
+name = "KelxororXxxx"
+class = "PALADIN"
+kind = "bare"
+
+[[clients]]
+name = "NorbelselXxx"
+class = "HUNTER"
+kind = "bare"
+
+[[clients]]
+name = "NorethrathXx"
+class = "ROGUE"
+kind = "bare"
+
+[[clients]]
+name = "NornorcorXxx"
+class = "PRIEST"
+kind = "bare"
+
+[[clients]]
+name = "OrcorcorXxxx"
+class = "SHAMAN"
+kind = "bare"
+
+[[clients]]
+name = "PerselzalXxx"
+class = "MAGE"
+kind = "bare"
+
+[[clients]]
+name = "RathdorlorXx"
+class = "WARLOCK"
+kind = "bare"
+
+[[clients]]
+name = "RathethjorXx"
+class = "DRUID"
+kind = "bare"
+
+[[clients]]
+name = "RathverfalXx"
+class = "WARRIOR"
+kind = "bare"
+
+[[clients]]
+name = "SelbelquelXx"
+class = "PALADIN"
+kind = "bare"
+
+[[clients]]
+name = "SelorlorXxxx"
+class = "HUNTER"
+kind = "bare"
+
+[[clients]]
+name = "SelselmorXxx"
+class = "ROGUE"
+kind = "bare"
+
+[[clients]]
+name = "ThorgorperXx"
+class = "PRIEST"
+kind = "bare"
+
+[[clients]]
+name = "UlbelcorXxxx"
+class = "SHAMAN"
+kind = "bare"
+
+[[clients]]
+name = "UlgorlorXxxx"
+class = "MAGE"
+kind = "bare"
+
+[[clients]]
+name = "UlselbelXxxx"
+class = "WARLOCK"
+kind = "bare"
+
+[[clients]]
+name = "VerrathnorXx"
+class = "DRUID"
+kind = "bare"
+
+[[clients]]
+name = "WynlorthorXx"
+class = "WARRIOR"
+kind = "bare"
+
+[[clients]]
+name = "YserkelorXxx"
+class = "PALADIN"
+kind = "bare"
+
+[[clients]]
+name = "YserrathselX"
+class = "HUNTER"
+kind = "bare"
+
+[[clients]]
+name = "ZalkelkelXxx"
+class = "ROGUE"
+kind = "bare"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "drag"
+client = "Host"
+path = "HoardmarkTool.resize"
+dx = -2000.0
+dy = 2000.0
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings-40-min"
+frame = "HoardmarkTool"
+annotate = true
+
+[lint]
+allow_file = "lint-allow.toml"

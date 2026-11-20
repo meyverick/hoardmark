@@ -1,0 +1,27 @@
+# Accepted layout findings, triaged in `add-ui-layout-lint` task 5.3. Each entry
+# names a known rule id, a frame path, and the reason it is accepted. Warnings are
+# never baselined: the gate fails only on errors.
+[[allow]]
+rule = "outside-window"
+path = "HoardmarkTool.create.lootList.scrollBar.Back"
+reason = "native MinimalScrollBar stepper overhangs the list edge by 2.5 units by template design"
+
+[[allow]]
+rule = "outside-window"
+path = "HoardmarkTool.create.lootList.scrollBar.Forward"
+reason = "native MinimalScrollBar stepper overhangs the list edge by 2.5 units by template design"
+
+[[allow]]
+rule = "outside-window"
+path = "HoardmarkVoteCard.costCur"
+reason = "docked Tickets tab protrudes past the strip edge by design (votecard_shell TAB_WIDTH 72)"
+
+[[allow]]
+rule = "outside-window"
+path = "HoardmarkVoteCard.costNum"
+reason = "docked Tickets tab protrudes past the strip edge by design (votecard_shell TAB_WIDTH 72)"
+
+[[allow]]
+rule = "outside-window"
+path = "HoardmarkVoteCard.legend"
+reason = "legend plate sits LEGEND_ROOM 28 below the strip border by design (votecard_shell)"

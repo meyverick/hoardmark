@@ -81,3 +81,6 @@ seconds = 0.25
 action = "snapshot"
 client = "Host"
 name = "attribution-blurred"
+
+[lint]
+allow_file = "lint-allow.toml"

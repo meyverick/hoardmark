@@ -8,7 +8,7 @@ class (A deterministic, B state-dependent, C engine truth, D renderer or storage
 that closes it. Remove a row when its API is implemented and its shim definition is deleted. No class A or B
 row may defer to an in-game check.
 
-Closed: `UnitFullName` and `GetNormalizedRealmName` now come from the simulator (the client's realm; addon senders read `Name Realm`). Also closed: `GetAverageItemLevel` and `C_AddOns.GetAddOnMetadata` now come from the simulator (the scenario's
+Closed: `SetResizable`, `SetResizeBounds` (and `GetResizeBounds`/`IsResizable`), `StartSizing`/`StopMovingOrSizing`, and `OnSizeChanged` dispatch now come from the simulator; the shim no longer defines the first two. Also closed: `UnitFullName` and `GetNormalizedRealmName` now come from the simulator (the client's realm; addon senders read `Name Realm`). Also closed: `GetAverageItemLevel` and `C_AddOns.GetAddOnMetadata` now come from the simulator (the scenario's
 per-client `item_level` and the loaded manifests), and `sim/scenarios/standings-ilvl.toml` renders the
 numeric item level cells with them. Also closed: `GetProfessions`, `GetProfessionInfo`, `IsPlayerSpell`, the
 spec queries (`C_SpecializationInfo`, `GetSpecializationInfoForClassID`), and the mount, toy, and heirloom

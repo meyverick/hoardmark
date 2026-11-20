@@ -223,3 +223,6 @@ name = "standings-after-award"
 frame = "HoardmarkTool"
 zoom = 2
 annotate = true
+
+[lint]
+allow_file = "lint-allow.toml"

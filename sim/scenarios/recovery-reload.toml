@@ -159,3 +159,6 @@ seconds = 0.3
 action = "snapshot"
 client = "Host"
 name = "recovery-prompt"
+
+[lint]
+allow_file = "lint-allow.toml"

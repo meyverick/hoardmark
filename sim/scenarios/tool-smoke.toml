@@ -106,3 +106,6 @@ seconds = 0.5
 action = "snapshot"
 client = "Ash"
 name = "standings-peer"
+
+[lint]
+allow_file = "lint-allow.toml"

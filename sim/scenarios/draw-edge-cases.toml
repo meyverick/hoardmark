@@ -243,3 +243,6 @@ seconds = 2.0
 action = "snapshot"
 client = "Host"
 name = "sealed-without-leaver"
+
+[lint]
+allow_file = "lint-allow.toml"

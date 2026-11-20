@@ -174,3 +174,6 @@ path = "HoardmarkTool.config.forget"
 action = "snapshot"
 client = "Host"
 name = "config-forgotten"
+
+[lint]
+allow_file = "lint-allow.toml"
