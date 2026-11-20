@@ -105,7 +105,9 @@ local waitRow = bind({
 })
 check("waiting mark", waitRow.waitMark.shown == true and waitRow.noAddonMark.shown == false)
 check("waiting clears text", waitRow.ilvl.text == "")
-check("waiting line", waitRow.ilvlLine == "iLvl: waiting for data")
+check("waiting line", waitRow.ilvlLine == "iLvl: not reported yet")
+check("waiting hint host", (waitRow.ilvlHint or ""):find("has sent no item level", 1, true) ~= nil)
+check("waiting hint names Sync for host", (waitRow.ilvlHint or ""):find("Sync asks again", 1, true) ~= nil)
 check("no badge while waiting", waitRow.outBadge.shown == false)
 local missingRow = bind({
 	name = "Cara-Realm",
@@ -118,7 +120,58 @@ local missingRow = bind({
 	outdated = false,
 })
 check("no-addon mark", missingRow.noAddonMark.shown == true and missingRow.waitMark.shown == false)
-check("missing line", missingRow.ilvlLine == "iLvl: no addon reply")
+check("missing line", missingRow.ilvlLine == "iLvl: no reply yet")
+check("missing hint host", (missingRow.ilvlHint or ""):find("has not answered", 1, true) ~= nil)
+check("missing hint names Sync for host", (missingRow.ilvlHint or ""):find("Sync asks again", 1, true) ~= nil)
+check("level line has no hint", okRow.ilvlHint == nil)
+S.lootMethod = { 2, 1, nil } -- peer: someone else is Master Looter
+local peerWait = bind({
+	name = "Bob-Realm",
+	ep = 500,
+	ip = 0,
+	pr = 5,
+	ilvlCur = nil,
+	ilvlMax = nil,
+	ilvlState = "waiting",
+	outdated = false,
+})
+check("peer hint omits Sync", (peerWait.ilvlHint or ""):find("Sync", 1, true) == nil)
+local peerMissing = bind({
+	name = "Cara-Realm",
+	ep = 500,
+	ip = 0,
+	pr = 5,
+	ilvlCur = nil,
+	ilvlMax = nil,
+	ilvlState = "noaddon",
+	outdated = false,
+})
+check("peer missing omits Sync", (peerMissing.ilvlHint or ""):find("Sync", 1, true) == nil)
+S.lootMethod = { 2, 0, nil }
+
+-- Controller focus reaches the same tooltip: a pad-focused row runs SetHot(true) through
+-- UIStyle.Interactive, exactly as the pointer does.
+do
+	local padRow = CreateFrame("Frame")
+	rows.buildRow(padRow)
+	ns.UIStyle.Interactive(padRow, function() end)
+	rows.bindRow(padRow, {
+		name = "Dora-Realm",
+		ip = 0,
+		tickets = 100,
+		ilvlCur = nil,
+		ilvlMax = nil,
+		ilvlState = "noaddon",
+		outdated = false,
+	}, nil, 400)
+	padRow.padFocused = true
+	padRow:SetHot(true)
+	local shown = table.concat(GameTooltip.lines, "|")
+	check("pad focus shows the headline", shown:find("iLvl: no reply yet", 1, true) ~= nil)
+	check("pad focus shows the cause", shown:find("has not answered", 1, true) ~= nil)
+	padRow:SetHot(false)
+	check("leaving pad focus hides the tooltip", GameTooltip.visible == false)
+end
 check("name clip keeps reserve", missingRow.name.text ~= nil)
 
 S.realPrint("test_ilvl_rows ok\n")

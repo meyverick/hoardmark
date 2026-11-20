@@ -85,14 +85,22 @@ function chipgrid.summary(list, empty, limit)
 	return table.concat(names, ", ")
 end
 
--- entries: { { key, label, atlas? } }. opts: width, rows (visible), onToggle(key, selectedList).
+-- Shared column width so rows never drift from the chips (DRY).
+function chipgrid.columnWidth(width)
+	return math.max(72, math.floor((width - chipgrid.GAP * (chipgrid.COLUMNS - 1)) / chipgrid.COLUMNS))
+end
+
+-- entries: { { key, label, atlas? } }. opts: width, rows (visible), onToggle(key, selectedList),
+-- isOn(selected, key), toggle(selected, key).
 function chipgrid.create(parent, entries, opts)
 	local grid = CreateFrame("Frame", nil, parent)
 	grid.chips, grid.selected, grid.offset = {}, {}, 0
 	grid.visibleRows, grid.width = opts.rows or 3, opts.width
+	grid.isOn = opts.isOn or chipgrid.has
+	grid.toggle = opts.toggle or chipgrid.toggle
 	for index, entry in ipairs(entries) do
 		local button = UIStyle.CreateButton(grid, entry.label, 80, function()
-			grid.selected = chipgrid.toggle(grid.selected, entry.key)
+			grid.selected = grid.toggle(grid.selected, entry.key)
 			grid:Paint()
 			if opts.onToggle then
 				opts.onToggle(entry.key, grid.selected)
@@ -131,8 +139,7 @@ function chipgrid.create(parent, entries, opts)
 	end
 	function grid:Paint()
 		local step = UIStyle.Size("target") + chipgrid.GAP
-		local chipWidth =
-			math.max(72, math.floor((self.width - chipgrid.GAP * (chipgrid.COLUMNS - 1)) / chipgrid.COLUMNS))
+		local chipWidth = chipgrid.columnWidth(self.width)
 		for index, button in ipairs(self.chips) do
 			local column, row = chipgrid.cell(index, chipgrid.COLUMNS)
 			local visible = row >= self.offset and row < self.offset + self.visibleRows
@@ -146,7 +153,7 @@ function chipgrid.create(parent, entries, opts)
 				column * (chipWidth + chipgrid.GAP),
 				-(row - self.offset) * step
 			)
-			local on = chipgrid.has(self.selected, button.key)
+			local on = self.isOn(self.selected, button.key)
 			button.band:SetShown(on)
 			button.label:SetText(on and ("[x] " .. button.labelText) or button.labelText)
 			local a1 = on and 1 or 0.72

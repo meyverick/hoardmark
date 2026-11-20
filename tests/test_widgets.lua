@@ -400,33 +400,7 @@ do
 	assert(fbar.spark.atlas == nil, "spark keeps flat art as fallback")
 	_G.C_Texture = savedTex
 end
--- FitButton: width follows the label between a floor and a ceiling; the ceiling shrinks the font.
-do
-	local function fake(text)
-		local label = { text = text, font = "base" }
-		function label:GetStringWidth()
-			return #self.text * (self.font == "base" and 6 or 4)
-		end
-		function label:SetFontObject(font)
-			self.font = font == U.ROLES.small and "small" or "base"
-		end
-		return {
-			label = label,
-			SetWidth = function(self, w)
-				self.width = w
-			end,
-		}
-	end
-	local pad = U.BUTTON_PAD
-	local short = fake("Start")
-	assert(U.FitButton(short, 124, 220) == 124 and short.width == 124, "short label keeps the floor")
-	local mid = fake("Start Queue (12)")
-	assert(U.FitButton(mid, 124, 220) == 16 * 6 + 2 * pad and mid.width == 144, "label plus padding sets the width")
-	local long = fake(("x"):rep(60))
-	assert(U.FitButton(long, 124, 220) == 220 and long.label.font == "small", "ceiling caps and shrinks the font")
-	long.label.text = "Start"
-	assert(U.FitButton(long, 124, 220) == 124 and long.label.font == "base", "shorter label restores floor and font")
-end
+-- FitButton (width, state fonts) is covered by tests/test_fitbutton.lua.
 for _, k in ipairs(SAVED_KEYS) do
 	_G[k] = saved[k]
 end

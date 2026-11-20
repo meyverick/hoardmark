@@ -265,6 +265,48 @@ return function(S, newFrame)
 			end
 		elseif template == "WowScrollBoxList" then
 			setupScrollBox(frame)
+		elseif template == "WowStyle1DropdownTemplate" then
+			-- The menu API a DropdownButton adds to a plain button (focus opens it through these).
+			frame.SetMenuOpen = function(s, open)
+				s._menuOpen = open == true
+			end
+			frame.IsMenuOpen = function(s)
+				return s._menuOpen == true
+			end
+			-- DropdownSelectionTextMixin:OverrideText paints the label at once and keeps selections
+			-- from replacing it; the stub records it as the dropdown's text.
+			frame.OverrideText = function(s, text)
+				s.defaultText, s.overridden = text, true
+			end
+			frame.SetupMenu = function(s, generator)
+				s._menuGenerator = generator
+				s.GenerateMenu = function(self)
+					local rec = { titles = {}, boxes = {} }
+					function rec:SetTag(tag)
+						self.tag = tag
+					end
+					function rec:CreateTitle(title)
+						self.titles[#self.titles + 1] = title
+						return { title = title }
+					end
+					function rec:CreateCheckbox(label, isChecked, onToggle, key)
+						local box = { label = label, key = key, isChecked = isChecked, onToggle = onToggle }
+						function box:SetSelectionIgnored()
+							self.ignored = true
+						end
+						self.boxes[#self.boxes + 1] = box
+						return box
+					end
+					function rec:CreateRadio(label, isChecked, onSelect, key)
+						self.boxes[#self.boxes + 1] =
+							{ label = label, key = key, isChecked = isChecked, onToggle = onSelect }
+						return self.boxes[#self.boxes]
+					end
+					self._menu = rec
+					generator(self, rec)
+				end
+				s.GenerateMenu(s)
+			end
 		end
 	end
 end

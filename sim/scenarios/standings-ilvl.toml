@@ -36,6 +36,18 @@ kind = "user"
 item_level = 500.0
 addons = ["SimShim", "Hoardmark"]
 
+[[clients]]
+name = "Meyverick"
+class = "WARRIOR"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+
+[[clients]]
+name = "Wmwmwmwmwmwm"
+class = "DRUID"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+
 [[steps]]
 action = "advance"
 seconds = 3.0
@@ -69,6 +81,21 @@ seconds = 2.0
 action = "snapshot"
 client = "Host"
 name = "standings-synced"
+
+# Hover a no-reply row (Meyverick never reports a level): the tooltip names the cause.
+[[steps]]
+action = "hover"
+client = "Host"
+path = "HoardmarkTool.standings.list.row4"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings-tooltip"
 
 # Verify pulls versions from the manifests the clients run.
 [[steps]]

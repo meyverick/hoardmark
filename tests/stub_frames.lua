@@ -254,6 +254,7 @@ end
 local RECORD = {
 	SetValue = "barValue",
 	SetWidth = "width",
+	SetWordWrap = "wordWrap",
 	SetHeight = "height",
 	SetFrameLevel = "frameLevel",
 	SetFrameStrata = "frameStrata",

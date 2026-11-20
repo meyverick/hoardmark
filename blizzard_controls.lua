@@ -34,6 +34,7 @@ end
 function UIStyle.CreateDropdown(parent, width, opts)
 	opts = opts or {}
 	local dd = CreateFrame("DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
+	dd.menuToggle = true -- the focus manager opens a dropdown through SetMenuOpen, not Click
 	dd:SetSize(width, math.max(Size("target"), 28))
 	if dd.SetDefaultText and opts.defaultText then
 		dd:SetDefaultText(opts.defaultText)
@@ -70,6 +71,78 @@ function UIStyle.CreateDropdown(parent, width, opts)
 	end
 	function dd:SelectKey(key)
 		applyChoice(key)
+	end
+	return dd
+end
+
+function UIStyle.CreateCheckDropdown(parent, width, opts)
+	opts = opts or {}
+	local dd = CreateFrame("DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
+	dd.menuToggle = true -- the focus manager opens a dropdown through SetMenuOpen, not Click
+	dd:SetSize(width, math.max(Size("target"), 28))
+	UIStyle.AttachHoverGlow(dd, opts)
+	UIStyle.Interactive(dd, function(self, hot)
+		if self.hoverGlow then
+			self.hoverGlow:SetMult(self:IsEnabled() and hot or 0)
+		end
+	end)
+	local function currentText()
+		if opts.defaultText then
+			return opts.defaultText() or ""
+		end
+		return ""
+	end
+	-- The label is ours alone: OverrideText paints it at once and stops selection text from replacing it
+	-- (SetDefaultText keeps showing a text an earlier selection update already set, MenuTemplates.lua:783).
+	local function paintText()
+		local text = currentText()
+		if dd.OverrideText then
+			dd:OverrideText(text)
+		elseif dd.SetDefaultText then
+			dd:SetDefaultText(text)
+		end
+	end
+	local function applyToggle(key)
+		if opts.onToggle then
+			opts.onToggle(key)
+		end
+		dd:Refresh()
+		UIStyle.Play("click")
+	end
+	local guardedToggle = UIStyle.Guard(function(key)
+		applyToggle(key)
+	end)
+	if dd.SetupMenu then
+		dd:SetupMenu(function(_, rootDescription)
+			if opts.tag and rootDescription.SetTag then
+				rootDescription:SetTag(opts.tag)
+			end
+			for _, group in ipairs(opts.groups and opts.groups() or {}) do
+				if rootDescription.CreateTitle then
+					rootDescription:CreateTitle(group.title)
+				end
+				for _, item in ipairs(group.items or {}) do
+					local box = rootDescription:CreateCheckbox(item.label, function(data)
+						return opts.isChecked and opts.isChecked(data or item.key)
+					end, function(data)
+						guardedToggle(data or item.key)
+					end, item.key)
+					if box and box.SetSelectionIgnored then
+						box:SetSelectionIgnored()
+					end
+				end
+			end
+		end)
+	end
+	paintText()
+	-- Repaint the label; rebuild the menu only while it is closed. An open menu keeps its frames and its
+	-- checkboxes re-read their state through the Refresh response (a closed menu is rebuilt on open and
+	-- here, so its groups follow the class chips).
+	function dd:Refresh()
+		paintText()
+		if self.GenerateMenu and not (self.IsMenuOpen and self:IsMenuOpen()) then
+			self:GenerateMenu()
+		end
 	end
 	return dd
 end

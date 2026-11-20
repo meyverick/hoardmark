@@ -54,6 +54,43 @@ path = "HoardmarkTool.rail.create"
 action = "advance"
 seconds = 0.5
 
+# Force repeated refreshes with nothing queued: open and close loot twice.
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot"
+
+[[steps]]
+action = "advance"
+seconds = 0.2
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019"
+
+[[steps]]
+action = "advance"
+seconds = 0.2
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot"
+
+[[steps]]
+action = "advance"
+seconds = 0.2
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019"
+
+[[steps]]
+action = "advance"
+seconds = 0.2
+
 [[steps]]
 action = "snapshot"
 client = "Host"

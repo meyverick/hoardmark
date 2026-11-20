@@ -235,7 +235,14 @@ function Manager:Activate()
 	if not control then
 		return
 	end
-	if control.Click and control:IsEnabled() then
+	if control.menuToggle and control.SetMenuOpen and control:IsEnabled() then
+		-- A dropdown opens on mouse down (DropdownButton.xml), which Click does not run: toggle its menu.
+		-- UIStyle.CreateDropdown and CreateCheckDropdown mark theirs with menuToggle.
+		if control.PressFeedback then
+			control:PressFeedback()
+		end
+		control:SetMenuOpen(not control:IsMenuOpen())
+	elseif control.Click and control:IsEnabled() then
 		if control.PressFeedback then
 			control:PressFeedback()
 		end

@@ -1,5 +1,4 @@
--- test_tagpanel_rules.lua -- the editor rows beyond the chips: spec chips per class, the collectible
--- cycle, and the recipe switch. Every control is a plain button, reachable without typing.
+-- test_tagpanel_rules.lua -- the editor control row: spec dropdown, Item check, Recipe check.
 local S = assert(loadfile("tests/stub.lua"))()
 
 local function check(label, ok)
@@ -11,9 +10,41 @@ end
 local ns = S.fullLoad()
 local filter = ns.filter
 
+local WIDTH = 445
+
 local function panel()
 	local host = CreateFrame("Frame", nil, UIParent)
-	return ns.tagpanel.create(host, 486, { rows = 3 })
+	return ns.tagpanel.create(host, WIDTH, { rows = 3 })
+end
+
+local function stubSpecs(mode)
+	if mode == "none" then
+		_G.C_SpecializationInfo, _G.GetSpecializationInfoForClassID = nil, nil
+	elseif mode == "named" then
+		_G.C_SpecializationInfo = {
+			IsSpecSelectionEnabled = function()
+				return true
+			end,
+		}
+		_G.GetSpecializationInfoForClassID = function(classId, index)
+			if classId == 1 and index == 1 then
+				return 101, "Warrior"
+			end
+		end
+	else
+		_G.C_SpecializationInfo = {
+			IsSpecSelectionEnabled = function()
+				return true
+			end,
+		}
+		_G.GetSpecializationInfoForClassID = function(classId, index)
+			local names = { [1] = { "Arms", "Fury", "Protection" }, [8] = { "Arcane", "Fire", "Frost" } }
+			local name = names[classId] and names[classId][index]
+			if name then
+				return classId * 100 + index, name
+			end
+		end
+	end
 end
 
 -- Item check: a button cycles None, Mount, Toy, Heirloom, None and the summary follows.
@@ -31,7 +62,7 @@ check("then Wearable now", p.collect == "wear" and p.collectBtn.label.text == "I
 p.collectBtn:Click()
 check("and back to None", p.collect == nil and p:GetFilter().collect == nil)
 p:SetEditable(false)
-check("locked while editing is off", p.collectBtn.enabled == false)
+check("locked while editing is off", p.collectBtn.enabled == false and p.specDrop.enabled == false)
 p:SetEditable(true)
 
 -- Set restores carried rules; unrestricted filters round trip.
@@ -61,50 +92,162 @@ check(
 	p.recipeBtn.label.text == "Recipe check: On" and p:GetFilter().recipe.spell == 9
 )
 
--- Spec chips: absent without a client spec list, present per class with one.
-check("no spec list hides the spec row", p.specClass:IsShown() == false and #p.specClasses == 0)
-_G.GetSpecializationInfoForClassID = function(classId, index)
-	local names = { [1] = { "Arms", "Fury", "Protection" }, [8] = { "Arcane", "Fire", "Frost" } }
-	local name = names[classId] and names[classId][index]
-	if name then
-		return classId * 100 + index, name
+-- Spec dropdown: hidden with no spec list.
+stubSpecs("none")
+local hidden = panel()
+check("hidden with no spec list", hidden.specDrop:IsShown() == false)
+
+-- A saved filter naming specs survives a hidden dropdown: kept, read back, and named in the summary.
+hidden:Set({ specs = { "Warrior:Arms" }, professions = {} }, "")
+check("saved spec keys survive a hidden dropdown", hidden:GetFilter().specs[1] == "Warrior:Arms")
+check("the dropdown stays hidden with saved spec keys", hidden.specDrop:IsShown() == false)
+check("the summary still names the saved spec", hidden.summary.text:find("Warrior Arms", 1, true) ~= nil)
+hidden:Set(ns.filter.empty(), "")
+
+-- Hidden with a class-named entry.
+stubSpecs("named")
+local named = panel()
+check("hidden with a class-named entry", named.specDrop:IsShown() == false)
+
+-- Shown with real specs.
+stubSpecs("full")
+local q = panel()
+check("shown with Arms Fury Protection", q.specDrop:IsShown() == true)
+
+-- Select a class and disabled with none selected.
+check("Select a class and disabled", q.specDrop.defaultText == "Select a class" and q.specDrop.enabled == false)
+
+-- Selecting Warrior shows All Specs and a Warrior group.
+q.specs.chips[1]:Click()
+check("selecting Warrior shows All Specs", q.specDrop.defaultText == "All Specs" and q.specDrop.enabled == true)
+local hasWarrior, armsLabel = false, nil
+for _, box in ipairs(q.specDrop._menu.boxes) do
+	if box.key == "Warrior:Arms" then
+		hasWarrior, armsLabel = true, box.label
 	end
 end
-local q = panel()
-check("a spec list shows the row for its classes", q.specClass:IsShown() == true and #q.specClasses == 2)
-check("the cycler names the first class", q.specClass.label.text == "Specs: Warrior")
-check("only that class's chips show", q.specGrids.WARRIOR:IsShown() and not q.specGrids.MAGE:IsShown())
-q.specGrids.WARRIOR.chips[1]:Click()
-check("a spec chip writes a Class:Spec key", q:GetFilter().specs[1] == "Warrior:Arms")
-q.specClass:Click()
+check("Warrior group lists Arms", hasWarrior and armsLabel == "Arms")
+-- Selecting Mage too shows Arcane Fire Frost.
+q.specs.chips[7]:Click()
+local mageCount = 0
+for _, box in ipairs(q.specDrop._menu.boxes) do
+	if box.key:match("^Mage:") then
+		mageCount = mageCount + 1
+	end
+end
+check("Mage lists Arcane Fire Frost", mageCount == 3)
+-- Deselect Mage again so the narrowing checks see Warrior alone.
+q.specs.chips[7]:Click()
+
+-- Checking Arms writes Warrior:Arms and no Warrior:All.
+local armsBox = nil
+for _, box in ipairs(q.specDrop._menu.boxes) do
+	if box.key == "Warrior:Arms" then
+		armsBox = box
+	end
+end
+armsBox.onToggle("Warrior:Arms")
 check(
-	"the cycler moves to the next class",
-	q.specClass.label.text == "Specs: Mage" and q.specGrids.MAGE:IsShown() and not q.specGrids.WARRIOR:IsShown()
+	"checking Arms narrows",
+	(function()
+		local keys = q:GetFilter().specs
+		return #keys == 1 and keys[1] == "Warrior:Arms"
+	end)()
 )
-q.specGrids.MAGE.chips[2]:Click()
-local keys = q:GetFilter().specs
-check("both classes' spec keys are kept", #keys == 2 and keys[1] == "Mage:Fire" and keys[2] == "Warrior:Arms")
-q:Set({ specs = { "Warrior:Fury" }, professions = {} }, "")
-q.specClassIndex = 1
-ns.tagpanelRules.showSpecGrid(q)
+check("dropdown reads the spec name", q.specDrop.defaultText == "Arms")
+
+-- Unchecking restores Warrior:All.
+armsBox = nil
+for _, box in ipairs(q.specDrop._menu.boxes) do
+	if box.key == "Warrior:Arms" then
+		armsBox = box
+	end
+end
+armsBox.onToggle("Warrior:Arms")
 check(
-	"Set shows a saved spec key on its chip",
-	q.specGrids.WARRIOR.chips[2].band.shown ~= false and q:GetFilter().specs[1] == "Warrior:Fury"
+	"unchecking restores All",
+	(function()
+		local keys = q:GetFilter().specs
+		return #keys == 1 and keys[1] == "Warrior:All"
+	end)()
 )
-local ctrls = ns.tagpanel.controls(q)
+check("dropdown reads All Specs", q.specDrop.defaultText == "All Specs")
+
+-- Clearing the Warrior chip removes its keys.
+q.specs.chips[1]:Click()
+check("clearing chip removes keys", #q:GetFilter().specs == 0)
 check(
-	"focus order: class chips, spec cycler and chips, profession chips, collectible, note",
-	ctrls[10] == q.specClass
-		and ctrls[11] == q.specGrids.WARRIOR.chips[1]
-		and ctrls[#ctrls] == q.note
-		and ctrls[#ctrls - 1] == q.collectBtn
+	"no Warrior group after clear",
+	(function()
+		for _, box in ipairs(q.specDrop._menu.boxes) do
+			if box.key:match("^Warrior:") then
+				return false
+			end
+		end
+		return true
+	end)()
 )
-_G.GetSpecializationInfoForClassID = nil
+
+-- Control row slots are columnWidth wide at columns 1, 2, 3.
+local col = ns.chipgrid.columnWidth(WIDTH)
+local r = panel()
+r.specs.chips[1]:Click()
+local function slotX(control)
+	local _, _, _, x = control:GetPoint(1)
+	return x
+end
+check("dropdown slot width", r.specDrop:GetWidth() == col)
+check("Item check slot width", r.collectBtn:GetWidth() == col)
+check("slots at columns 1 2 3", slotX(r.specDrop) == 0 and slotX(r.collectBtn) == col + 4)
+r:Set(filter.empty(), "", 900002)
+check("Recipe slot width", r.recipeBtn:GetWidth() == col and slotX(r.recipeBtn) == 2 * (col + 4))
+
+-- Item check sits in column 1 with no spec list.
+stubSpecs("none")
+local solo = panel()
+check("Item check in column 1 alone", solo.specDrop:IsShown() == false and slotX(solo.collectBtn) == 0)
+stubSpecs("full")
+
+-- Focus order matches 2.5: class chips, profession chips, dropdown, Item, Recipe, note.
+local f = panel()
+f.specs.chips[1]:Click()
+f:Set(filter.empty(), "", 900002)
+local ctrls = ns.tagpanel.controls(f)
+check("nine class chips first", ctrls[1] == f.specs.chips[1] and ctrls[9] == f.specs.chips[9])
+check("profession chips next", ctrls[10] == f.professions.chips[1] and ctrls[18] == f.professions.chips[9])
+check(
+	"dropdown then checks then note",
+	ctrls[19] == f.specDrop and ctrls[20] == f.collectBtn and ctrls[21] == f.recipeBtn and ctrls[22] == f.note
+)
+
+-- Controller: PAD1 on the focused dropdown opens its menu through the menu API (a dropdown opens on
+-- mouse down, which Click does not run), and the same press closes it again.
+do
+	f:Set({ specs = { "Warrior:All" }, professions = {} }, "")
+	local fm = ns.UIFocus.New(CreateFrame("Frame", nil, UIParent))
+	fm:AddZone("tags", ns.tagpanel.controls(f))
+	check("the dropdown is enabled with a class selected", f.specDrop.enabled == true)
+	fm:Focus(f.specDrop)
+	fm:Activate()
+	check("PAD1 opens the dropdown menu", f.specDrop:IsMenuOpen() == true)
+	fm:Activate()
+	check("PAD1 again closes it", f.specDrop:IsMenuOpen() == false)
+end
+
+-- Height equals the constant sum and covers the note bottom.
+local step = ns.UIStyle.Size("target") + ns.chipgrid.GAP
+local grid = 3 * step - ns.chipgrid.GAP
+local expected = 14 + grid + 4 + 10 + 2 + grid + 4 + step + 4 + ns.UIStyle.Size("target")
+check("height equals constant sum", ns.tagpanel.height(3) == expected)
+local _, rel = f.note:GetPoint(1)
+check("note hangs under the control row", rel == f.row)
 
 -- An empty filter says so: open to everyone, Greed off.
+stubSpecs("none")
 local open = panel()
-check("an empty filter reads as open to everyone", open.summary.text == "Open to everyone: Greed is off")
+check("an empty filter reads as open", open.summary.text == "Open to everyone: Greed is off")
 open.collectBtn:Click()
 check("any rule replaces that line", open.summary.text:find("Item check: Mount", 1, true) ~= nil)
+_G.C_SpecializationInfo, _G.GetSpecializationInfoForClassID = nil, nil
 
 S.realPrint("test_tagpanel_rules ok")

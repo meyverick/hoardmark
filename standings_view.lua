@@ -12,32 +12,6 @@ local view = {
 }
 ns.standingsView = view
 
-local NUM_COLS = {
-	{ "tickets", "Tickets", 60, 10, 0 },
-	{ "ip", "IP", 54, 10, 68 },
-	{ "ilvl", "iLvl", 86, 10, 130 },
-}
-
-local SORT_COLS = {
-	{ key = "tickets", label = "Tickets" },
-	{ key = "ip", label = "IP" },
-	{ key = "ilvlCur", label = "iLvl: current" },
-	{ key = "ilvlMax", label = "iLvl: max" },
-	{ key = "name", label = "Name" },
-}
-local SORT_DIRS = {
-	{ key = "desc", label = "Descending" },
-	{ key = "asc", label = "Ascending" },
-}
-local SORT_COL_LABEL = {
-	tickets = "Tickets",
-	ip = "IP",
-	ilvlCur = "iLvl: current",
-	ilvlMax = "iLvl: max",
-	name = "Name",
-}
-local SORT_DIR_LABEL = { desc = "Descending", asc = "Ascending" }
-
 local function canEdit()
 	return ns.canHost() and not ns.mut.drawOpen() and not (ns.session and ns.session.loading)
 end
@@ -48,7 +22,7 @@ local function listWidth()
 		return 320
 	end
 	local w = page.list:GetWidth()
-	return (w and w > 40) and (w - 20) or (ns.canHost() and 340 or 680)
+	return (w and w > 40) and (w - 16 - 8) or (ns.canHost() and 340 or 680)
 end
 
 function view.select(target)
@@ -58,15 +32,6 @@ end
 
 function view.items()
 	return srows.sort(srows.build(srows.presentNames()), view.sort.key, view.sort.dir)
-end
-
-local function updateSortDrops(page)
-	if page.sortColDrop and page.sortColDrop.SetDefaultText then
-		page.sortColDrop:SetDefaultText(SORT_COL_LABEL[view.sort.key] or "Tickets")
-	end
-	if page.sortDirDrop and page.sortDirDrop.SetDefaultText then
-		page.sortDirDrop:SetDefaultText(SORT_DIR_LABEL[view.sort.dir] or "Descending")
-	end
 end
 
 local function resolveSelection(items)
@@ -88,6 +53,7 @@ function view.layout()
 	if not (page and page.tableWrap) then
 		return
 	end
+	ns.standingsToolbar.anchor(page, ns.canHost())
 	local host = ns.canHost()
 	if page.syncBtn then
 		page.syncBtn:SetShown(host)
@@ -123,53 +89,7 @@ function view.build(page)
 	page.sessionStart:SetPoint("LEFT", page.count, "RIGHT", 12, 0)
 	page.lock = UIStyle.Text(wrap, "small", "bad")
 	page.lock:SetPoint("LEFT", page.sessionStart, "RIGHT", 10, 0)
-	page.sortDirDrop = UIStyle.CreateDropdown(wrap, 108, {
-		defaultText = "Descending",
-		tag = "MENU_LR_SORT_DIR",
-		choices = SORT_DIRS,
-		getSelected = function()
-			return view.sort.dir
-		end,
-		onSelect = function(dir)
-			view.sort.dir = dir
-			view.refresh()
-		end,
-	})
-	page.sortDirDrop:SetPoint("TOPRIGHT", wrap, "TOPRIGHT", 0, 0)
-	page.sortColDrop = UIStyle.CreateDropdown(wrap, 92, {
-		defaultText = "Tickets",
-		tag = "MENU_LR_SORT_COL",
-		choices = SORT_COLS,
-		getSelected = function()
-			return view.sort.key
-		end,
-		onSelect = function(key)
-			view.sort.key = key
-			view.refresh()
-		end,
-	})
-	page.sortColDrop:SetPoint("RIGHT", page.sortDirDrop, "LEFT", -6, 0)
-	page.syncBtn = UIStyle.CreateButton(wrap, "Sync", 52, function()
-		if UIStyle.Locked() then
-			ns.print("not available in combat")
-			return
-		end
-		if ns.ilvl and ns.ilvl.requestSync() then
-			view.refresh()
-		end
-	end)
-	page.syncBtn:SetPoint("RIGHT", page.sortColDrop, "LEFT", -6, 0)
-	page.verifyBtn = UIStyle.CreateButton(wrap, "Verify", 60, function()
-		if UIStyle.Locked() then
-			ns.print("not available in combat")
-			return
-		end
-		if ns.ilvl and ns.ilvl.requestVerify() then
-			view.refresh()
-		end
-	end)
-	page.verifyBtn:SetPoint("RIGHT", page.syncBtn, "LEFT", -6, 0)
-	ns.tool.alignActions(page.sortDirDrop, page.sortColDrop)
+	ns.standingsToolbar.build(page, wrap, view.sort)
 	local header = CreateFrame("Frame", nil, wrap)
 	header:SetHeight(rowH)
 	header:SetPoint("TOPLEFT", wrap, "TOPLEFT", 0, -50)
@@ -181,12 +101,12 @@ function view.build(page)
 	header.title:SetText("Raiders")
 	header.title:SetPoint("LEFT", header, "LEFT", 12, 0)
 	page.header = header
-	for _, col in ipairs(NUM_COLS) do
-		local label = srows.buildHeaderLabel(header, col[2], col[3], col[5], col[4])
-		page["col" .. col[1]] = label
+	for _, col in ipairs(srows.COLUMNS) do
+		local label = srows.buildHeaderLabel(header, col)
+		page["col" .. col.key] = label
 		-- FontStrings take neither mouse nor focus: a bare overlay per header carries
 		-- hover and controller focus into the shared header-tip renderer.
-		local key = col[1]
+		local key = col.key
 		local hit = CreateFrame("Button", nil, header)
 		hit:SetAllPoints(label)
 		UIStyle.Interactive(hit, function() end)
@@ -227,7 +147,7 @@ function view.build(page)
 		end,
 	})
 	view.layout()
-	updateSortDrops(page)
+	ns.standingsToolbar.update(page, view.sort)
 end
 
 function view.onResize()
@@ -258,7 +178,7 @@ function view.refresh()
 		page.lock:SetText(not host and "Read-only (Master Looter only)" or "")
 	end
 	ns.standingsInspector.sync({ focused = focused, host = host, canEdit = canEdit() })
-	updateSortDrops(page)
+	ns.standingsToolbar.update(page, view.sort)
 	if ns.toolfocus then
 		ns.toolfocus.rebuild("standings", true)
 	end

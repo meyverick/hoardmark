@@ -11,11 +11,11 @@ status: stable
 
 ## The tool window (`HoardmarkTool`)
 
-A Blizzard Forever **Track B** `PortraitFrameTemplateNoCloseButton` shell (`InsetFrameTemplate`, external `LargeSideTabButtonTemplate` rail, `PanelDragBarTemplate`, bottom-right `PanelResizeButtonTemplate`, `UIPanelCloseButtonNoScripts`, resting `0.92` alpha). Hosts see five side tabs, everyone else sees three (`Standings`, `Logs`, `Settings`), plus an inline `120ms` cross-faded `Envelope` sub-page inside the same frame.
+A Blizzard Forever **Track B** `PortraitFrameTemplateNoCloseButton` shell (`780x520u`, resizes upward only, never below `780x520u`; `InsetFrameTemplate`, external `LargeSideTabButtonTemplate` rail, `PanelDragBarTemplate`, bottom-right `PanelResizeButtonTemplate`, `UIPanelCloseButtonNoScripts`, resting `0.92` alpha). Hosts see five side tabs, everyone else sees three (`Standings`, `Logs`, `Settings`), plus an inline `120ms` cross-faded `Envelope` sub-page inside the same frame.
 
 | Tab | For | What it does |
 | --- | --- | --- |
-| Create (host) | Staging | Scrollable loot-window rows (`WowScrollBoxList`), rarity item socket, the item filter editor (3x3 icon-backed class and profession pills, per-class spec chips when the client lists specs, a collectible choice, a recipe switch for recipe items, a `Default` or `Customized` badge), 42-char note, queue controls (row click edits, `x` removes) |
+| Create (host) | Staging | Scrollable loot-window rows (`WowScrollBoxList`), rarity item socket, the item filter editor (3x3 icon-backed class and profession pills, one control row with the spec dropdown plus Item and Recipe checks, a collectible choice, a recipe switch for recipe items, a `Default` or `Customized` badge; select class chips then narrow a class in the dropdown, which reads `Select a class` with none selected and `All Specs` with none checked, and shows only when the guard `C_SpecializationInfo.IsSpecSelectionEnabled` lists a real spec), 42-char note, queue controls (row click edits, `x` removes) |
 | Config (host) | Templates | Split item list (`WowScrollBoxList`, rows rest brown and hover blue) + saved template editor (`Save`, `Forget`) |
 | Standings | Everyone | Resizable split table (`Raider`, `iLvl`, `IP`, `Tickets`, plus session start) + right-hand Master Looter Inspector (1-pane wide table for peers) |
 | Logs | Everyone | Responsive `WowScrollBoxList` (`200` sealed entries, `PAD3` filter cycling, Live / Archive toggle) |
@@ -44,7 +44,7 @@ Each non-host client automatically replays every `CLOSE` audit record (winner fr
 | Command | Does |
 | --- | --- |
 | `/hoardmark` / `/hoardmark open` | Open the tool window |
-| `/hoardmark start` | Start the next queued draw (locked with a named reason unless the queue is non-empty and everyone is out of combat and connected) |
+| `/hoardmark start` | Start the next queued draw (locked with a named reason unless the queue is non-empty and everyone is out of combat and connected; `Start` reads in the disabled colour until an item is queued and the all-clear gate passes) |
 | `/hoardmark show`, `/hoardmark hide` | Show or tuck away every window |
 | `/hoardmark resume <reason>` | Master Looter: resume a stuck combat freeze after `30s` |
 

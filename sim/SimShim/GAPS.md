@@ -15,7 +15,7 @@ spec queries (`C_SpecializationInfo`, `GetSpecializationInfoForClassID`), and th
 queries come from the simulator, answering from the per-client `spec`, `professions`, `known_spells`, and
 `collected` fields, the item `collectible` kind, and the scenario `class_specs` table. Also closed: `IsInGuild`
 and `GetGuildInfo` now come from the simulator (answering guildless as a named approximation below; `GetGuildInfo`
-stand-in removed from `shim.lua`).
+stand-in removed from `shim.lua`). The new `ui-layout.toml` and `ui-layout-nospec.toml` scenarios declare `class_specs` (including the class-named entry case), carrying no new shim data.
 
 ## Approximations (class C)
 

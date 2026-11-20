@@ -15,6 +15,7 @@ motion.lua
 palette.lua
 layout.lua
 widgets.lua
+button_fit.lua
 widgets_more.lua
 blizzard_controls.lua
 scrolllist.lua
@@ -67,15 +68,18 @@ toolwindow.lua
 toolwindow_focus.lua
 standings_confirm.lua
 standings_inspector.lua
+standings_toolbar.lua
 standings_view.lua
 logs_view.lua
 chipgrid.lua
+tagpanel_specs.lua
 tagpanel_rules.lua
 tagpanel.lua
 tooltips.lua
 create_rows.lua
 create_panes.lua
 create_view.lua
+create_focus.lua
 config_view.lua
 importexport_view.lua
 minimap.lua

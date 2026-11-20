@@ -8,8 +8,8 @@ local UIStyle = ns.UIStyle
 local tool = {
 	WIDTH = 780,
 	HEIGHT = 520,
-	MIN_WIDTH = 640,
-	MIN_HEIGHT = 460,
+	MIN_WIDTH = 780, -- equals WIDTH: window never resizes below its default size
+	MIN_HEIGHT = 520, -- equals HEIGHT: window never resizes below its default size
 	TAB_WIDTH = 56,
 	DEFAULT_POS = { point = "LEFT", x = 32, y = 0 },
 	TABS = {

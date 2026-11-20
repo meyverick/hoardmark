@@ -2,7 +2,7 @@
 
 local ns = _G.Hoardmark
 
-local PAD_LEFT, PAD_RIGHT = 10, 10
+local PAD_LEFT = 10
 local ROLE_ATLAS = {
 	TANK = "groupfinder-icon-role-large-tank",
 	HEALER = "groupfinder-icon-role-large-heal",
@@ -13,6 +13,16 @@ local rows = {
 	-- Per-column starting direction: Raider ascending, the numbers descending (Tickets first by default).
 	START_DIR = { name = "asc", ip = "desc", tickets = "desc", ilvlCur = "desc", ilvlMax = "desc" },
 	DEFAULT_SORT = { key = "tickets", dir = "desc" },
+	-- One column table for cells and headers (D7): Tickets 50 wide at 10 from the
+	-- right, IP 44 at 68, iLvl 80 at 120; the name starts 32 from the left and the
+	-- numbers reserve 208, so the name region is the row width minus 240.
+	NAME_LEFT = 32,
+	NAME_RESERVE = 208,
+	COLUMNS = {
+		{ key = "tickets", label = "Tickets", width = 50, offset = 10 },
+		{ key = "ip", label = "IP", width = 44, offset = 68 },
+		{ key = "ilvl", label = "iLvl", width = 80, offset = 120 },
+	},
 }
 ns.standingsRows = rows
 
@@ -142,12 +152,21 @@ rows.HEADER_TIPS = {
 	},
 }
 
+-- Explicit name room for a row width (D7): never negative, so a zero room shows "...".
+function rows.nameRoom(rowWidth)
+	return math.max(0, (rowWidth or 0) - rows.NAME_LEFT - rows.NAME_RESERVE)
+end
+
 local function clipName(fs, text, maxW)
 	fs:SetText(text)
-	if not (fs.GetStringWidth and maxW and maxW > 12) then
+	if not (fs.GetStringWidth and maxW) then
 		return
 	end
 	if (fs:GetStringWidth() or 0) <= maxW then
+		return
+	end
+	if maxW <= 12 then
+		fs:SetText("...")
 		return
 	end
 	local lo, hi, best = 1, #text, "..."
@@ -175,15 +194,13 @@ function rows.buildRow(row)
 	row.roleIcon:SetPoint("LEFT", row, "LEFT", PAD_LEFT, 0)
 	row.roleIcon:Hide()
 	row.name = UIStyle.Text(row, "body")
-	row.name:SetPoint("LEFT", row, "LEFT", PAD_LEFT + 22, 0)
-	row.name:SetPoint("RIGHT", row, "RIGHT", -234, 0)
+	row.name:SetPoint("LEFT", row, "LEFT", rows.NAME_LEFT, 0)
 	row.name:SetJustifyH("LEFT")
-	row.ip = UIStyle.Number(row, 54, "text")
-	row.tickets = UIStyle.Number(row, 60, "voice")
-	row.ilvl = UIStyle.Number(row, 86, "text")
-	row.tickets:SetPoint("RIGHT", row, "RIGHT", -PAD_RIGHT, 0)
-	row.ip:SetPoint("RIGHT", row, "RIGHT", -78, 0)
-	row.ilvl:SetPoint("RIGHT", row, "RIGHT", -140, 0)
+	row.name:SetWordWrap(false)
+	for _, col in ipairs(rows.COLUMNS) do
+		row[col.key] = UIStyle.Number(row, col.width, col.key == "tickets" and "voice" or "text")
+		row[col.key]:SetPoint("RIGHT", row, "RIGHT", -col.offset, 0)
+	end
 	row.waitMark = row:CreateTexture(nil, "OVERLAY")
 	row.waitMark:SetSize(16, 16)
 	row.waitMark:SetPoint("CENTER", row.ilvl, "CENTER", 0, 0)
@@ -207,6 +224,9 @@ function rows.buildRow(row)
 			if self.ilvlLine then
 				GameTooltip:AddLine(self.ilvlLine)
 			end
+			if self.ilvlHint then
+				GameTooltip:AddLine(self.ilvlHint, nil, nil, nil, true)
+			end
 			GameTooltip:Show()
 		else
 			GameTooltip:Hide()
@@ -225,16 +245,21 @@ function rows.bindRow(row, item, selectedTarget, rowWidth)
 			.. " / "
 			.. string.format("%.2f", item.ilvlMax)
 			.. (item.outdated and " (addon outdated)" or "")
+		row.ilvlHint = nil
 	elseif item.ilvlState == "waiting" then
 		row.ilvl:SetText("")
 		row.waitMark:Show()
 		row.noAddonMark:Hide()
-		row.ilvlLine = "iLvl: waiting for data"
+		row.ilvlLine = "iLvl: not reported yet"
+		row.ilvlHint = "Hoardmark is present but has sent no item level."
+			.. ((ns.canHost and ns.canHost()) and " Sync asks again." or "")
 	else
 		row.ilvl:SetText("")
 		row.waitMark:Hide()
 		row.noAddonMark:Show()
-		row.ilvlLine = "iLvl: no addon reply"
+		row.ilvlLine = "iLvl: no reply yet"
+		row.ilvlHint = "Hoardmark has not answered for this member. It may not be installed."
+			.. ((ns.canHost and ns.canHost()) and " Sync asks again." or "")
 	end
 	row.outBadge:SetShown(item.ilvlState == "ok" and item.outdated == true)
 	local token = ns.senderToken(item.name)
@@ -248,7 +273,9 @@ function rows.bindRow(row, item, selectedTarget, rowWidth)
 		row.roleIcon:Hide()
 	end
 	local UIStyle = ns.UIStyle
-	clipName(row.name, rows.displayName(item.name), math.max(54, (rowWidth or row:GetWidth() or 320) - 266))
+	local room = rows.nameRoom(rowWidth or row:GetWidth() or 320)
+	row.name:SetWidth(room)
+	clipName(row.name, rows.displayName(item.name), room)
 	row.name:SetTextColor(UIStyle.Class(class))
 	row.ip:SetText(tostring(item.ip))
 	row.tickets:SetText(tostring(item.tickets))
@@ -262,11 +289,11 @@ function rows.bindRow(row, item, selectedTarget, rowWidth)
 	end
 end
 
-function rows.buildHeaderLabel(header, title, width, rightDist, rightInset)
+function rows.buildHeaderLabel(header, col)
 	local label = ns.UIStyle.Text(header, "small", "dim")
-	label:SetWidth(width)
-	label:SetPoint("RIGHT", header, "RIGHT", -(rightDist + (rightInset or PAD_RIGHT)), 0)
+	label:SetWidth(col.width)
+	label:SetPoint("RIGHT", header, "RIGHT", -col.offset, 0)
 	label:SetJustifyH("CENTER")
-	label:SetText(title)
+	label:SetText(col.label)
 	return label
 end

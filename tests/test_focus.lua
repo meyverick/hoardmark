@@ -196,6 +196,22 @@ actFm:Focus(field)
 actFm:Activate()
 assert(focused, "a text field takes focus")
 
+-- A dropdown opens through its menu API: it opens on mouse down, which Click does not run.
+local drop, menuOpen = control("drop"), false
+drop.menuToggle = true -- how UIStyle.CreateDropdown marks its dropdowns
+function drop:SetMenuOpen(open)
+	menuOpen = open
+end
+function drop:IsMenuOpen()
+	return menuOpen
+end
+local dropFm = manager({ { name = "main", controls = { drop } } })
+dropFm:Focus(drop)
+dropFm:Activate()
+assert(menuOpen == true and (drop.clicks or 0) == 0, "Activate opens a dropdown's menu without Click")
+dropFm:Activate()
+assert(menuOpen == false, "Activate again closes the menu")
+
 local empty, emptyWindow = manager({})
 assert(empty:Open() == true and emptyWindow.pad == true, "Open with no zones does not error")
 

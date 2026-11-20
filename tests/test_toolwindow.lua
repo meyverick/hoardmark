@@ -24,6 +24,17 @@ local ns = client(true)
 local tool = ns.tool
 local window = tool.window
 check("Track B dimensions are 780x520", window:GetWidth() == 780 and window:GetHeight() == 520)
+check("minimum equals default 780x520", tool.MIN_WIDTH == 780 and tool.MIN_HEIGHT == 520)
+check("resize bounds report 780x520", window.resize._bounds[1] == 780 and window.resize._bounds[2] == 520)
+do
+	local save = { w = 640, h = 460 }
+	local probe = ns.UIStyle.CreateWindow("HoardmarkProbeMin", 780, 520, "Probe", save, nil, {
+		resizable = true,
+		minWidth = 780,
+		minHeight = 520,
+	})
+	check("saved 640x460 opens at 780x520", probe:GetWidth() == 780 and probe:GetHeight() == 520)
+end
 check(
 	"Track B shell and portrait applied",
 	window.track == "B"

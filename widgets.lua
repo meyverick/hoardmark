@@ -248,14 +248,21 @@ function UIStyle.CreateButton(parent, text, width, onClick, opts)
 		fs:SetText(text or "")
 	end
 	button.label = fs
+	button.normalFont = fs.GetFontObject and fs:GetFontObject() or UIStyle.ROLES.body
 	UIStyle.Interactive(button, function(self, hot)
 		if self.hoverGlow then
 			self.hoverGlow:SetMult(self:IsEnabled() and hot or 0)
 		end
 	end)
 	UIStyle.Pressable(button, button.label)
-	button:HookScript("OnEnable", UIStyle.Repaint1)
-	button:HookScript("OnDisable", UIStyle.Repaint1)
+	local function refit(self)
+		UIStyle.Repaint1(self)
+		if self.fit then
+			UIStyle.FitButton(self, self.fit[1], self.fit[2])
+		end
+	end
+	button:HookScript("OnEnable", refit)
+	button:HookScript("OnDisable", refit)
 	local handler = function(self, ...)
 		if not opts.silent then
 			UIStyle.Play("click")
@@ -266,38 +273,4 @@ function UIStyle.CreateButton(parent, text, width, onClick, opts)
 	end
 	button:SetScript("OnClick", opts.combat and handler or UIStyle.Guard(handler))
 	return button
-end
-
--- Single path for dynamic button labels: keeps native template bookkeeping via
--- button:SetText, then re-seats the label on the shared center baseline. Call this
--- (then FitButton) after every label change instead of touching label:SetText.
-function UIStyle.SetButtonText(button, text)
-	if button.SetText then
-		button:SetText(text or "")
-	end
-	local label = button.label
-	if label and label.SetText then
-		label:SetText(text or "")
-	end
-	if label and label.ClearAllPoints and label.SetPoint then
-		label:ClearAllPoints()
-		label:SetPoint("CENTER", button, "CENTER", 0, 0)
-	end
-end
-
--- Side art of the native button (16) plus breathing room (8) the label must clear on each side.
-UIStyle.BUTTON_PAD = 24
-
--- Size a button to its current label: never under minWidth, never over maxWidth. At the ceiling
--- the label drops to the small role; a shorter label restores the font it started with.
-function UIStyle.FitButton(button, minWidth, maxWidth)
-	local label, room = button.label, maxWidth - 2 * UIStyle.BUTTON_PAD
-	label.baseFont = label.baseFont or (label.GetFontObject and label:GetFontObject()) or UIStyle.ROLES.body
-	label:SetFontObject(label.baseFont)
-	if label:GetStringWidth() > room then
-		label:SetFontObject(UIStyle.ROLES.small)
-	end
-	local width = math.min(maxWidth, math.max(minWidth, label:GetStringWidth() + 2 * UIStyle.BUTTON_PAD))
-	button:SetWidth(width)
-	return width
 end

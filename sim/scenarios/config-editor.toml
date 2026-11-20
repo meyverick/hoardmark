@@ -83,11 +83,43 @@ action = "click"
 client = "Host"
 path = "HoardmarkTool.config.tags.professions.Mining"
 
-# Spec chips of one class, then the collectible choice: every rule is a plain button.
+# Narrow Warrior to Fury through the spec dropdown (the menu entry is reached by its text), then
+# close the menu.
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.config.tags.specGridWarrior.Fury"
+path = "HoardmarkTool.config.tags.specDrop"
+
+[[steps]]
+action = "advance"
+seconds = 0.4
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "UIParent/Button[text=Fury]"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.config.tags.specDrop"
+
+# The control row sits on the chip grid: dropdown, Item check, Recipe check.
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "config-editor-row"
+frame = "HoardmarkTool.config.rightPane"
+zoom = 2
+annotate = true
 
 [[steps]]
 action = "click"

@@ -1,0 +1,188 @@
+# UI layout: Create tab at the default size with the spec dropdown (issue #1).
+#   wow-ui-sim run sim/scenarios/ui-layout.toml --addon sim/SimShim --out <dir> --fail-on-error
+format_version = 1
+seed = 20261119
+start_epoch = 1794918600
+resolution = [1920, 1080]
+
+[class_specs]
+WARRIOR = ["Arms", "Fury", "Protection"]
+MAGE = ["Arcane", "Fire", "Frost"]
+
+[group]
+kind = "raid"
+leader = "Host"
+loot_method = "master"
+master_looter = "Host"
+
+[[clients]]
+name = "Host"
+class = "WARRIOR"
+kind = "user"
+controller = true
+addons = ["SimShim", "Hoardmark"]
+spec = "Fury"
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients]]
+name = "Bob"
+class = "MAGE"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+
+[[steps]]
+action = "advance"
+seconds = 3.0
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.rail.create"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "layout-empty"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.lootList.row1"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specs.Warrior"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specDrop"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "layout-dropdown"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+annotate = true
+
+# Check specs through the open menu. The menu is a parentless popup, so each entry is reached by its
+# text (UIParent/Button[text=Arms]); the dropdown label follows the checked specs: Arms, then 2 Specs,
+# then 3 Specs. A checked entry whose text equals the dropdown's own label would share its path, so
+# the entries are checked in an order that keeps them apart.
+[[steps]]
+action = "click"
+client = "Host"
+path = "UIParent/Button[text=Arms]"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "layout-arms"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "UIParent/Button[text=Fury]"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "layout-two"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "UIParent/Button[text=Protection]"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "layout-three"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+annotate = true
+
+# Close the menu, then take controller input: a pad press switches the window to controller glyphs and
+# the footer legend names the live bindings. Stepping the controller into the window and navigating
+# the Blizzard menu with it are not reachable here (any click, hover, or slash flips the input mode
+# back to the mouse); both stay on the in-game list in wiki/Verification.md.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specDrop"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDDOWN"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "layout-window"
+zoom = 2
+annotate = true
+

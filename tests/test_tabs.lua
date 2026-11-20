@@ -44,6 +44,14 @@ check("clear is hidden on an empty socket", page.clear.shown == false)
 check("empty socket hint", page.hint.text:find("to socket", 1, true) ~= nil)
 check("Create carries no attribution field", page.attribution == nil)
 check("class chip attaches groupfinder-icon-class atlas", page.tags.specs.Warrior.icon ~= nil)
+check(
+	"lock reason hangs under the tag editor",
+	(function()
+		local _, rel1 = page.lock:GetPoint(1)
+		local _, rel2 = page.lock:GetPoint(2)
+		return rel1 == page.tags and rel2 == page.tags
+	end)()
+)
 
 -- Open Loot snapshot feeds WowScrollBoxList; a row click sockets with rarity visuals.
 S.loot = { SWORD, false, AXE }
