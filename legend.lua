@@ -43,7 +43,7 @@ function UIStyle.CreateLegend(parent)
 			item.key:SetShown(entry ~= nil and not glyph)
 			item.verb:SetShown(entry ~= nil)
 			if item.icon then
-				item.icon:SetShown(entry ~= nil and glyph ~= nil)
+				item.icon:SetShown(entry ~= nil and not not glyph)
 			end
 			if entry then
 				item.key:SetText(entry.key or "")
