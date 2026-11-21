@@ -40,10 +40,11 @@ function toolbar.anchor(page, host)
 		page.verifyBtn:SetPoint("TOPLEFT", page.tableWrap, "TOPLEFT", 0, 0)
 		page.syncBtn:SetPoint("LEFT", page.verifyBtn, "RIGHT", 6, 0)
 		page.sortColDrop:SetPoint("LEFT", page.syncBtn, "RIGHT", 6, 0)
+		page.sortDirDrop:SetPoint("LEFT", page.sortColDrop, "RIGHT", 6, 0)
 	else
-		page.sortColDrop:SetPoint("TOPLEFT", page.tableWrap, "TOPLEFT", 0, 0)
+		page.sortDirDrop:SetPoint("TOPRIGHT", page.tableWrap, "TOPRIGHT", 0, 0)
+		page.sortColDrop:SetPoint("RIGHT", page.sortDirDrop, "LEFT", -6, 0)
 	end
-	page.sortDirDrop:SetPoint("LEFT", page.sortColDrop, "RIGHT", 6, 0)
 end
 
 -- Show the current sort column and direction as the dropdown texts.
@@ -72,7 +73,9 @@ end
 function toolbar.build(page, wrap, sort)
 	page.verifyBtn = UIStyle.CreateButton(wrap, "Verify", 60, pull("requestVerify"))
 	page.syncBtn = UIStyle.CreateButton(wrap, "Sync", 52, pull("requestSync"))
-	page.sortColDrop = UIStyle.CreateDropdown(wrap, 92, {
+	-- Wide enough for the longest option: "iLvl: current" (13 chars at 6 units)
+	-- plus the template's left inset and arrow take roughly 34 units.
+	page.sortColDrop = UIStyle.CreateDropdown(wrap, 112, {
 		defaultText = "Tickets",
 		tag = "MENU_LR_SORT_COL",
 		choices = SORT_COLS,

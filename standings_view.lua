@@ -70,6 +70,23 @@ function view.layout()
 	local pad = host and 8 or 0
 	page.tableWrap:SetPoint("TOPLEFT", parent, "TOPLEFT", pad, -pad)
 	page.tableWrap:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -pad, pad)
+	-- Top stack: the host keeps the status line below the full toolbar row;
+	-- the peer shares the half-empty dropdown row and pulls the table up.
+	local wrap = page.tableWrap
+	local rowH = UIStyle.Size("target")
+	page.count:ClearAllPoints()
+	if host then
+		page.count:SetPoint("TOPLEFT", wrap, "TOPLEFT", 2, -32)
+	else
+		page.count:SetPoint("LEFT", wrap, "TOPLEFT", 2, -14)
+	end
+	local headY = host and -50 or -34
+	page.header:ClearAllPoints()
+	page.header:SetPoint("TOPLEFT", wrap, "TOPLEFT", 0, headY)
+	page.header:SetPoint("TOPRIGHT", wrap, "TOPRIGHT", -20, headY)
+	page.list:ClearAllPoints()
+	page.list:SetPoint("TOPLEFT", wrap, "TOPLEFT", 0, (host and -52 or -36) - rowH)
+	page.list:SetPoint("BOTTOMRIGHT", wrap, "BOTTOMRIGHT", 0, 0)
 	if host then
 		ns.tool.layoutSplit(page.leftPane, page.rightPane, page, 0.50)
 		ns.standingsInspector.layout()
