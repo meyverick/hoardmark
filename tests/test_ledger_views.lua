@@ -253,6 +253,21 @@ fm:Move(0, -1)
 check("controller Down steps log ScrollList cursor", lpage.list:GetSelectedIndex() == 2)
 fm:Move(0, 1)
 check("controller Up steps log ScrollList cursor back", lpage.list:GetSelectedIndex() == 1)
+-- Keyboard focus washes a log row like hover, with marker, and selects nothing.
+do
+	local kbfm = ns.toolfocus.managers.logs
+	local kbCursor = lpage.list:GetSelectedIndex()
+	kbfm.keyDriven = true
+	kbfm:Focus(lpage.list.focusProxy)
+	local kbRow = lpage.list:RowForIndex(lpage.list:GetSelectedIndex())
+	for _ = 1, 8 do
+		S.advance(0.05)
+	end
+	check(kbRow and kbRow.isHot == true, "keyboard focus hots a log row")
+	check(kbRow and (kbRow.highlight.va or 0) > 0.5, "keyboard focus washes a log row like hover")
+	check(kbfm.marker:IsShown(), "keyboard focus shows the marker on logs")
+	check(lpage.list:GetSelectedIndex() == kbCursor, "keyboard focus keeps logs unselected")
+end
 
 print = S.realPrint
 io.write("test_ledger_views ok\n")

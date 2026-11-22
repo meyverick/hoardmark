@@ -58,6 +58,15 @@ check("disabled value row suppresses wash", (stepped.highlight.va or 0) == 0)
 stepped:SetEnabled(true)
 check("value row keeps stepper arrows", stepped.dec ~= nil and stepped.inc ~= nil)
 check("value row keeps value text", stepped.value ~= nil and stepped.value:GetText() == "1")
+-- Keyboard focus washes settings steppers like hover, with the marker ring.
+do
+	local stepFm = ns.UIFocus.New(win)
+	stepFm.keyDriven = true
+	stepFm:Focus(stepped)
+	assert(stepped.isHot == true, "keyboard focus hots the stepper row")
+	assert((stepped.highlight.va or 0) > 0.5, "keyboard focus washes the stepper like hover")
+	assert(stepFm.marker:IsShown(), "keyboard focus shows the marker on the stepper")
+end
 
 -- Config item rows on a blizzardRow list: no opaque select fill, yellow ADD selection, refill-safe.
 local cfg = U.CreateScrollList(win.content, {

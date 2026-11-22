@@ -94,6 +94,7 @@ Run with at least three characters, one on a controller if possible.
 10. **INSTANCE_CHAT & trial accounts.** Confirm LFG draw propagation and read-only trial standings with zero Lua errors.
 11. **Second-client identity.** With a second player in a party, then a raid, confirm the sender strings that `CHAT_MSG_ADDON` delivers on `PARTY` and `RAID` (space-joined `First Second` was observed on whisper, guild, and channel traffic), start a draw, have the other player declare, and check that the vote lands once and nothing is dropped as not a handshake respondent.
 12. **Palettes, Scale & Motion.** Pin `Auto / Dawn / Day / Dusk / Night` in **Settings** (`1.2s` palette blend, clock blends at 05:00/08:00/17:00/20:00), sweep **HUD Scale** (`70%..150%`, checking >= `9px` text floor + `1.5` pad first-run scale), toggle **TV Safe Margin** (`0% / 3.5% / 5%`), **Reduced Motion**, and **Reset Window Placements**.
+13. **Focus never blocks the pointer.** On each list (Standings, Logs, Config, Create loot, Create queue) press an arrow key, hover the focused row, and run `/run C_Timer.After(5,function() for i,f in ipairs(GetMouseFoci()) do print(i,f:GetObjectType(),f:GetDebugName() or f:GetName() or "?",f:GetFrameLevel()) end end)`; the topmost frame must be the row, never `focusProxy`. Press the select control on a focused row and confirm its action still runs.
 
 ### Layout change smoke checks (not run)
 

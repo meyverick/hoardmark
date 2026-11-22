@@ -193,6 +193,16 @@ function M.SetDesaturated(self, value)
 	self.desaturated = value
 end
 
+-- Mouse capture records its state so hit-testing regressions are assertable headless:
+-- EnableMouse(false) sticks, and IsMouseEnabled defaults to enabled like client buttons.
+function M.EnableMouse(self, enabled)
+	self.mouseEnabled = enabled ~= false
+end
+
+function M.IsMouseEnabled(self)
+	return self.mouseEnabled ~= false
+end
+
 -- Showing and hiding run OnShow and OnHide on a real change only, as on the client.
 function M.SetShown(self, value)
 	local was = self.shown ~= false

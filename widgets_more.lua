@@ -21,7 +21,7 @@ function UIStyle.CreateValueRow(parent, label, opts)
 	row.ResultBG:SetPoint("TOPLEFT", row, "TOPLEFT", 3, -2)
 	row.ResultBG:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -3, 0)
 	row.back = row.ResultBG
-	row.Highlight = row:CreateTexture(nil, "HIGHLIGHT", nil, 0)
+	row.Highlight = row:CreateTexture(nil, "OVERLAY", nil, 7)
 	row.Highlight:SetAtlas("groupfinder-highlightbar-blue")
 	row.Highlight:SetBlendMode("ADD")
 	row.Highlight:SetPoint("TOPLEFT", row, "TOPLEFT", 3, -2)

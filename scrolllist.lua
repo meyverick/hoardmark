@@ -17,7 +17,7 @@ local function wireRowChrome(row, list, opts)
 		row.back:SetPoint("TOPLEFT", row, "TOPLEFT", 3, -2)
 		row.back:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -3, 0)
 		row.ResultBG = row.back
-		row.highlight = row:CreateTexture(nil, "HIGHLIGHT", nil, 0)
+		row.highlight = row:CreateTexture(nil, "OVERLAY", nil, 7)
 		row.highlight:SetAtlas("groupfinder-highlightbar-blue")
 		row.highlight:SetBlendMode("ADD")
 		row.highlight:SetPoint("TOPLEFT", row, "TOPLEFT", 3, -2)
@@ -59,16 +59,23 @@ local function wireRowChrome(row, list, opts)
 	end
 	row:SetScript("OnClick", opts.combat and onClick or UIStyle.Guard(onClick))
 	row:HookScript("OnEnter", function(r)
-		local moved = UIStyle.MouseMoved()
+		-- Read the sample UIStyle.Interactive already stored for this enter instead of sampling
+		-- again: the first sample consumed the event, so sampling here would always read no move
+		-- and the pointer could never take focus from the keyboard or gamepad.
+		local moved = r.mouseMoved
+		r.mouseMoved = nil
+		if moved == nil then
+			moved = UIStyle.MouseMoved()
+		end
 		if list.fm and not list.fm.driving and moved and r._index then
 			list.fm.keyDriven = false
 			UIStyle.SetInputMode("mouse")
+			-- Drop keyboard lighting first so the row under the pointer is lit only by its
+			-- own enter handler below and clears again when the pointer leaves it.
+			list.fmFocused = false
 			list:SetCursor(r._index)
 			list.fm:Focus(list.focusProxy)
 		end
-		-- Wash the exact row under the cursor even when the focus manager is
-		-- absent or driving: the shared MouseMoved sample above is already
-		-- consumed, so reuse it instead of sampling the cursor twice.
 		if r._index and r.SetHot and (moved or UIStyle.inputMode == "mouse") then
 			r:SetHot(true)
 		end
@@ -118,6 +125,9 @@ function UIStyle.CreateScrollList(parent, opts)
 	-- never move the cursor, while focus, scroll, and tooltips keep working.
 	list.selectable = opts.selectable ~= false
 	local proxy = CreateFrame("Button", nil, list)
+	-- The proxy is only a focus anchor for keyboard/gamepad navigation and activation;
+	-- it must never intercept the pointer, or whichever row it covers goes dead to mouseover.
+	proxy:EnableMouse(false)
 	proxy:SetAllPoints(scrollBox)
 	list.focusProxy = proxy
 	proxy.selectable = list.selectable

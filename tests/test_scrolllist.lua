@@ -303,6 +303,106 @@ assert(kbFm.marker:IsShown(), "keyboard focus shows the marker ring")
 kbFm.keyDriven = false
 U.reduceMotion = false
 
+-- Pointer take-over: a real move hands focus to the pointer row; leaving clears everything.
+do
+	U.reduceMotion = true
+	U.SetInputMode("mouse")
+	local takeList = U.CreateScrollList(win.content, {
+		rowHeight = 30,
+		blizzardRow = true,
+		bindRow = function(row, item)
+			row._bound = item
+		end,
+	})
+	takeList:SetItems({ "T1", "T2", "T3" })
+	local takeFm = UIFocus.New(win)
+	takeList:ZoneSpec(takeFm, "takerows")
+	-- Keyboard focus lands on row 3 with wash and ring.
+	takeList:SetCursor(3)
+	takeFm.keyDriven = true
+	takeFm:Focus(takeList.focusProxy)
+	local tk3 = takeList:RowForIndex(3)
+	assert(tk3 and tk3.isHot == true, "keyboard focus hots row 3")
+	assert((tk3.highlight.va or 0) > 0.5, "keyboard focus washes row 3")
+	assert(takeFm.marker:IsShown(), "keyboard focus shows the marker ring")
+	-- A real pointer move onto row 2 hands focus over: only row 2 stays lit.
+	S.cursorX, S.cursorY = (S.cursorX or 0) + 40, (S.cursorY or 0) + 40
+	local t2 = takeList:RowForIndex(2)
+	t2.scripts.OnEnter(t2)
+	assert(takeList.cursorIndex == 2, "pointer take-over moves the cursor")
+	t2 = takeList:RowForIndex(2)
+	tk3 = takeList:RowForIndex(3)
+	assert(t2.isHot == true, "pointer row lights on take-over")
+	assert(tk3.isHot ~= true, "previous keyboard row unlits on take-over")
+	assert(takeFm.marker:IsShown() == false, "ring hides when the pointer takes focus")
+	-- A pointer enter without a move keeps keyboard focus.
+	takeList:SetCursor(1)
+	takeFm.keyDriven = true
+	takeFm:Focus(takeList.focusProxy)
+	local s1 = takeList:RowForIndex(1)
+	assert(s1.isHot == true, "keyboard focus re-hots row 1")
+	local s2 = takeList:RowForIndex(2)
+	s2.scripts.OnEnter(s2)
+	assert(takeList.cursorIndex == 1, "pointer enter without a move keeps keyboard focus")
+	s1 = takeList:RowForIndex(1)
+	assert(s1.isHot == true, "keyboard focus survives a motionless pointer enter")
+	-- Entering the focused row itself washes it and hides the ring.
+	S.cursorX, S.cursorY = (S.cursorX or 0) + 40, (S.cursorY or 0) + 40
+	s2.scripts.OnLeave(s2)
+	s1 = takeList:RowForIndex(1)
+	s1.scripts.OnEnter(s1)
+	assert(s1.isHot == true, "entering the focused row keeps it hot")
+	assert((s1.highlight.va or 0) > 0.5, "entering the focused row washes it like hover")
+	assert(takeFm.marker:IsShown() == false, "entering the focused row hides the ring")
+	-- Leaving the list with no keyboard focus clears everything.
+	s1.scripts.OnLeave(s1)
+	for i = 1, 3 do
+		local r = takeList:RowForIndex(i)
+		assert(r == nil or r.isHot ~= true, "no row stays hot after the pointer leaves")
+	end
+	U.reduceMotion = false
+end
+
+-- Stacked wash + sel: a focused-and-selected row shows both; refills never leak a stale wash.
+do
+	U.reduceMotion = true
+	U.SetInputMode("mouse")
+	local stackList = U.CreateScrollList(win.content, {
+		rowHeight = 30,
+		blizzardRow = true,
+		isSelected = function(item)
+			return item == "S2"
+		end,
+		bindRow = function(row, item)
+			row._bound = item
+		end,
+	})
+	stackList:SetItems({ "S1", "S2", "S3" })
+	local stackFm = UIFocus.New(win)
+	stackList:ZoneSpec(stackFm, "stackrows")
+	stackList:SetCursor(2)
+	stackFm.keyDriven = true
+	stackFm:Focus(stackList.focusProxy)
+	local both = stackList:RowForIndex(2)
+	assert(both and both.sel:IsShown(), "selected row keeps sel under keyboard focus")
+	assert((both.highlight.va or 0) > 0.5, "keyboard focus washes a selected row to full peak")
+	assert(stackFm.marker:IsShown(), "marker shows over stacked wash + sel")
+	stackList:SetCursor(1)
+	local s1 = stackList:RowForIndex(1)
+	local s2b = stackList:RowForIndex(2)
+	assert(s1 and s1.isHot == true, "cursor follows keyboard to row 1")
+	assert(s2b == nil or s2b.isHot ~= true, "previous row unlits when focus moves")
+	-- A hovered-but-unfocused row must not keep its wash across a refill.
+	s2b:SetHot(true)
+	assert((s2b.highlight.va or 0) > 0.5, "direct hot washes row 2 for the test")
+	stackList:SetItems({ "N1", "N2" })
+	local n1 = stackList:RowForIndex(1)
+	assert(n1 and not n1.sel:IsShown(), "refill clears selection")
+	local n2 = stackList:RowForIndex(2)
+	assert(n2 and (n2.highlight.va or 0) <= 0.5, "refill leaves no stale wash on recycled rows")
+	U.reduceMotion = false
+end
+
 S.realPrint("scrolllist tests ok")
 
 -- Built-in selected chrome: row.sel yellow ADD + row.mark at LEFT,3,0 + contentLeft 10.
@@ -371,6 +471,29 @@ do
 	preNo:SetItems({ "Q1" })
 	preNo.focusProxy:Click()
 	assert(hit ~= "BAD", "non-selectable proxy click is a safe no-op")
+end
+
+-- The focus anchor never captures the pointer; activation still calls Click() directly.
+do
+	local struck = nil
+	local anchor = U.CreateScrollList(win.content, {
+		rowHeight = 30,
+		bindRow = function() end,
+		onSelect = function(item)
+			struck = item
+		end,
+	})
+	assert(anchor.focusProxy:IsMouseEnabled() == false, "proxy starts mouse-disabled")
+	anchor:SetItems({ "M1", "M2" })
+	anchor:SetCursor(2)
+	anchor:SyncProxy()
+	assert(anchor.focusProxy:IsMouseEnabled() == false, "proxy stays mouse-disabled after sync")
+	local anchorFm = UIFocus.New(win)
+	anchor:ZoneSpec(anchorFm, "anchorRows")
+	assert(anchor.focusProxy:IsMouseEnabled() == false, "proxy stays mouse-disabled after ZoneSpec")
+	anchorFm:Focus(anchor.focusProxy)
+	anchor.focusProxy:Click()
+	assert(struck == "M2", "mouse-disabled proxy still activates through the focus manager")
 end
 
 -- Built-in selectedIndex drives row.sel/row.mark when isSelected is omitted, and resets on refill.
