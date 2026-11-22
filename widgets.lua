@@ -233,6 +233,18 @@ function UIStyle.CreateWindow(name, width, height, title, save, default, opts)
 end
 
 -- Native Blizzard button chrome (UIPanelButtonTemplate, gold for primary) with additive glow and press feedback.
+--
+-- Gold crop provenance: the shipped `UI-DialogBox-goldbutton-{up,down,disabled}-{left,middle,right}`
+-- textures carry transparent margins and a baked drop shadow. Decoded with `wow_texture_export`
+-- (flavor forever, build 1.60.1.71037), the solid body (alpha above 200) is `Left` columns 15-63,
+-- `Middle` all 64 columns, `Right` columns 0-13, rows 1-26 of 32 on all three textures, identical in
+-- every state. Cropping to that body makes the visible gold fill the frame like the red art.
+UIStyle.GOLD_CROP = {
+	left = { tex = { 15 / 64, 1, 1 / 32, 27 / 32 }, width = 49 },
+	middle = { tex = { 0, 1, 1 / 32, 27 / 32 } },
+	right = { tex = { 0, 14 / 32, 1 / 32, 27 / 32 }, width = 14 },
+}
+
 function UIStyle.CreateButton(parent, text, width, onClick, opts)
 	opts = opts or {}
 	local template = opts.primary and "UIPanelGoldButtonTemplate" or "UIPanelButtonTemplate"
@@ -240,6 +252,28 @@ function UIStyle.CreateButton(parent, text, width, onClick, opts)
 	button.isPrimary = opts.primary == true
 	button:SetSize(width, math.max(Size("target"), 28))
 	button:SetText(text or "")
+	if opts.primary then
+		local crop = UIStyle.GOLD_CROP
+		if button.Left and button.Left.SetTexCoord then
+			local tex = crop.left.tex
+			button.Left:SetTexCoord(tex[1], tex[2], tex[3], tex[4])
+			button.Left:SetWidth(crop.left.width)
+		end
+		if button.Middle and button.Middle.SetTexCoord then
+			local tex = crop.middle.tex
+			button.Middle:SetTexCoord(tex[1], tex[2], tex[3], tex[4])
+		end
+		if button.Right and button.Right.SetTexCoord then
+			local tex = crop.right.tex
+			button.Right:SetTexCoord(tex[1], tex[2], tex[3], tex[4])
+			button.Right:SetWidth(crop.right.width)
+		end
+		local glow = button.GetHighlightTexture and button:GetHighlightTexture() or nil
+		if glow and glow.ClearAllPoints and glow.SetAllPoints then
+			glow:ClearAllPoints()
+			glow:SetAllPoints(button)
+		end
+	end
 	UIStyle.AttachHoverGlow(button, opts)
 	local fs = button.GetFontString and button:GetFontString() or nil
 	if not fs then
@@ -248,6 +282,10 @@ function UIStyle.CreateButton(parent, text, width, onClick, opts)
 		fs:SetText(text or "")
 	end
 	button.label = fs
+	if button.label and button.label.ClearAllPoints and button.label.SetPoint then
+		button.label:ClearAllPoints()
+		button.label:SetPoint("CENTER", button, "CENTER", 0, 0)
+	end
 	button.normalFont = fs.GetFontObject and fs:GetFontObject() or UIStyle.ROLES.body
 	UIStyle.Interactive(button, function(self, hot)
 		if self.hoverGlow then

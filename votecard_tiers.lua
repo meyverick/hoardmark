@@ -1,6 +1,7 @@
 -- votecard_tiers.lua -- the strip's four tier icons: a pure art resolver plus the button builder and
--- painter. Need, Greed, Roll and Pass each wear a distinct native loot-roll icon at one shared size;
--- names, rules and the failed tests live in tooltips, never on the icons.
+-- painter. Greed, Roll and Pass wear distinct native loot-roll icons at one shared size; Need wears
+-- the Darkmoon ticket masked to a disc inside the beacon ring. Names, rules and the failed tests
+-- live in tooltips, never on the icons.
 
 local ns = _G.Hoardmark
 local UIStyle = ns.UIStyle
@@ -10,17 +11,15 @@ ns.cardTiers = tiers
 
 tiers.FIELD = { N = "need", G = "greed", R = "roll", X = "pass" }
 
--- Roll has no icon of its own in the native set; the disenchant icon reads "anyone, nothing you need".
+-- Roll wears the native dice; Need wears the ticket (returned as { texture, round }).
 local ART = {
-	N = "lootroll-toast-icon-need-up",
 	G = "lootroll-toast-icon-greed-up",
-	R = "lootroll-toast-icon-disenchant-up",
+	R = "lootroll-toast-icon-need-up",
 	X = "lootroll-toast-icon-pass-up",
 }
 local HIGHLIGHT = {
-	N = "lootroll-toast-icon-need-highlight",
 	G = "lootroll-toast-icon-greed-highlight",
-	R = "lootroll-toast-icon-disenchant-highlight",
+	R = "lootroll-toast-icon-need-highlight",
 	X = "lootroll-toast-icon-pass-highlight",
 }
 local HIGHLIGHT_FALLBACK = "lootroll-toast-icon-greed-highlight"
@@ -29,8 +28,11 @@ local function hasAtlas(name)
 	return name ~= nil and _G.C_Texture ~= nil and C_Texture.GetAtlasInfo ~= nil and C_Texture.GetAtlasInfo(name) ~= nil
 end
 
--- The art of one tier: { atlas = name, highlight = name }.
+-- The art of one tier: Need returns { texture, round }, the rest { atlas, highlight }.
 function tiers.art(key)
+	if key == "N" then
+		return { texture = 134481, round = true }
+	end
 	local highlight = HIGHLIGHT[key]
 	return { atlas = ART[key], highlight = hasAtlas(highlight) and highlight or HIGHLIGHT_FALLBACK }
 end
@@ -49,22 +51,33 @@ function tiers.tipPlacement(strip)
 end
 
 -- One 28 unit icon button with its art, additive highlight, checkmark, tooltip and press feedback.
+-- Need swaps the native icon for the ticket-in-ring; the footprint and everything else match.
 local function build(content, card, tier)
 	local button = CreateFrame("Button", nil, content)
 	local size = tiers.ICON
 	button:SetSize(size, size)
 	button.tier = tier.key
 	local art = tiers.art(tier.key)
-	button.art = button:CreateTexture(nil, "ARTWORK")
-	button.art:SetSize(size, size)
-	button.art:SetPoint("CENTER", button, "CENTER", 0, 0)
-	button.art:SetAtlas(art.atlas)
-	button.highlight = button:CreateTexture(nil, "OVERLAY")
-	button.highlight:SetAtlas(art.highlight)
-	button.highlight:SetBlendMode("ADD")
-	button.highlight:SetAllPoints(button)
-	-- snap-ok: the resting value of the hover wash, set once at build
-	button.highlight:SetAlpha(0)
+	if art.round then
+		button.art = UIStyle.RoundIcon(button, {
+			texture = art.texture,
+			coords = { 0.08, 0.92, 0.08, 0.92 },
+			disc = 22,
+			ring = 31,
+			tint = "voice",
+		})
+	else
+		button.art = button:CreateTexture(nil, "ARTWORK")
+		button.art:SetSize(size, size)
+		button.art:SetPoint("CENTER", button, "CENTER", 0, 0)
+		button.art:SetAtlas(art.atlas)
+		button.highlight = button:CreateTexture(nil, "OVERLAY")
+		button.highlight:SetAtlas(art.highlight)
+		button.highlight:SetBlendMode("ADD")
+		button.highlight:SetAllPoints(button)
+		-- snap-ok: the resting value of the hover wash, set once at build
+		button.highlight:SetAlpha(0)
+	end
 	button.check = button:CreateTexture(nil, "OVERLAY", nil, 2)
 	button.check:SetAtlas(tiers.CHECK)
 	button.check:SetSize(15, 13)
@@ -75,7 +88,12 @@ local function build(content, card, tier)
 	end
 	UIStyle.Interactive(button, function(self, hot)
 		-- snap-ok: `hot` is the eased hover value UIStyle.Interactive hands over each frame
-		self.highlight:SetAlpha(self:IsEnabled() and hot or 0)
+		if art.round then
+			button.art:SetHot(self:IsEnabled() and hot or 0)
+		else
+			-- snap-ok: `hot` is the eased hover value handed over each frame
+			self.highlight:SetAlpha(self:IsEnabled() and hot or 0)
+		end
 	end)
 	UIStyle.Pressable(button, button.art)
 	button:SetScript(

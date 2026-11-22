@@ -172,21 +172,10 @@ function railMod.attachHelpers(tool)
 		return railMod.layoutSplit(left, right, page, ratio, tool.WIDTH)
 	end
 	-- Shared right-anchored action pair: primary holds the corner anchor, secondary
-	-- sits LEFT of it on the same baseline with a uniform gap and matching height.
+	-- sits LEFT of it with a uniform gap. Heights and label centres come from
+	-- UIStyle.CreateButton, so this only positions the secondary.
 	function tool.alignActions(primary, secondary, gap)
 		gap = gap or 6
-		if UIStyle and primary.SetHeight then
-			primary:SetHeight(UIStyle.Size("target"))
-		end
-		if UIStyle and secondary.SetHeight then
-			secondary:SetHeight(UIStyle.Size("target"))
-		end
-		for _, btn in ipairs({ primary, secondary }) do
-			if btn.label and btn.label.ClearAllPoints and btn.label.SetPoint then
-				btn.label:ClearAllPoints()
-				btn.label:SetPoint("CENTER", btn, "CENTER", 0, 0)
-			end
-		end
 		secondary:ClearAllPoints()
 		secondary:SetPoint("RIGHT", primary, "LEFT", -gap, 0)
 		return primary, secondary

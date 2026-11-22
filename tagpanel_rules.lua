@@ -16,7 +16,7 @@ local KINDS = { false, "mount", "toy", "heirloom", "wear" }
 local KIND_LABEL = { [false] = "None", mount = "Mount", toy = "Toy", heirloom = "Heirloom", wear = "Wearable now" }
 
 local function setText(button, text)
-	button.label:SetText(text)
+	UIStyle.SetButtonText(button, text)
 end
 
 local function hasKey(list, key)
@@ -98,7 +98,9 @@ function rules.refreshDrop(panel)
 	drop:Refresh()
 end
 
--- Position the single control row: dropdown, Item check, Recipe check in slot order.
+-- Position the single control row: dropdown, Item check, Recipe check in that order. The
+-- dropdown and Recipe check each take one chip column; Item check takes the room the
+-- visible one-column controls leave and sizes to its label through the shared fit path.
 function rules.layout(panel)
 	local row = panel.row
 	if not row then
@@ -108,25 +110,39 @@ function rules.layout(panel)
 	local columnWidth = ns.chipgrid.columnWidth(width)
 	local step = UIStyle.Size("target") + ns.chipgrid.GAP
 	row:SetSize(width, step)
-	local slot = 1
-	local function place(control)
-		control:SetWidth(columnWidth)
-		control:ClearAllPoints()
-		control:SetPoint("TOPLEFT", row, "TOPLEFT", (slot - 1) * (columnWidth + ns.chipgrid.GAP), 0)
-		slot = slot + 1
-	end
+	local others = 0
 	if panel.specDrop and panel.specDrop:IsShown() then
-		place(panel.specDrop)
-	end
-	if panel.collectBtn then
-		place(panel.collectBtn)
+		others = others + 1
 	end
 	if panel.recipeBtn and panel.recipeBtn:IsShown() then
-		place(panel.recipeBtn)
+		others = others + 1
+	end
+	local room = math.max(columnWidth, width - others * (columnWidth + ns.chipgrid.GAP))
+	local itemWidth = columnWidth
+	if panel.collectBtn then
+		itemWidth = UIStyle.FitButton(panel.collectBtn, columnWidth, room)
+	end
+	local x = 0
+	local function place(control, controlWidth)
+		control:SetWidth(controlWidth)
+		control:ClearAllPoints()
+		control:SetPoint("TOPLEFT", row, "TOPLEFT", x, 0)
+		x = x + controlWidth + ns.chipgrid.GAP
+	end
+	if panel.specDrop and panel.specDrop:IsShown() then
+		place(panel.specDrop, columnWidth)
+	end
+	if panel.collectBtn then
+		place(panel.collectBtn, itemWidth)
+	end
+	if panel.recipeBtn and panel.recipeBtn:IsShown() then
+		place(panel.recipeBtn, columnWidth)
 	end
 end
 
 -- Refresh the text and visibility of the collectible and recipe controls from the panel state.
+-- Labels go through the shared fit path (UIStyle.SetButtonText), never raw label:SetText,
+-- so a longer label re-sizes its button instead of leaving it.
 function rules.sync(panel)
 	setText(panel.collectBtn, "Item check: " .. KIND_LABEL[panel.collect or false])
 	local record = panel.itemId and ns.filterDefaults.recipeFor(panel.itemId)

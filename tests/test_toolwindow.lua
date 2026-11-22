@@ -278,21 +278,24 @@ local saveTool = ns.settings.windowSave("tool")
 saveTool.point, saveTool.x, saveTool.y = "CENTER", 99, 99
 check("reset placements clears saved positions", ns.settings.resetPlacements() == true and saveTool.point == nil)
 
--- Action pairs share one visual baseline: labels recentered on their buttons.
+-- Action pairs share one visual baseline: CreateButton seats every label on the frame
+-- centre, and alignActions only positions the secondary beside the primary.
 do
 	local UIStyle = ns.UIStyle
 	local save = UIStyle.CreateButton(tool.window, "Save", 90, function() end, { primary = true })
 	local forget = UIStyle.CreateButton(tool.window, "Forget", 80, function() end)
-	save.label:ClearAllPoints()
-	save.label:SetPoint("TOP", save, "TOP", 0, -4)
-	forget.label:ClearAllPoints()
-	forget.label:SetPoint("BOTTOM", forget, "BOTTOM", 0, 4)
-	ns.tool.alignActions(save, forget)
 	local function centered(btn)
 		local pt, rel, relPt, x, y = btn.label:GetPoint(1)
 		return pt == "CENTER" and rel == btn and relPt == "CENTER" and x == 0 and y == 0
 	end
-	check("Save/Forget labels recenter on a shared baseline", centered(save) and centered(forget))
+	check("CreateButton seats both action labels on the frame centre", centered(save) and centered(forget))
+	ns.tool.alignActions(save, forget)
+	local pt, rel, relPt, x, y = forget:GetPoint(1)
+	check(
+		"alignActions anchors the secondary left of the primary",
+		pt == "RIGHT" and rel == save and relPt == "LEFT" and x == -6 and y == 0
+	)
+	check("alignActions keeps both action labels centred", centered(save) and centered(forget))
 end
 
 S.realPrint("test_toolwindow ok")

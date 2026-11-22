@@ -27,7 +27,7 @@ The addon loads on World of Warcraft: Forever only.
 
 ## Your first vote (everyone else)
 
-A compact vote strip appears at the top-right when the Master Looter starts a draw. Click a tier icon: the dice is **Need**, the coin is **Greed**, the enchanted tool is **Roll**, and the red circle is **Pass**; hover any icon for its name and, when it is dimmed, the test you failed. Your vote is sent privately to the Master Looter and locks once acknowledged. On a controller, step in from the legend below the strip, walk the two-by-two icon grid with the stick or D-pad, and press the bottom face button (`PAD1`) to vote. `PAD2` or `Escape` only releases focus while the strip stays up for mouse voting. Seals are automatic and final.
+A compact vote strip appears at the top-right when the Master Looter starts a draw. Click a tier icon: the ticket in the ring is **Need**, the coin is **Greed**, the dice is **Roll**, and the red circle is **Pass**; hover any icon for its name and, when it is dimmed, the test you failed. Your vote is sent privately to the Master Looter and locks once acknowledged. On a controller, step in from the legend below the strip, walk the two-by-two icon grid with the stick or D-pad, and press the bottom face button (`PAD1`) to vote. `PAD2` or `Escape` only releases focus while the strip stays up for mouse voting. Seals are automatic and final.
 
 | Tier | Meaning |
 | --- | --- |

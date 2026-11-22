@@ -11,17 +11,20 @@ end
 local ns = S.fullLoad()
 local tiers, card = ns.cardTiers, ns.votecard
 
--- Four distinct native loot-roll icons.
-check("Need art", tiers.art("N").atlas == "lootroll-toast-icon-need-up")
+-- Need wears the ticket in the beacon ring; Greed, Roll and Pass wear native loot-roll icons.
+local need = tiers.art("N")
+check("Need art is the ticket", need.texture == 134481 and need.round == true and need.atlas == nil)
 check("Greed art", tiers.art("G").atlas == "lootroll-toast-icon-greed-up")
-check("Roll art is its own icon", tiers.art("R").atlas == "lootroll-toast-icon-disenchant-up")
+check("Roll art is the dice", tiers.art("R").atlas == "lootroll-toast-icon-need-up")
 check("Pass art", tiers.art("X").atlas == "lootroll-toast-icon-pass-up")
 local seen = {}
 for _, key in ipairs({ "N", "G", "R", "X" }) do
-	check("art is distinct for " .. key, not seen[tiers.art(key).atlas])
-	seen[tiers.art(key).atlas] = true
+	local art = tiers.art(key)
+	local id = art.atlas or ("texture:" .. tostring(art.texture))
+	check("art is distinct for " .. key, not seen[id])
+	seen[id] = true
 end
-check("each tier has its own highlight", tiers.art("N").highlight == "lootroll-toast-icon-need-highlight")
+check("Roll keeps its own highlight", tiers.art("R").highlight == "lootroll-toast-icon-need-highlight")
 S.atlases = {}
 check(
 	"a missing highlight atlas falls back to Greed",
@@ -38,9 +41,16 @@ for _, tier in ipairs(card.TIERS) do
 	local button = buttons[tier.key]
 	check(tier.key .. " is a 28 unit icon", button.width == 28 and button.height == 28)
 	check(tier.key .. " has no text label", button.label == nil and button.text == "")
-	check(tier.key .. " has art, highlight and checkmark", button.art and button.highlight and button.check)
-	check(tier.key .. " has no mask or ring", button.mask == nil and button.ring == nil)
-	check(tier.key .. " art keeps the full footprint", button.art.width == 28 and button.art.height == 28)
+	if tier.key == "N" then
+		check("Need art is the round ticket", button.art and button.art.icon and button.art.ring)
+		check("Need ticket is a 22-unit disc", button.art.icon:GetWidth() == 22)
+		check("Need ring is 31 units", button.art.ring:GetWidth() == 31)
+		check("Need has no native highlight", button.highlight == nil)
+	else
+		check(tier.key .. " has art, highlight and checkmark", button.art and button.highlight and button.check)
+		check(tier.key .. " has no mask or ring", button.mask == nil and button.ring == nil)
+		check(tier.key .. " art keeps the full footprint", button.art.width == 28 and button.art.height == 28)
+	end
 end
 check(
 	"field names for the scenarios",
@@ -49,19 +59,21 @@ check(
 do
 	local source = assert(io.open("votecard_tiers.lua")):read("*a")
 	check(
-		"tiers carry no crest, profession, mask or ring code",
-		source:find("classicon", 1, true) == nil
-			and source:find("Mask", 1, true) == nil
-			and source:find("RING", 1, true) == nil
+		"tiers carry no crest or profession code",
+		source:find("classicon", 1, true) == nil and source:lower():find("profession", 1, true) == nil
 	)
 end
 
 -- Paint: no draw disables and dims everything; a declaration shows exactly one checkmark.
+-- Paint: no draw disables and dims everything, as one icon plus ring for Need.
+local function needAlpha(button)
+	return button.art.icon.alpha, button.art.ring.alpha
+end
 tiers.paint(buttons, card.tierState(nil))
-check(
-	"no draw dims every icon",
-	buttons.N.art.alpha == 0.4 and buttons.N.enabled == false and not buttons.N.check:IsShown()
-)
+check("no draw dims every icon", (function()
+	local iconAlpha, ringAlpha = needAlpha(buttons.N)
+	return iconAlpha == 0.4 and ringAlpha == 0.4
+end)() and buttons.N.enabled == false and not buttons.N.check:IsShown())
 local d = {
 	phase = "open",
 	filter = { specs = {}, professions = {} },
@@ -72,13 +84,13 @@ check(
 	"chosen Roll shows the checkmark at full strength",
 	buttons.R.check:IsShown() and buttons.R.art.alpha == 1 and buttons.R.selected
 )
-check(
-	"unchosen tiers dim and lock",
-	buttons.N.art.alpha == 0.4 and buttons.N.enabled == false and not buttons.N.check:IsShown()
-)
+check("unchosen tiers dim and lock", (function()
+	local iconAlpha = needAlpha(buttons.N)
+	return iconAlpha == 0.4
+end)() and buttons.N.enabled == false and not buttons.N.check:IsShown())
 d.myTier = nil
 tiers.paint(buttons, card.tierState(d))
-check("open undeclared enables Need at full strength", buttons.N.enabled and buttons.N.art.alpha == 1)
+check("open undeclared enables Need at full strength", buttons.N.enabled and needAlpha(buttons.N) == 1)
 check(
 	"an unrestricted item disables Greed with the Roll pointer",
 	buttons.G.enabled == false and buttons.G.reason:find("use Roll", 1, true) ~= nil and buttons.G.art.alpha == 0.4

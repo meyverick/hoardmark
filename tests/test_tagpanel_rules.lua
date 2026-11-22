@@ -208,6 +208,102 @@ local solo = panel()
 check("Item check in column 1 alone", solo.specDrop:IsShown() == false and slotX(solo.collectBtn) == 0)
 stubSpecs("full")
 
+-- Issue #6: Item check fits its label in every row composition. The fake widths are the
+-- real-client FontString:GetStringWidth numbers from design.md (body, then small).
+do
+	local MEASURED = {
+		["Item check: None"] = { 99.1, 82.6 },
+		["Item check: Mount"] = { 106.0, 88.4 },
+		["Item check: Toy"] = { 87.6, 73.0 },
+		["Item check: Heirloom"] = { 121.1, 100.9 },
+		["Item check: Wearable now"] = { 148.3, 123.6 },
+	}
+	local SMALL, PAD, GAP = ns.UIStyle.ROLES.small, ns.UIStyle.BUTTON_PAD, ns.chipgrid.GAP
+	local function measured()
+		local made = panel()
+		local label = made.collectBtn.label
+		label.SetFontObject = function(self, font)
+			self.font = font
+		end
+		label.GetStringWidth = function(self)
+			local m = MEASURED[self.text]
+			if not m then
+				return #tostring(self.text or "") * 6
+			end
+			return self.font == SMALL and m[2] or m[1]
+		end
+		return made
+	end
+	local function expect(room, text)
+		local m = MEASURED[text]
+		local small = m[1] > room - 2 * PAD
+		return math.min(room, math.max(col, (small and m[2] or m[1]) + 2 * PAD)), small
+	end
+	-- Five clicks from None visit Mount, Toy, Heirloom, Wearable now, then None again.
+	local function checkRow(made, room, where)
+		for _ = 1, 5 do
+			made.collectBtn:Click()
+			local text = made.collectBtn.label.text
+			local want, small = expect(room, text)
+			local got = made.collectBtn:GetWidth()
+			local labelW = small and MEASURED[text][2] or MEASURED[text][1]
+			check(
+				where .. " " .. text .. " sizes to its label",
+				math.abs(got - want) < 0.01 and (made.collectBtn.label.font == SMALL) == small
+			)
+			check(where .. " " .. text .. " keeps 16 units clear", labelW + 16 <= got + 0.01)
+			local widths, count = 0, 0
+			if made.specDrop:IsShown() then
+				widths, count = widths + made.specDrop:GetWidth(), count + 1
+			end
+			widths, count = widths + got, count + 1
+			if made.recipeBtn:IsShown() then
+				widths, count = widths + made.recipeBtn:GetWidth(), count + 1
+			end
+			check(where .. " " .. text .. " row stays inside the editor", widths + (count - 1) * GAP <= WIDTH + 0.01)
+		end
+		if made.recipeBtn:IsShown() then
+			check(
+				where .. " recipe follows item with one gap",
+				math.abs(slotX(made.recipeBtn) - (slotX(made.collectBtn) + made.collectBtn:GetWidth() + GAP)) < 0.01
+			)
+		end
+	end
+	-- A: dropdown and recipe shown (crowded); B: dropdown only; C: recipe only; D: neither.
+	stubSpecs("full")
+	local crowded = measured()
+	crowded.specs.chips[1]:Click()
+	crowded:Set(filter.empty(), "", 900002)
+	check("crowded shows both companions", crowded.specDrop:IsShown() and crowded.recipeBtn:IsShown())
+	checkRow(crowded, WIDTH - 2 * (col + GAP), "crowded")
+	ns.tagpanelRules.layout(crowded)
+	local once = crowded.collectBtn:GetWidth()
+	ns.tagpanelRules.layout(crowded)
+	check("layout twice keeps the width", crowded.collectBtn:GetWidth() == once)
+	local backWidth, backFont = crowded.collectBtn:GetWidth(), crowded.collectBtn.label.font
+	for _ = 1, 5 do
+		crowded.collectBtn:Click()
+	end
+	check(
+		"a full cycle round-trips width and font",
+		crowded.collectBtn:GetWidth() == backWidth and crowded.collectBtn.label.font == backFont
+	)
+	local roomy = measured()
+	roomy.specs.chips[1]:Click()
+	roomy:Set(filter.empty(), "")
+	check("dropdown only", roomy.specDrop:IsShown() and not roomy.recipeBtn:IsShown())
+	checkRow(roomy, WIDTH - (col + GAP), "dropdown only")
+	stubSpecs("none")
+	local recipeOnly = measured()
+	recipeOnly:Set(filter.empty(), "", 900002)
+	check("recipe only", not recipeOnly.specDrop:IsShown() and recipeOnly.recipeBtn:IsShown())
+	checkRow(recipeOnly, WIDTH - (col + GAP), "recipe only")
+	local alone = measured()
+	check("neither companion", not alone.specDrop:IsShown() and not alone.recipeBtn:IsShown())
+	checkRow(alone, WIDTH, "alone")
+	stubSpecs("full")
+end
+
 -- Focus order matches 2.5: class chips, profession chips, dropdown, Item, Recipe, note.
 local f = panel()
 f.specs.chips[1]:Click()

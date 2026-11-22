@@ -25,6 +25,14 @@ local function newFrame(kind, _, _, tmpl)
 			s._resizeStopped = cb
 		end
 	end
+	if tmpl == "UIPanelGoldButtonTemplate" then
+		-- The client seats three chrome textures plus a highlight texture on the button.
+		f.Left, f.Middle, f.Right = newFrame(), newFrame(), newFrame()
+		local highlight = newFrame()
+		f.GetHighlightTexture = function()
+			return highlight
+		end
+	end
 	return f
 end
 local function run(self, event, ...)
@@ -57,6 +65,21 @@ local GET = {
 local NUM = { GetEffectiveScale = 1, GetWidth = 1000, GetHeight = 600 }
 local EDGE = { GetLeft = { 4, 0 }, GetRight = { 4, 200 }, GetBottom = { 5, 0 }, GetTop = { 5, 200 } }
 local METHODS = {
+	SetTexCoord = function(self, left, right, top, bottom)
+		self._texCoords = { left, right, top, bottom }
+	end,
+	SetWidth = function(self, width)
+		self._width = width
+	end,
+	SetHeight = function(self, height)
+		self._height = height
+	end,
+	ClearAllPoints = function(self)
+		self._point = nil
+	end,
+	SetAllPoints = function(self, other)
+		self._allPoints = other
+	end,
 	SetScript = function(self, event, fn)
 		scripts[#scripts + 1] = { self = self, event = event, fn = fn }
 		self[event] = fn
@@ -331,6 +354,77 @@ assert(
 )
 assert(primaries == 1, "exactly one primary per surface")
 assert(primA.isPrimary == true and not primB.isPrimary, "primary flag marks the primary action")
+
+-- Gold template double: the client seats three chrome textures and a highlight texture on the
+-- button, so widget code can crop them like the shipped art (task 1.2 asserts the crop itself).
+assert(primA.Left and primA.Middle and primA.Right, "gold template exposes Left, Middle and Right chrome textures")
+local goldGlow = primA:GetHighlightTexture()
+assert(goldGlow and goldGlow.ClearAllPoints and goldGlow.SetAllPoints, "gold template exposes its highlight texture")
+
+-- Gold crop (issues #3-#5): the visible gold body fills the frame like the red art.
+-- GOLD_BODY pins the measured solid-body coordinates as literals, so a production-side
+-- typo cannot move the expectation with it.
+local GOLD_BODY = {
+	left = { 15 / 64, 1, 1 / 32, 27 / 32 },
+	middle = { 0, 1, 1 / 32, 27 / 32 },
+	right = { 0, 14 / 32, 1 / 32, 27 / 32 },
+	leftWidth = 49,
+	rightWidth = 14,
+}
+local crop = U.GOLD_CROP
+assert(crop.left.width == 49 and crop.right.width == 14, "gold caps are 49 and 14 units wide")
+local function texEquals(region, want)
+	local got = region._texCoords
+	if not got or #got ~= #want then
+		return false
+	end
+	for i, v in ipairs(want) do
+		if got[i] ~= v then
+			return false
+		end
+	end
+	return true
+end
+assert(texEquals(primA.Left, GOLD_BODY.left), "Left crops to its solid body")
+assert(texEquals(primA.Middle, GOLD_BODY.middle), "Middle crops to its solid body")
+assert(texEquals(primA.Right, GOLD_BODY.right), "Right crops to its solid body")
+assert(primA.Left._width == 49 and primA.Right._width == 14, "gold caps keep their native widths")
+assert(goldGlow._allPoints == primA, "gold highlight re-anchors to the whole frame")
+local function centred(candidate)
+	local pt, rel, relPt, x, y = candidate.label:GetPoint()
+	return pt == "CENTER" and rel == candidate and relPt == "CENTER" and x == 0 and y == 0
+end
+assert(centred(primA) and centred(primB), "primary and secondary labels sit on the frame centre")
+
+-- Gold crop invariants (Layer 2): crops stay inside the texture, the fixed caps fit the
+-- narrowest primary frame, equal frames align, and cropping is idempotent.
+do
+	for _, part in ipairs({ GOLD_BODY.left, GOLD_BODY.middle, GOLD_BODY.right }) do
+		assert(#part == 4, "each gold crop is one texture-coordinate tuple")
+		for _, v in ipairs(part) do
+			assert(v >= 0 and v <= 1, "gold crop coordinates stay inside the texture")
+		end
+		assert(part[3] < part[4], "gold crop top sits above its bottom")
+	end
+	-- Narrowest primary frame the addon builds: Save at 90 (config_view.lua); Start 124,
+	-- Import 104, Recover 112, Apply 120.
+	assert(crop.left.width + crop.right.width == 63, "gold caps total 63 units")
+	assert(crop.left.width + crop.right.width < 90, "gold caps fit the narrowest primary frame")
+	local twin = U.CreateButton(win.content, "Save", 90, function() end, { primary = true })
+	local other = U.CreateButton(win.content, "Forget", 90, function() end)
+	assert(twin._size[2] == other._size[2], "equal frames share one height")
+	assert(centred(twin) and centred(other), "equal frames share one label anchor")
+	assert(
+		twin.Left._width == primA.Left._width and twin.Right._width == primA.Right._width,
+		"rebuilding a primary repeats the cap widths"
+	)
+	assert(
+		texEquals(twin.Left, GOLD_BODY.left)
+			and texEquals(twin.Middle, GOLD_BODY.middle)
+			and texEquals(twin.Right, GOLD_BODY.right),
+		"rebuilding a primary repeats the crop"
+	)
+end
 
 -- Resize stopped forwards the real window (regression: wrapper-table nil call in ClampSideTabs).
 do

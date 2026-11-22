@@ -263,6 +263,16 @@ return function(S, newFrame)
 			frame.SetChecked = function(s, checked)
 				s.checked = checked == true
 			end
+		elseif template == "UIPanelGoldButtonTemplate" then
+			-- The client seats three chrome textures (Left, Middle, Right) plus a highlight texture on
+			-- the button; the double exposes them so widget code can crop them like the shipped art.
+			for _, key in ipairs({ "Left", "Middle", "Right" }) do
+				frame[key] = newFrame()
+			end
+			local highlight = newFrame()
+			frame.GetHighlightTexture = function()
+				return highlight
+			end
 		elseif template == "WowScrollBoxList" then
 			setupScrollBox(frame)
 		elseif template == "WowStyle1DropdownTemplate" then

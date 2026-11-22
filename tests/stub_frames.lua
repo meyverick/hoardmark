@@ -172,6 +172,27 @@ function M.SetTextColor(self, r, g, b, a)
 	self.colour = { r, g, b, a }
 end
 
+-- Texture crops and full-frame anchors record their arguments so widget code can adjust
+-- native chrome like the client art: SetTexCoord keeps the crop tuple, SetAllPoints the anchor.
+function M.SetTexCoord(self, left, right, top, bottom)
+	self.texCoords = { left, right, top, bottom }
+end
+
+function M.SetAllPoints(self, other)
+	self.allPoints = other
+end
+
+-- Mask attachment and desaturation record their state so round-icon and dimming code
+-- can be asserted headless: AddMaskTexture keeps the masks, SetDesaturated the flag.
+function M.AddMaskTexture(self, mask)
+	self.masks = self.masks or {}
+	self.masks[#self.masks + 1] = mask
+end
+
+function M.SetDesaturated(self, value)
+	self.desaturated = value
+end
+
 -- Showing and hiding run OnShow and OnHide on a real change only, as on the client.
 function M.SetShown(self, value)
 	local was = self.shown ~= false

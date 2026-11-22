@@ -164,7 +164,8 @@ check(
 		and card.need.selected == false
 		and card.need.check:IsShown() == false
 		and card.need.enabled == false
-		and card.need.art.alpha == 0.4
+		and card.need.art.icon.alpha == 0.4
+		and card.need.art.ring.alpha == 0.4
 )
 check("the vote reaches the host's tally", world.as("Me").draw.current.tally["Bob-Realm"].tier == "G")
 
