@@ -58,6 +58,24 @@ function queue.list()
 	return items()
 end
 
+function queue.seq()
+	return ns.session and ns.session.state and ns.session.state.queueSeq or 0
+end
+
+function queue.bumpSeq()
+	if ns.session and ns.session.state then
+		ns.session.state.queueSeq = (ns.session.state.queueSeq or 0) + 1
+		return ns.session.state.queueSeq
+	end
+	return 0
+end
+
+local function broadcastEdit()
+	if ns.canHost and ns.canHost() and ns.sync and ns.sync.sendQueue then
+		ns.sync.sendQueue(nil)
+	end
+end
+
 local counter = 0
 
 -- Append a staged item; duplicates of the same item queue separately under unique uids.
@@ -79,6 +97,8 @@ function queue.add(item)
 	}
 	local list = items()
 	list[#list + 1] = entry
+	queue.bumpSeq()
+	broadcastEdit()
 	return entry
 end
 
@@ -90,7 +110,10 @@ function queue.remove(index)
 	if type(index) ~= "number" or not list[index] then
 		return nil, "no such queue position"
 	end
-	return table.remove(list, index)
+	local removed = table.remove(list, index)
+	queue.bumpSeq()
+	broadcastEdit()
+	return removed
 end
 
 function queue.clear()
@@ -98,6 +121,8 @@ function queue.clear()
 		return nil, FROZEN
 	end
 	ns.session.state.queue = {}
+	queue.bumpSeq()
+	broadcastEdit()
 	return true
 end
 
@@ -111,19 +136,44 @@ function queue.move(from, to)
 		return nil, "no such queue position"
 	end
 	table.insert(list, to, table.remove(list, from))
+	queue.bumpSeq()
+	broadcastEdit()
 	return true
 end
 
 -- The draw opening takes the first entry out of the queue.
 function queue.popFront()
-	return table.remove(items(), 1)
+	local entry = table.remove(items(), 1)
+	if entry then
+		queue.bumpSeq()
+	end
+	return entry
+end
+
+-- Remove the first entry matching link or itemId (used by peers on START).
+function queue.popMatching(link, itemId)
+	local list = items()
+	for index, entry in ipairs(list) do
+		if (link and entry.link == link) or (itemId and entry.itemId == itemId) then
+			table.remove(list, index)
+			queue.bumpSeq()
+			return entry
+		end
+	end
+	return nil
 end
 
 -- An aborted draw's item returns to the front with its frozen cost, filter and note.
 function queue.pushFront(entry)
 	table.insert(items(), 1, entry)
+	queue.bumpSeq()
 end
 
-function queue.replace(list)
+function queue.replace(list, newSeq)
 	ns.session.state.queue = list or {}
+	if type(newSeq) == "number" then
+		ns.session.state.queueSeq = newSeq
+	else
+		queue.bumpSeq()
+	end
 end

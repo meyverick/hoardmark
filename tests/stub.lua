@@ -36,7 +36,21 @@ end
 
 Enum = {
 	LootMethod = { Masterlooter = 2 },
-	SendAddonMessageResult = { Success = 0, AddonMessageThrottle = 3, AddOnMessageLockdown = 11 },
+	SendAddonMessageResult = {
+		Success = 0,
+		InvalidPrefix = 1,
+		InvalidMessage = 2,
+		AddonMessageThrottle = 3,
+		InvalidChatType = 4,
+		NotInGroup = 5,
+		TargetRequired = 6,
+		InvalidChannel = 7,
+		ChannelThrottle = 8,
+		GeneralError = 9,
+		NotInGuild = 10,
+		AddOnMessageLockdown = 11,
+		TargetOffline = 12,
+	},
 }
 
 C_PartyInfo = {

@@ -153,5 +153,35 @@ end
 ns.route(assert(ns.encode("HELLO", { "1" })), "Bob-Realm")
 check("HELLO from any member", hello == 1)
 
+-- GROUP_ROSTER_UPDATE prunes only departed senders while preserving in-flight chunks from current members.
+ns.resetAssembly()
+S.setGroup({ "Alice", "Bob" })
+local aliceSnap = assert(ns.chunk("STATEFULL", "keep", { string.rep("k", 400) }))
+local bobSnap = assert(ns.chunk("STATEFULL", "drop", { string.rep("d", 400) }))
+check("multi-chunk test payloads", #aliceSnap >= 2 and #bobSnap >= 2)
+ns.assemble("Alice-Realm", assert(ns.decode(aliceSnap[1])))
+ns.assemble("Bob-Realm", assert(ns.decode(bobSnap[1])))
+S.setGroup({ "Alice" }) -- Bob left the group while Alice stays
+S.fire("GROUP_ROSTER_UPDATE")
+local aliceDone
+for index = 2, #aliceSnap do
+	aliceDone = ns.assemble("Alice-Realm", assert(ns.decode(aliceSnap[index]))) or aliceDone
+end
+check("in-flight chunks from current member survive roster update", aliceDone and aliceDone[1] == string.rep("k", 400))
+local bobDone
+for index = 2, #bobSnap do
+	bobDone = ns.assemble("Bob-Realm", assert(ns.decode(bobSnap[index]))) or bobDone
+end
+check("departed sender partial assembly was pruned on roster update", bobDone == nil)
+-- Leaving group completely resets assembly.
+ns.assemble("Alice-Realm", assert(ns.decode(aliceSnap[1])))
+S.setGroup({})
+S.fire("GROUP_ROSTER_UPDATE")
+local afterLeave
+for index = 2, #aliceSnap do
+	afterLeave = ns.assemble("Alice-Realm", assert(ns.decode(aliceSnap[index]))) or afterLeave
+end
+check("leaving group resets assembly", afterLeave == nil)
+
 print = S.realPrint
 io.write("test_protocol ok\n")

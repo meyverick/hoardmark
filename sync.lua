@@ -9,7 +9,11 @@ ns.sync = sync
 
 local lastLogAnswer = -1000
 local logsRequested = false
+local requestedLogPage = 0
 local lastResyncKey, lastResyncAt = nil, -1000
+local gapOpen = false
+local pendingLogDue, pendingLogNonce = nil, nil
+local peerQueueHost, peerQueueRank = nil, nil
 sync.RESYNC_INTERVAL = 5
 
 local function presentSet()
@@ -80,7 +84,8 @@ function sync.readStateFull(fields)
 end
 
 function sync.queueFields(nonce)
-	local fields = { nonce or "", ns.session.epoch(), ns.session.seq() }
+	local seqText = tostring(ns.session.seq()) .. ":" .. tostring(ns.queue.seq())
+	local fields = { nonce or "", ns.session.epoch(), seqText }
 	for _, item in ipairs(ns.queue.list()) do
 		fields[#fields + 1] = item.link
 		fields[#fields + 1] = item.itemId or 0
@@ -95,7 +100,10 @@ function sync.queueFields(nonce)
 end
 
 function sync.readQueue(fields)
-	local epoch, seq = tonumber(fields[2]), tonumber(fields[3])
+	local epoch = tonumber(fields[2])
+	local seqText, qseqText = tostring(fields[3] or ""):match("^(%d+):?(%d*)$")
+	local seq = tonumber(seqText)
+	local queueSeq = tonumber(qseqText) or 0
 	if not epoch or not seq then
 		return nil
 	end
@@ -111,7 +119,7 @@ function sync.readQueue(fields)
 			quality = tonumber(fields[index + 8]),
 		}
 	end
-	return { nonce = fields[1], epoch = epoch, seq = seq, items = items }
+	return { nonce = fields[1], epoch = epoch, seq = seq, queueSeq = queueSeq, items = items }
 end
 
 -- One page of up to 10 log entries; page 1 is the newest.
@@ -148,10 +156,23 @@ local function send(kind, fields, lane)
 	end
 end
 
+-- Broadcast the staged queue. Unsolicited edits coalesce on LANE_LOGS so rapid changes collapse.
+function sync.sendQueue(nonce)
+	local messages = ns.chunk("QUEUESTATE", ns.newNonce(), sync.queueFields(nonce))
+	if not messages then
+		return
+	end
+	if nonce == nil or nonce == "" then
+		ns.tx.coalesceAll(ns.tx.LANE_LOGS, "queuestate", messages)
+	else
+		ns.tx.enqueueAll(ns.tx.LANE_LOGS, messages)
+	end
+end
+
 -- Standings, queue and (for recovery replies) logs, queued below control traffic.
 function sync.sendStandings(nonce)
 	send("STATEFULL", sync.stateFullFields(nonce))
-	send("QUEUESTATE", sync.queueFields(nonce))
+	sync.sendQueue(nonce)
 end
 
 function sync.sendLogs(nonce, firstPage, lastPage)
@@ -171,9 +192,11 @@ function sync.requestLogs(page)
 	end
 end
 
--- Gap recovery: a jumped sequence asks for the live view, rate-limited per view.
+-- Gap recovery: a jumped sequence asks for the live view, rate-limited per view, and retries on
+-- tick while the gap remains open.
 function sync.requestResync()
 	local now = ns.now()
+	gapOpen = true
 	local key = ns.session.epoch() .. ":" .. ns.session.seq()
 	if key == lastResyncKey and now - lastResyncAt < sync.RESYNC_INTERVAL then
 		return
@@ -186,7 +209,7 @@ function sync.requestResync()
 	sync.requestLogs(1)
 end
 
--- Host: answer a log request with one page, within the per-sender and coalescing limits.
+-- Host: answer a log request with one page, scheduling a trailing answer if inside cooldown.
 function sync.onReqLogs(sender, fields)
 	if not ns.canHost() or not ns.tx.allowRequest(ns.canonical(sender)) then
 		return
@@ -194,12 +217,36 @@ function sync.onReqLogs(sender, fields)
 	local page = math.max(1, math.min(sync.LOG_PAGES, tonumber(fields[2]) or 1))
 	local now = ns.now()
 	if page == 1 and now - lastLogAnswer < 3 then
+		pendingLogDue = lastLogAnswer + 3
+		pendingLogNonce = (fields[1] and fields[1] ~= "") and fields[1] or pendingLogNonce
 		return
 	end
 	if page == 1 then
 		lastLogAnswer = now
+		pendingLogDue, pendingLogNonce = nil, nil
 	end
 	sync.sendLogs(fields[1], page, page)
+end
+
+local function queueNewer(queue)
+	if peerQueueRank == nil then
+		return true
+	end
+	if queue.epoch ~= peerQueueRank.epoch then
+		return queue.epoch > peerQueueRank.epoch
+	end
+	local qNew = queue.queueSeq or 0
+	local qCur = peerQueueRank.queueSeq or 0
+	if qNew ~= qCur then
+		return qNew > qCur
+	end
+	return queue.seq > peerQueueRank.seq
+end
+
+function sync.notePeerQueueBump()
+	if peerQueueRank then
+		peerQueueRank.queueSeq = ns.queue.seq()
+	end
 end
 
 local function onStateFull(sender, fields)
@@ -215,8 +262,13 @@ local function onStateFull(sender, fields)
 	if d and snap.epoch > d.epoch and not d.host then
 		ns.recovery.abortDraw()
 	end
+	local curEpoch, curSeq = ns.session.epoch(), ns.session.seq()
+	if snap.epoch > curEpoch or (snap.epoch == curEpoch and snap.seq >= curSeq) then
+		gapOpen = false
+	end
 	if ns.session.adopt(snap) == "applied" and not logsRequested then
 		logsRequested = true
+		requestedLogPage = 1
 		sync.requestLogs(1)
 	end
 end
@@ -230,7 +282,14 @@ local function onQueueState(sender, fields)
 		return
 	end
 	if not ns.canHost() then
-		ns.queue.replace(queue.items)
+		local host = ns.canonical(sender)
+		if host ~= peerQueueHost then
+			peerQueueHost, peerQueueRank = host, nil
+		end
+		if queueNewer(queue) then
+			peerQueueRank = { epoch = queue.epoch, queueSeq = queue.queueSeq, seq = queue.seq }
+			ns.queue.replace(queue.items, queue.queueSeq)
+		end
 	end
 end
 
@@ -239,16 +298,51 @@ local function onLogSync(_, fields)
 	for _, entry in ipairs(page.entries) do
 		ns.logs.append(entry)
 	end
-	-- A joiner keeps paging until the newest-50 slice is complete.
-	if logsRequested and page.page < page.pages and #page.entries >= ns.logs.PAGE and not ns.canHost() then
-		sync.requestLogs(page.page + 1)
+	-- A joiner keeps paging monotonically until the newest-50 slice is complete.
+	if
+		logsRequested
+		and page.page >= requestedLogPage
+		and page.page < page.pages
+		and #page.entries >= ns.logs.PAGE
+		and not ns.canHost()
+	then
+		local nextPage = page.page + 1
+		requestedLogPage = nextPage
+		sync.requestLogs(nextPage)
+	elseif logsRequested and (page.page >= page.pages or #page.entries < ns.logs.PAGE) then
+		logsRequested = false
+		requestedLogPage = 0
+	end
+end
+
+function sync.tick()
+	local now = ns.now()
+	if pendingLogDue and now >= pendingLogDue then
+		local nonce = pendingLogNonce
+		pendingLogDue, pendingLogNonce = nil, nil
+		if ns.canHost() then
+			lastLogAnswer = now
+			sync.sendLogs(nonce, 1, 1)
+		end
+	end
+	if gapOpen and not ns.canHost() and now - lastResyncAt >= sync.RESYNC_INTERVAL then
+		sync.requestResync()
 	end
 end
 
 function sync.reset()
-	lastLogAnswer, logsRequested = -1000, false
+	lastLogAnswer, logsRequested, requestedLogPage = -1000, false, 0
 	lastResyncKey, lastResyncAt = nil, -1000
+	gapOpen = false
+	pendingLogDue, pendingLogNonce = nil, nil
+	peerQueueHost, peerQueueRank = nil, nil
 end
+
+ns.on("GROUP_ROSTER_UPDATE", function()
+	if not (ns.inGroup and ns.inGroup()) then
+		peerQueueHost, peerQueueRank = nil, nil
+	end
+end)
 
 ns.msgHandlers.STATEFULL = onStateFull
 ns.msgHandlers.QUEUESTATE = onQueueState

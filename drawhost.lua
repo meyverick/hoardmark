@@ -180,6 +180,8 @@ function host.startQueue()
 	local d, reason = host.start(entry)
 	if not d then
 		ns.queue.pushFront(entry)
+	elseif ns.sync and ns.sync.sendQueue then
+		ns.sync.sendQueue(nil)
 	end
 	return d, reason
 end
@@ -225,9 +227,7 @@ function host.accept(voter, tier, drawId, factSet)
 		return false, "waiting for handshake"
 	end
 	if d.tally[voter] then
-		if d.tally[voter].tier == tier then
-			sendAck(voter, d.id, true, "")
-		end
+		sendAck(voter, d.id, true, d.tally[voter].tier)
 		return false, "already declared"
 	end
 	local effectiveFacts = factSet or (d.facts[voter] and d.facts[voter].latest) or nil
@@ -257,7 +257,7 @@ function host.accept(voter, tier, drawId, factSet)
 		order = d.order + 1,
 	}
 	ns.draw.addRow(row)
-	sendAck(voter, d.id, true, "")
+	sendAck(voter, d.id, true, row.tier)
 	ns.dispatch("DRAW_TALLY")
 	return true, row
 end
@@ -364,6 +364,9 @@ function host.cancel(cause)
 		note = d.note,
 	})
 	broadcast("CANCEL", { d.id, cause or "interrupted" })
+	if ns.sync and ns.sync.sendQueue then
+		ns.sync.sendQueue(nil)
+	end
 	say("Draw cancelled (" .. (cause or "interrupted") .. "): " .. d.link .. " re-queued")
 	ns.draw.clear()
 	ns.queue.setRunState("STOPPED")

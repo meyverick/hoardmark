@@ -69,13 +69,27 @@ function pb.plan(remembered, reading, drawOpen, leaveStable)
 	return "switch"
 end
 
--- Live reading from client globals.
+-- Live reading from client globals. Require settled realm, faction and character identity so
+-- early ADDON_LOADED never binds synthetic "Realm", "Neutral", or "unknown" profile keys.
 function pb.settled()
+	local realm = _G.GetNormalizedRealmName and GetNormalizedRealmName() or nil
+	local faction = _G.UnitFactionGroup and UnitFactionGroup("player") or nil
+	local playerName = (ns.playerName and ns.playerName()) or (_G.UnitName and UnitName("player")) or nil
+	if
+		type(realm) ~= "string"
+		or realm == ""
+		or type(faction) ~= "string"
+		or faction == ""
+		or faction == "Neutral"
+		or type(playerName) ~= "string"
+		or playerName == ""
+		or playerName == "Unknown"
+		or playerName == "unknown"
+	then
+		return { settled = false }
+	end
 	local inGuild = _G.IsInGuild and IsInGuild() == true or false
 	local guildName = _G.GetGuildInfo and GetGuildInfo("player") or nil
-	local realm = (_G.GetNormalizedRealmName and GetNormalizedRealmName()) or "Realm"
-	local faction = (_G.UnitFactionGroup and UnitFactionGroup("player")) or "Neutral"
-	local playerName = (ns.playerName and ns.playerName()) or (_G.UnitName and UnitName("player")) or "unknown"
 	local gKey = (type(guildName) == "string" and guildName ~= "") and pb.guildKey(guildName, realm, faction) or nil
 	local lKey = pb.localKey(playerName, faction)
 	return pb.reading({

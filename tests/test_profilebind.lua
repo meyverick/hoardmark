@@ -359,6 +359,69 @@ do
 	)
 end
 
+-- 8. Missing or placeholder identity at early ADDON_LOADED never binds synthetic keys and settles later.
+do
+	local origFaction = _G.UnitFactionGroup
+	local cases = {
+		{ label = "nil realm", realm = nil, faction = "Alliance", player = "Me" },
+		{ label = "empty realm", realm = "", faction = "Alliance", player = "Me" },
+		{ label = "nil faction", realm = "Cluster9Realm", faction = nil, player = "Me" },
+		{ label = "empty faction", realm = "Cluster9Realm", faction = "", player = "Me" },
+		{ label = "Neutral faction", realm = "Cluster9Realm", faction = "Neutral", player = "Me" },
+		{ label = "nil player", realm = "Cluster9Realm", faction = "Alliance", player = nil },
+		{ label = "empty player", realm = "Cluster9Realm", faction = "Alliance", player = "" },
+		{ label = "Unknown player", realm = "Cluster9Realm", faction = "Alliance", player = "Unknown" },
+	}
+	for _, case in ipairs(cases) do
+		local db = {}
+		local char = {}
+		local nsCase = freshClient(db, char)
+		S.inGuild = false
+		S.guild = nil
+		S.normalizedRealm = case.realm
+		S.members.player = case.player
+		_G.UnitFactionGroup = function()
+			return case.faction
+		end
+		S.fire("ADDON_LOADED", "Hoardmark")
+		check(
+			case.label .. " holds in loading with zero synthetic profiles",
+			nsCase.session.loading == true
+				and nsCase.session.key == nil
+				and char.lastKey == nil
+				and next(db.profiles) == nil
+		)
+	end
+
+	-- Once identity globals populate, binding settles cleanly onto the real key.
+	local db = {}
+	local char = {}
+	local nsSettle = freshClient(db, char)
+	S.inGuild = true
+	S.guild = "Night Watch"
+	S.normalizedRealm = nil
+	S.members.player = "Unknown"
+	_G.UnitFactionGroup = function()
+		return "Neutral"
+	end
+	S.fire("ADDON_LOADED", "Hoardmark")
+	check("unsettled early load creates no profiles", next(db.profiles) == nil and nsSettle.session.loading == true)
+
+	S.normalizedRealm = "Cluster9Realm"
+	S.members.player = "Me"
+	S.faction = "Alliance"
+	_G.UnitFactionGroup = origFaction
+	S.fire("PLAYER_LOGIN")
+	local expectedGuild = "guild:Night Watch-Cluster9Realm-Alliance"
+	check(
+		"populated identity settles cleanly onto guild key",
+		nsSettle.session.loading == false and nsSettle.session.key == expectedGuild and char.lastKey == expectedGuild
+	)
+end
+
+S.normalizedRealm = "Cluster9Realm"
+S.members.player = "Me"
+S.faction = "Alliance"
 S.inGuild = nil
 S.guild = nil
 S.realPrint("test_profilebind ok")

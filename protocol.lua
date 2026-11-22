@@ -193,6 +193,8 @@ function ns.solicitedValid(nonce)
 	return ns.solicited[nonce] ~= nil
 end
 
+local RECOVERY_SYNC_KINDS = { STATE = true, STATEFULL = true, QUEUESTATE = true }
+
 -- Collect chunks keyed by sender+nonce. Returns the field list once every part arrived.
 function ns.assemble(sender, message)
 	ns.sweepSolicited()
@@ -218,6 +220,15 @@ function ns.assemble(sender, message)
 		entry.slices[message.part] = message.body
 		entry.got = entry.got + 1
 		entry.size = entry.size + #message.body
+		if RECOVERY_SYNC_KINDS[message.kind] and ns.recovery and ns.recovery.noteActivity then
+			if message.part == 1 and ns.recovery.isWaitingNonce then
+				local first = unescapeField(message.body:match("^([^|]*)") or "")
+				entry.forRecovery = ns.recovery.isWaitingNonce(first) == true
+			end
+			if entry.forRecovery ~= false then
+				ns.recovery.noteActivity()
+			end
+		end
 	end
 	if entry.size > MAX_BODY then
 		pending[key] = nil
@@ -238,7 +249,27 @@ function ns.resetAssembly()
 	pending, pendingCount, pendingTotal = {}, {}, 0
 end
 
-ns.on("GROUP_ROSTER_UPDATE", ns.resetAssembly)
+-- Remove only partial assemblies whose sender is no longer in the group so roster bursts never
+-- discard in-flight snapshots or close records from current members.
+function ns.pruneAssembly()
+	if not (ns.inGroup and ns.inGroup()) then
+		ns.resetAssembly()
+		return
+	end
+	for key in pairs(pending) do
+		local sender = key:match("^(.-)%z")
+		if not (ns.isGroupMember and ns.isGroupMember(sender)) then
+			pending[key] = nil
+			pendingCount[sender] = math.max(0, (pendingCount[sender] or 1) - 1)
+			if pendingCount[sender] == 0 then
+				pendingCount[sender] = nil
+			end
+			pendingTotal = math.max(0, pendingTotal - 1)
+		end
+	end
+end
+
+ns.on("GROUP_ROSTER_UPDATE", ns.pruneAssembly)
 ns.on("PLAYER_ENTERING_WORLD", ns.resetAssembly)
 
 -- Kinds a recovering client accepts from any member when the reply carries its nonce.

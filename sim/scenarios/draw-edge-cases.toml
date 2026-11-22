@@ -55,7 +55,7 @@ tooltip = ["Binds when picked up", "One-Hand Sword"]
 
 [[steps]]
 action = "advance"
-seconds = 3.0
+seconds = 4.0
 
 [[steps]]
 action = "slash"

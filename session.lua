@@ -18,6 +18,7 @@ local function freshState()
 	return {
 		epoch = 0,
 		seq = 0,
+		queueSeq = 0,
 		importEpoch = 0,
 		partial = false,
 		sessionStart = 0,

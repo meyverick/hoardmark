@@ -80,8 +80,15 @@ assert(ns.queue.add({
 }))
 local queueFields = ns.sync.queueFields("n")
 check("a record has nine fields", #queueFields == 3 + ns.sync.QUEUE_FIELDS and ns.sync.QUEUE_FIELDS == 9)
+check("queueSeq encoded in field 3", tostring(queueFields[3]):find(":", 1, true) ~= nil)
 local read = ns.sync.readQueue(queueFields)
 check("the queued filter reads back equal", filter.equal(read.items[1].filter, full))
+check("queueSeq round-trips through readQueue", read.queueSeq == ns.queue.seq() and read.queueSeq >= 1)
+local legacyRead = ns.sync.readQueue({ "n", 1, "5", "[Sword]", "19019", "", "", "", "", "tank", "Sword", "4" })
+check(
+	"legacy bare seq in QUEUESTATE parses with queueSeq 0",
+	legacyRead and legacyRead.seq == 5 and legacyRead.queueSeq == 0
+)
 check(
 	"note, name and quality follow",
 	read.items[1].note == "tank" and read.items[1].name == "Sword" and read.items[1].quality == 4

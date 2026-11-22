@@ -5,10 +5,10 @@
 
 local ns = _G.Hoardmark
 
-local recovery = { WINDOW = 2, state = "idle", REPLY_SLOT = 0.25 }
+local recovery = { WINDOW = 3.5, MAX_SLIDE = 0.75, state = "idle", REPLY_SLOT = 0.25 }
 ns.recovery = recovery
 
-local nonce, deadline = nil, nil
+local nonce, deadline, startedAt = nil, nil, nil
 local lastHost = nil
 local queueBest = nil
 local queueStranger = nil
@@ -17,6 +17,22 @@ local seenRosterStandings = false
 local rosterSnapshot = nil
 local requeued = {}
 local replyAt = nil
+
+function recovery.isWaitingNonce(value)
+	return recovery.state == "waiting" and nonce ~= nil and value == nonce
+end
+
+function recovery.noteActivity()
+	if recovery.state ~= "waiting" or not deadline then
+		return
+	end
+	local now = ns.now()
+	local cap = (startedAt or now) + (ns.SOLICIT_TTL or 10)
+	local extended = math.min(cap, now + recovery.MAX_SLIDE)
+	if extended > deadline then
+		deadline = extended
+	end
+end
 
 function recovery.canAuthorize()
 	return recovery.state ~= "waiting" and recovery.state ~= "needed"
@@ -79,8 +95,9 @@ end
 function recovery.begin(reason)
 	recovery.state, recovery.reason = "waiting", reason
 	nonce = ns.newNonce()
-	ns.solicited[nonce] = ns.now() + (ns.SOLICIT_TTL or 10)
-	deadline = ns.now() + recovery.WINDOW
+	startedAt = ns.now()
+	ns.solicited[nonce] = startedAt + (ns.SOLICIT_TTL or 10)
+	deadline = startedAt + recovery.WINDOW
 	queueBest, queueStranger, strangerStandings = nil, nil, nil
 	seenRosterStandings = false
 	rosterSnapshot = { [ns.canonical(ns.playerName() or "")] = true }
@@ -120,7 +137,18 @@ function recovery.collectQueue(queue, sender)
 		return false
 	end
 	local function newer(best)
-		return best == nil or queue.epoch > best.epoch or (queue.epoch == best.epoch and queue.seq > best.seq)
+		if best == nil then
+			return true
+		end
+		if queue.epoch ~= best.epoch then
+			return queue.epoch > best.epoch
+		end
+		local qNew = queue.queueSeq or 0
+		local qBest = best.queueSeq or 0
+		if qNew ~= qBest then
+			return qNew > qBest
+		end
+		return queue.seq > best.seq
 	end
 	if rosterSnapshot and rosterSnapshot[ns.canonical(sender or "")] then
 		if newer(queueBest) then
@@ -146,9 +174,9 @@ function recovery.finish()
 		ns.session.adopt(strangerStandings, { recovery = true })
 	end
 	if queueBest then
-		ns.queue.replace(queueBest.items)
+		ns.queue.replace(queueBest.items, queueBest.queueSeq)
 	elseif queueStranger then
-		ns.queue.replace(queueStranger.items)
+		ns.queue.replace(queueStranger.items, queueStranger.queueSeq)
 	end
 	-- Draws learned from replicas were aborted unsealed: their items return to the front.
 	for id, entry in pairs(pendingRequeue) do
@@ -158,7 +186,8 @@ function recovery.finish()
 		end
 	end
 	pendingRequeue = {}
-	ns.solicited[nonce] = nil
+	-- Keep ns.solicited[nonce] alive until SOLICIT_TTL expires so trailing LOGSYNC pages still append.
+	nonce, deadline, startedAt = nil, nil, nil
 	-- A client that took the role holds only present-subset replicas, never the full database.
 	if recovery.reason == "acquired" then
 		ns.session.state.partial = true
@@ -208,14 +237,14 @@ end
 local function sendReply()
 	local pending = replyAt
 	replyAt = nil
-	ns.sync.sendStandings(pending.nonce)
-	ns.sync.sendLogs(pending.nonce, 1, ns.sync.LOG_PAGES)
 	if ns.draw.current then
 		local messages = ns.chunk("STATE", ns.newNonce(), ns.draw.fields(pending.nonce))
 		if messages then
-			ns.tx.enqueueAll(ns.tx.LANE_LOGS, messages)
+			ns.tx.enqueueAll(ns.tx.LANE_CONTROL, messages)
 		end
 	end
+	ns.sync.sendStandings(pending.nonce)
+	ns.sync.sendLogs(pending.nonce, 1, ns.sync.LOG_PAGES)
 end
 
 -- Hearing an equal or newer replica for the same nonce cancels our own reply.
@@ -275,7 +304,8 @@ function recovery.reset()
 	if nonce then
 		ns.solicited[nonce] = nil
 	end
-	nonce, deadline, lastHost, queueBest, queueStranger, strangerStandings = nil, nil, nil, nil, nil, nil
+	nonce, deadline, startedAt, lastHost, queueBest, queueStranger, strangerStandings =
+		nil, nil, nil, nil, nil, nil, nil
 	seenRosterStandings, rosterSnapshot, requeued, replyAt = false, nil, {}, nil
 	pendingRequeue = {}
 	recovery.state = "idle"

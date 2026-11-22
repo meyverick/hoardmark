@@ -1,15 +1,80 @@
--- peerstate.lua -- client side of a draw: presence handshake, private FACTS replies, whispered
--- DECLARE with ACK confirmation and one group-channel fallback after DECLARE_WAIT, CLOSE audit
--- parsing, VALIDATE/DISMISS/CANCEL handling, and Locking reconvergence. Peers never elect.
+-- peerstate.lua -- client side of a draw: presence handshake, private FACTS replies with group
+-- fallback, whispered DECLARE with tier-echo ACK confirmation and group-channel fallback,
+-- CLOSE audit parsing across recent draws, VALIDATE/DISMISS/CANCEL handling, and Locking
+-- reconvergence. Peers never elect.
 
 local ns = _G.Hoardmark
 
-local peer = { HELLO_DEBOUNCE = 1.0, ANSWER_WINDOW = 3, DECLARE_WAIT = 5 }
+local peer = { HELLO_DEBOUNCE = 1.0, ANSWER_WINDOW = 3, DECLARE_WAIT = 5, MAX_RECENT = 4 }
 ns.peerstate = peer
 
 local helloDue = nil
 local lastRequest = -1000
 local lastAnswer = -1000
+local pendingStateDue = nil
+local pendingStateNonce = nil
+local recentDraws = {}
+local recentOrder = {}
+
+local function rememberDraw(d)
+	if not d or d.host or d.audited or not d.id then
+		return
+	end
+	if not recentDraws[d.id] then
+		recentOrder[#recentOrder + 1] = d.id
+		while #recentOrder > peer.MAX_RECENT do
+			local evict = table.remove(recentOrder, 1)
+			recentDraws[evict] = nil
+		end
+	end
+	recentDraws[d.id] = {
+		id = d.id,
+		epoch = d.epoch,
+		link = d.link,
+		itemId = d.itemId,
+		filter = d.filter,
+		startSeq = d.startSeq,
+		myTier = d.myTier,
+		pendingTier = d.pendingTier,
+		tally = {},
+		order = 0,
+		audited = false,
+	}
+end
+
+local function buildDeclareText(d, tier)
+	if not (ns.eligibilityFacts and ns.eligibilityFacts.read and ns.eligibilityFacts.snapshot and ns.factsWire) then
+		return nil, "facts unavailable"
+	end
+	local raw = ns.eligibilityFacts.read(d.itemId)
+	local set = ns.eligibilityFacts.snapshot(d.filter, d.itemId, raw)
+	local encoded, why = ns.factsWire.encode(set)
+	if not encoded then
+		return nil, why or "facts over budget"
+	end
+	local fields = { d.id, tier }
+	for _, value in ipairs(encoded) do
+		fields[#fields + 1] = value
+	end
+	local text, encodeErr = ns.encode("DECLARE", fields)
+	if not text then
+		return nil, encodeErr or "declare over budget"
+	end
+	return text
+end
+
+local function fallbackDeclare(d)
+	if not (d and d.phase == "open" and d.pendingTier and not d.myTier and not d.resentGroup) then
+		return
+	end
+	d.resentGroup = true
+	d.declaredAt = ns.now()
+	local fresh = buildDeclareText(d, d.pendingTier) or d.pendingDeclareText
+	d.pendingDeclareText = fresh
+	if fresh then
+		ns.tx.enqueue(ns.tx.LANE_VOTE, fresh)
+	end
+end
 
 -- Any valid Hoardmark message from a current group member proves presence.
 function peer.markPresent(name)
@@ -46,7 +111,8 @@ function peer.onHello(sender, fields)
 	end
 end
 
--- Host: broadcast the STATE snapshot once per coalescing window.
+-- Host: broadcast the STATE snapshot once per coalescing window, scheduling a trailing reply if
+-- another request arrives inside ANSWER_WINDOW.
 function peer.answerState(sender, nonce)
 	if not ns.canHost() then
 		return false
@@ -56,9 +122,14 @@ function peer.answerState(sender, nonce)
 	end
 	local now = ns.now()
 	if now - lastAnswer < peer.ANSWER_WINDOW then
-		return false
+		pendingStateDue = lastAnswer + peer.ANSWER_WINDOW
+		if nonce and nonce ~= "" then
+			pendingStateNonce = nonce
+		end
+		return true
 	end
 	lastAnswer = now
+	pendingStateDue, pendingStateNonce = nil, nil
 	local d = ns.draw.current
 	if d and d.host then
 		local messages = ns.chunk("STATE", ns.newNonce(), ns.draw.fields(nonce))
@@ -74,7 +145,8 @@ function peer.onReqState(sender, fields)
 	peer.answerState(ns.canonical(sender), fields[1])
 end
 
--- Build and whisper FACTS to the host (or record locally when host). Deduplicates identical sends.
+-- Build and whisper FACTS to the host (or record locally when host). Deduplicates identical sends
+-- and falls back once on the group channel if the whisper fails or remains unvoted past DECLARE_WAIT.
 function peer.sendFacts(d, force)
 	d = d or ns.draw.current
 	if not d or d.phase ~= "open" then
@@ -99,10 +171,6 @@ function peer.sendFacts(d, force)
 		end
 		return true
 	end
-	local hostName = ns.hostTarget and ns.hostTarget() or ns.masterLooterName()
-	if not hostName then
-		return false
-	end
 	local fields = { d.id }
 	for _, value in ipairs(encoded) do
 		fields[#fields + 1] = value
@@ -111,12 +179,26 @@ function peer.sendFacts(d, force)
 	if not text then
 		return false
 	end
-	ns.tx.enqueue(ns.tx.LANE_VOTE, text, hostName)
+	d.factsSentAt = ns.now()
+	d.lastFactsText = text
+	local hostName = ns.hostTarget and ns.hostTarget() or ns.masterLooterName()
+	if not hostName then
+		d.factsGroupSent = true
+		ns.tx.enqueue(ns.tx.LANE_VOTE, text)
+		return true
+	end
+	d.factsGroupSent = false
+	ns.tx.enqueue(ns.tx.LANE_VOTE, text, hostName, function()
+		if ns.draw.current == d and d.phase == "open" and not d.factsGroupSent then
+			d.factsGroupSent = true
+			ns.tx.enqueue(ns.tx.LANE_VOTE, d.lastFactsText or text)
+		end
+	end)
 	return true
 end
 
 -- Peer: apply a host snapshot (START or STATE). Stale-host epochs are dropped.
-local function applySnapshot(_, fields)
+local function applySnapshot(_, fields, isStart)
 	local parsed = ns.draw.fromFields(fields)
 	if not parsed then
 		return
@@ -135,12 +217,23 @@ local function applySnapshot(_, fields)
 		return
 	end
 	local sameDraw = current and current.id == parsed.id
+	if current and not sameDraw then
+		rememberDraw(current)
+	end
+	if isStart and not sameDraw and parsed.phase == "open" and ns.queue and ns.queue.popMatching then
+		if ns.queue.popMatching(parsed.link, parsed.itemId) and ns.sync and ns.sync.notePeerQueueBump then
+			ns.sync.notePeerQueueBump()
+		end
+	end
 	local prevMyTier = sameDraw and current.myTier or nil
 	local prevPending = sameDraw and current.pendingTier or nil
 	local prevDeclaredAt = sameDraw and current.declaredAt or nil
 	local prevResent = sameDraw and current.resentGroup or nil
 	local prevDeclareText = sameDraw and current.pendingDeclareText or nil
 	local prevFactsSig = sameDraw and current.lastFactsSig or nil
+	local prevFactsSentAt = sameDraw and current.factsSentAt or nil
+	local prevFactsGroupSent = sameDraw and current.factsGroupSent or nil
+	local prevFactsText = sameDraw and current.lastFactsText or nil
 	local prevStartSeq = sameDraw and current.startSeq or nil
 	local d = ns.draw.open(parsed)
 	d.host = false
@@ -155,6 +248,9 @@ local function applySnapshot(_, fields)
 	d.resentGroup = prevResent
 	d.pendingDeclareText = prevDeclareText
 	d.lastFactsSig = prevFactsSig
+	d.factsSentAt = prevFactsSentAt
+	d.factsGroupSent = prevFactsGroupSent
+	d.lastFactsText = prevFactsText
 	d.startSeq = prevStartSeq ~= nil and prevStartSeq or (ns.session and ns.session.seq() or 0)
 	local me = ns.playerName()
 	if me and d.tally[me] then
@@ -174,16 +270,19 @@ local function matches(drawId)
 	return d ~= nil and not d.host and d.id == drawId
 end
 
--- Private ACK from the host confirming acceptance or naming the rejection reason.
+-- Private ACK from the host confirming acceptance (carrying recorded tier) or naming the rejection reason.
 function peer.onAck(_, fields)
 	if not matches(fields[1]) then
 		return
 	end
 	local d = ns.draw.current
 	local accepted = fields[2] == "1"
-	local reason = fields[3] or ""
+	local detail = fields[3] or ""
 	if accepted then
-		d.myTier = d.pendingTier or d.myTier
+		local tier = (detail == "N" or detail == "G" or detail == "R" or detail == "X") and detail
+			or d.pendingTier
+			or d.myTier
+		d.myTier = tier
 		d.pendingTier, d.declaredAt, d.resentGroup, d.pendingDeclareText, d.ackError = nil, nil, nil, nil, nil
 		if ns.dispatch then
 			ns.dispatch("DRAW_ACK", d)
@@ -191,7 +290,7 @@ function peer.onAck(_, fields)
 		end
 	else
 		d.myTier, d.pendingTier, d.declaredAt, d.resentGroup, d.pendingDeclareText = nil, nil, nil, nil, nil
-		d.ackError = reason ~= "" and reason or "declaration rejected"
+		d.ackError = detail ~= "" and detail or "declaration rejected"
 		ns.print("declaration rejected: " .. d.ackError)
 		if ns.dispatch then
 			ns.dispatch("DRAW_DECLINE", d, d.ackError)
@@ -200,15 +299,22 @@ function peer.onAck(_, fields)
 end
 
 function peer.onClose(_, fields)
-	if not matches(fields[1]) then
+	local drawId = fields[1]
+	local d = matches(drawId) and ns.draw.current or recentDraws[drawId]
+	if not d then
 		return
 	end
-	local d = ns.draw.current
+	local isCurrent = (d == ns.draw.current)
 	d.tally, d.order = {}, 0
 	for index = 10, #fields do
 		local row = ns.draw.decodeRow(fields[index], index - 9)
 		if row then
-			ns.draw.addRow(row)
+			if isCurrent then
+				ns.draw.addRow(row)
+			else
+				d.tally[row.voter] = row
+				d.order = math.max(d.order, row.order or 0)
+			end
 		end
 	end
 	d.phase = "locked"
@@ -242,7 +348,7 @@ function peer.onClose(_, fields)
 			ns.dispatch("DRAW_DECLINE", d)
 		end
 	end
-	if ns.dispatch then
+	if isCurrent and ns.dispatch then
 		ns.dispatch("DRAW_LOCKED", d)
 	end
 end
@@ -250,6 +356,7 @@ end
 function peer.onValidate(sender, fields)
 	ns.mutwire.onValidate(sender, fields)
 	if matches(fields[1]) then
+		rememberDraw(ns.draw.current)
 		ns.draw.clear()
 		if ns.dispatch then
 			ns.dispatch("DRAW_FINISHED")
@@ -259,6 +366,7 @@ end
 
 function peer.onDismiss(_, fields)
 	if matches(fields[1]) then
+		rememberDraw(ns.draw.current)
 		ns.draw.clear()
 		if ns.dispatch then
 			ns.dispatch("DRAW_FINISHED")
@@ -269,6 +377,24 @@ end
 -- CANCEL: the host aborted the open draw unsealed and re-queued its item at head.
 function peer.onCancel(_, fields)
 	if matches(fields[1]) then
+		local d = ns.draw.current
+		recentDraws[fields[1]] = nil
+		if d and ns.queue and ns.queue.pushFront then
+			ns.queue.pushFront({
+				uid = ns.newNonce() .. ".c",
+				link = d.link,
+				itemId = d.itemId,
+				name = d.name,
+				quality = d.quality,
+				itemLevel = d.itemLevel,
+				requiredLevel = d.requiredLevel,
+				filter = ns.filter.copy(d.filter),
+				note = d.note,
+			})
+			if ns.sync and ns.sync.notePeerQueueBump then
+				ns.sync.notePeerQueueBump()
+			end
+		end
 		ns.draw.clear()
 		if ns.dispatch then
 			ns.dispatch("DRAW_CANCELLED")
@@ -323,12 +449,21 @@ function peer.declare(tier)
 	d.declaredAt = ns.now()
 	d.resentGroup = hostName == nil
 	d.pendingDeclareText = text
-	ns.tx.enqueue(ns.tx.LANE_VOTE, text, hostName)
+	if not hostName then
+		ns.tx.enqueue(ns.tx.LANE_VOTE, text)
+		return true
+	end
+	ns.tx.enqueue(ns.tx.LANE_VOTE, text, hostName, function()
+		if ns.draw.current == d then
+			fallbackDeclare(d)
+		end
+	end)
 	return true
 end
 
 -- Locking: a peer stuck past the wait asks for the state, rate-limited.
--- Unacknowledged declare: resend ONCE on the group channel after DECLARE_WAIT, then free if still unconfirmed.
+-- Unacknowledged declare: resend ONCE on the group channel after DECLARE_WAIT, then hold until
+-- CLOSE or explicit rejection ACK so held votes never falsely self-expire.
 function peer.tick()
 	local now = ns.now()
 	if helloDue and now >= helloDue then
@@ -336,20 +471,22 @@ function peer.tick()
 		peer.sendHello()
 	end
 	local d = ns.draw.current
-	if d and not d.host and d.phase == "open" and d.pendingTier and not d.myTier and d.declaredAt then
-		if now - d.declaredAt >= peer.DECLARE_WAIT then
-			if not d.resentGroup and d.pendingDeclareText then
-				d.resentGroup = true
-				d.declaredAt = now
-				ns.tx.enqueue(ns.tx.LANE_VOTE, d.pendingDeclareText)
-			else
-				d.pendingTier, d.declaredAt, d.resentGroup, d.pendingDeclareText = nil, nil, nil, nil
-				ns.print("your declaration was not confirmed; declare again")
-				if ns.dispatch then
-					ns.dispatch("DRAW_DECLINE", d)
-				end
-			end
-		end
+	if
+		d
+		and not d.host
+		and d.phase == "open"
+		and not d.myTier
+		and not d.pendingTier
+		and not d.factsGroupSent
+		and d.factsSentAt
+		and d.lastFactsText
+		and now - d.factsSentAt >= peer.DECLARE_WAIT
+	then
+		d.factsGroupSent = true
+		ns.tx.enqueue(ns.tx.LANE_VOTE, d.lastFactsText)
+	end
+	if d and not d.host and d.declaredAt and now - d.declaredAt >= peer.DECLARE_WAIT then
+		fallbackDeclare(d)
 	end
 	if d and not d.host and d.phase == "locking" and now - (d.lockingSince or now) >= ns.draw.LOCKING_WAIT then
 		if now - lastRequest >= ns.draw.REQSTATE_INTERVAL then
@@ -360,16 +497,30 @@ function peer.tick()
 			end
 		end
 	end
+	if pendingStateDue and now >= pendingStateDue then
+		local replyNonce = pendingStateNonce
+		pendingStateDue, pendingStateNonce = nil, nil
+		peer.answerState(nil, replyNonce)
+	end
+	if ns.sync and ns.sync.tick then
+		ns.sync.tick()
+	end
 end
 
 function peer.reset()
 	helloDue, lastRequest, lastAnswer = nil, -1000, -1000
+	pendingStateDue, pendingStateNonce = nil, nil
+	recentDraws, recentOrder = {}, {}
 end
 
 ns.msgHandlers.HELLO = peer.onHello
 ns.msgHandlers.REQSTATE = peer.onReqState
-ns.msgHandlers.START = applySnapshot
-ns.msgHandlers.STATE = applySnapshot
+ns.msgHandlers.START = function(sender, fields)
+	applySnapshot(sender, fields, true)
+end
+ns.msgHandlers.STATE = function(sender, fields)
+	applySnapshot(sender, fields, false)
+end
 ns.msgHandlers.ACK = peer.onAck
 ns.msgHandlers.CLOSE = peer.onClose
 ns.msgHandlers.VALIDATE = peer.onValidate

@@ -114,8 +114,9 @@ S.sendResult = 0
 S.advance(1)
 check("latest text sent", #S.sent == 1 and S.sent[1].text == "v2")
 
--- Per-sender request limits hold under flood.
+-- Per-sender request limits allow an 8-request join burst and hold under flood.
 tx.reset()
+check("REQ_LIMIT supports full 5-page join burst", tx.REQ_LIMIT == 8)
 local allowed = 0
 for _ = 1, 30 do
 	if tx.allowRequest("Mallory-Realm") then
@@ -126,6 +127,56 @@ check("flood limited to the allowance", allowed == tx.REQ_LIMIT)
 check("another sender unaffected", tx.allowRequest("Alice-Realm"))
 S.advance(tx.REQ_WINDOW + 0.1)
 check("window reopens", tx.allowRequest("Mallory-Realm"))
+
+-- ChannelThrottle backs off like AddonMessageThrottle.
+tx.reset()
+S.sent = {}
+S.sendResult = Enum.SendAddonMessageResult.ChannelThrottle
+tx.enqueue(tx.LANE_CONTROL, "ch-throttled")
+check("channel throttle holds and backs off", #S.sent == 0 and tx.pending() == 1 and tx.isBlocked())
+S.sendResult = 0
+S.advance(0.6)
+check("channel throttle retries after backoff", #S.sent == 1 and S.sent[1].text == "ch-throttled")
+
+-- Permanent whisper failures (TargetOffline, GeneralError) drop head, invoke onDrop, and drain all lanes without backoff.
+tx.reset()
+S.sent = {}
+local droppedResults = {}
+S.sendResult = function(_, channel, target)
+	if channel == "WHISPER" and target == "Offline-Realm" then
+		return Enum.SendAddonMessageResult.TargetOffline
+	end
+	if channel == "WHISPER" and target == "Broken-Realm" then
+		return Enum.SendAddonMessageResult.GeneralError
+	end
+	return 0
+end
+tx.enqueue(tx.LANE_VOTE, "HDM1|DECLARE|1:1|N", "Offline-Realm", function(res)
+	droppedResults[#droppedResults + 1] = res
+	-- Synchronous fallback inside onDrop must enqueue and send without re-entrancy failure.
+	tx.enqueue(tx.LANE_VOTE, "HDM1|DECLARE|1:1|N")
+end)
+tx.enqueue(tx.LANE_VOTE, "HDM1|ACK|1:1|1|N", "Broken-Realm", function(res)
+	droppedResults[#droppedResults + 1] = res
+end)
+tx.enqueue(tx.LANE_CONTROL, "HDM1|CLOSE|n|1/1|x")
+tx.enqueue(tx.LANE_LOGS, "HDM1|STATEFULL|n|1/1|y")
+S.sendResult = 0
+check("permanent errors never block pacer", not tx.isBlocked() and tx.pending() == 0)
+check(
+	"onDrop fired for TargetOffline and GeneralError",
+	#droppedResults == 2
+		and droppedResults[1] == Enum.SendAddonMessageResult.TargetOffline
+		and droppedResults[2] == Enum.SendAddonMessageResult.GeneralError
+)
+check(
+	"fallback and subsequent control/log lanes drained immediately",
+	#S.sent == 3
+		and S.sent[1].channel == "PARTY"
+		and S.sent[1].text == "HDM1|DECLARE|1:1|N"
+		and S.sent[2].text == "HDM1|CLOSE|n|1/1|x"
+		and S.sent[3].text == "HDM1|STATEFULL|n|1/1|y"
+)
 
 -- Reassembly convergence for a 40-member IP-only roster payload.
 local roster = {}
@@ -139,6 +190,24 @@ for index = #chunks, 1, -1 do -- out of order arrival
 	rebuilt = ns.assemble("Alice-Realm", ns.decode(chunks[index])) or rebuilt
 end
 check("out-of-order reassembly converges", rebuilt and #rebuilt == 40)
+
+-- coalesceAll replaces multi-chunk keyed sequences while preserving other entries in the lane.
+tx.reset()
+S.sent = {}
+tx.setPaused(true)
+tx.coalesceAll(tx.LANE_LOGS, "queuestate", { "q1-a", "q1-b" })
+tx.enqueue(tx.LANE_LOGS, "other-log")
+tx.coalesceAll(tx.LANE_LOGS, "queuestate", { "q2-a", "q2-b", "q2-c" })
+check("coalesceAll keeps 4 pending entries", tx.pending() == 4)
+tx.setPaused(false)
+check(
+	"coalesceAll sends preserved entry then newest multi-chunk sequence",
+	#S.sent == 4
+		and S.sent[1].text == "other-log"
+		and S.sent[2].text == "q2-a"
+		and S.sent[3].text == "q2-b"
+		and S.sent[4].text == "q2-c"
+)
 
 print = S.realPrint
 io.write("test_sync_tx ok\n")

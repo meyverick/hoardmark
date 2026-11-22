@@ -478,4 +478,33 @@ do
 	)
 end
 
+-- Duplicate DECLARE with a different tier re-ACKs the recorded tier and reconverges peer UI.
+do
+	local dw = group({ "Me", "Bob" }, { Me = "WARRIOR", Bob = "MAGE" })
+	dw.byName.Me.equipment = { [5] = { id = 5001, ilvl = 75 } }
+	dw.byName.Bob.equipment = { [5] = { id = 5002, ilvl = 150 } }
+	local dns, dd = stageAndStart(dw, CHEST)
+	dw.as("Bob").peerstate.declare("N")
+	dw.flush()
+	check("Bob initially recorded as Need", dns.draw.current.tally["Bob-Realm"].tier == "N")
+	-- Simulate peer locally holding a stale/mismatched pendingTier (e.g. lost ACK + retry).
+	local bobNs = dw.as("Bob")
+	bobNs.draw.current.myTier = nil
+	bobNs.draw.current.pendingTier = "R"
+	bobNs.draw.current.declaredAt = S.clock
+	local enc = assert(bobNs.factsWire.encode({ classToken = "MAGE", professions = {}, ownedLevel = 150 }))
+	local df = { dd.id, "R" }
+	for _, v in ipairs(enc) do
+		df[#df + 1] = v
+	end
+	bobNs.tx.enqueue(bobNs.tx.LANE_VOTE, assert(bobNs.encode("DECLARE", df)), "Me-Realm")
+	dw.flush()
+	check(
+		"host keeps Need and re-ACKs recorded tier N to reconverge Bob",
+		dw.as("Me").draw.current.tally["Bob-Realm"].tier == "N"
+			and dw.as("Bob").draw.current.myTier == "N"
+			and dw.as("Bob").draw.current.pendingTier == nil
+	)
+end
+
 S.realPrint("test_draw ok")
