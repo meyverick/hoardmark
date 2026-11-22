@@ -298,4 +298,42 @@ do
 	check("alignActions keeps both action labels centred", centered(save) and centered(forget))
 end
 
+-- Focus survives close and reopen: keyboard keeps working with no reload and no gamepad.
+-- Rebind: an earlier section reloaded the addon, so capture the current tool and window.
+tool = ns.tool
+window = tool.window
+ns.UIStyle.SetInputMode("mouse")
+tool.open("standings")
+local tfm = ns.toolfocus.fm
+tfm:Close()
+tfm:Close()
+check("fresh closed window ignores keyboard", not tfm.open and not tfm.wasOpen and window.keyboardEnabled == false)
+local landing = tfm.lastFocus
+check("saved landing exists before first key", landing ~= nil)
+window.scripts.OnKeyDown(window, "DOWN")
+check(
+	"first arrow opens focus and lands on saved spot",
+	tfm.open == true and tfm.keyDriven == true and tfm:Current() == landing and tfm.marker:IsShown()
+)
+window.scripts.OnKeyDown(window, "DOWN")
+check("second arrow keeps focus open", tfm.open == true and tfm.keyDriven == true)
+window:Hide()
+check(
+	"close records was-open and releases input",
+	tfm.open == false and tfm.wasOpen == true and window.keyboardEnabled == false
+)
+window:Show()
+check(
+	"reopen restores keyboard without keys or pad",
+	tfm.open == true and window.keyboardEnabled == true and tfm.wasOpen == true
+)
+window:Hide()
+S.combat = true
+window:Show()
+check("reopen stays shut in combat", tfm.open == false)
+window.scripts.OnKeyDown(window, "DOWN")
+check("keyboard stays shut in combat", tfm.open == false)
+S.combat = false
+window:Hide()
+
 S.realPrint("test_toolwindow ok")

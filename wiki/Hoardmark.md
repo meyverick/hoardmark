@@ -102,7 +102,7 @@ Floating Minimap-chrome Beacon (`HoardmarkBeacon`) using `UI-HUD-Minimap-Frame-C
 | Tool window | Tab rail, active tab/sub-page content, footer actions | Active tab first control | Closes inline sub-page (`PushBack`), or releases focus / dismisses window |
 | Vote strip | One `tiers` grid, two columns and two rows (`Need`, `Greed` / `Roll`, `Pass`) walked by the D-pad or stick (`>= 0.45`) | First enabled tier, else `Pass` | Releases controller focus only (`Escape` or `PAD2`); never casts a vote |
 
-The window takes the controller only while the player steps in (`OnShow` does not steal control away from movement) and releases it on close, combat start (`PLAYER_REGEN_DISABLED`), and text field focus.
+The window takes the controller only while the player steps in (`OnShow` does not steal control away from movement) and releases it on close, combat start (`PLAYER_REGEN_DISABLED`), and text field focus. Keyboard arrows drive focus from the first open with no gamepad required; closing remembers whether focus was open and reopening restores it on the saved zone and landing, so keyboard navigation never needs a reload to come back.
 
 ## Legend
 

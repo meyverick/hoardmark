@@ -131,8 +131,16 @@ function UIFocus.New(window)
 		local mapped = (fm.escapeBack and key == "ESCAPE" and "PAD2") or (not fm.moving and KEYS[key]) or nil
 		if mapped then
 			fm.keyDriven = true
+			if fm.open or UIStyle.InCombat() then
+				fm:Pass(fm:Handle(mapped))
+			else
+				-- First keyboard contact opens focus without moving: the keypress
+				-- lands on the default control instead of skipping past it.
+				fm:Open()
+			end
+		else
+			fm:Pass(false)
 		end
-		fm:Pass(mapped ~= nil and fm:Handle(mapped))
 	end)
 	window:HookScript("OnHide", function()
 		fm:Close()
@@ -495,6 +503,7 @@ function Manager:Close()
 		self.moving.cancel()
 		self.moving = nil
 	end
+	self.wasOpen = self.open
 	self.keyDriven = false
 	local current = self:Current()
 	if current then

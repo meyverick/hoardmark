@@ -211,6 +211,10 @@ function tool.build()
 	tool.focus = ns.toolfocus.attach(tool)
 	syncRail()
 	window:HookScript("OnShow", function()
+		window:EnableKeyboard(true)
+		if window.SetFocused then
+			window:SetFocused(true)
+		end
 		syncRail()
 		local target = tool.pendingTab or tool.active or "standings"
 		if not tool.isSubpage(target) then

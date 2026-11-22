@@ -184,7 +184,11 @@ function focus.enter(key)
 	focus.activeKey = key
 	focus.rebuild(key, false)
 	applyPageToFm(key)
-	if focus.fm and (UIStyle.inputMode == "pad" or focus.fm.keyDriven) and tool.window:IsShown() then
+	if
+		focus.fm
+		and (UIStyle.inputMode == "pad" or focus.fm.keyDriven or focus.fm.wasOpen)
+		and tool.window:IsShown()
+	then
 		focus.fm:Open()
 	end
 	focus.refreshLegend()

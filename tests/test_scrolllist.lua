@@ -274,4 +274,33 @@ ysel:SetCursor(2)
 ysel.focusProxy:Click()
 assert(yitem == "Y2", "proxy activation selects on selectable list")
 
+-- Keyboard/gamepad focus washes the cursor row exactly like mouse hover: same peak, same tooltip hook.
+U.reduceMotion = true
+U.SetInputMode("mouse")
+local kbSeen = {}
+local kbList = U.CreateScrollList(win.content, {
+	rowHeight = 30,
+	blizzardRow = true,
+	bindRow = function(row, item)
+		row._bound = item
+	end,
+	buildRow = function(row)
+		row.onHot = function(_, hot)
+			kbSeen[#kbSeen + 1] = hot
+		end
+	end,
+})
+kbList:SetItems({ "K1", "K2" })
+local kbFm = UIFocus.New(win)
+kbList:ZoneSpec(kbFm, "kbrows")
+kbFm.keyDriven = true
+kbFm:Focus(kbList.focusProxy)
+local kbRow = kbList:RowForIndex(1)
+assert(kbRow and kbRow.isHot == true, "keyboard focus hots the cursor row")
+assert((kbRow.highlight.va or 0) > 0.5, "keyboard focus washes to the same peak as mouse hover")
+assert(kbSeen[#kbSeen] == true, "keyboard focus fires the row tooltip hook")
+assert(kbFm.marker:IsShown(), "keyboard focus shows the marker ring")
+kbFm.keyDriven = false
+U.reduceMotion = false
+
 S.realPrint("scrolllist tests ok")
