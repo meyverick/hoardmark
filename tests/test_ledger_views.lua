@@ -55,6 +55,21 @@ local srow1 = spage.list:RowForIndex(1)
 local pickedTarget = srow1.target
 srow1:Click()
 check("row click selects the focused raider", sv.selectedTarget == pickedTarget)
+local pickedRow = spage.list:RowForIndex(1)
+check("selected standings row shows yellow wash", pickedRow.sel ~= nil and pickedRow.sel:IsShown())
+check(
+	"selected standings wash is Forever yellow atlas",
+	pickedRow.sel.atlas == "groupfinder-highlightbar-yellow" and pickedRow.sel:GetBlendMode() == "ADD"
+)
+check("selected standings row shows mark", pickedRow.mark ~= nil and pickedRow.mark:IsShown())
+local srow2 = spage.list:RowForIndex(2)
+srow2:Click()
+check("second click moves selection", sv.selectedTarget == srow2.target)
+check("previous standings row drops yellow wash", not spage.list:RowForIndex(1).sel:IsShown())
+check("previous standings row drops mark", not spage.list:RowForIndex(1).mark:IsShown())
+check("new standings row gains yellow wash", spage.list:RowForIndex(2).sel:IsShown())
+spage.list:RowForIndex(1):Click()
+check("selection restored to first row for inspector", sv.selectedTarget == pickedTarget)
 insp.ipUp:Click()
 check(
 	"inspector +IP arms inline confirmation without leaving standings",
@@ -171,6 +186,21 @@ local lrow1 = lpage.list:RowForIndex(1)
 lrow1.scripts.OnEnter(lrow1)
 check("log tooltip shows the detail", GameTooltip.lines[2]:find("1:1", 1, true) ~= nil)
 check("logs zones", #lv.zones() == 2 and lv.default() ~= nil)
+check("logs list is hover-only", lpage.list.selectable == false)
+local logCursor = lpage.list:GetSelectedIndex()
+lrow1:Click()
+check("log row click moves no cursor", lpage.list:GetSelectedIndex() == logCursor)
+lpage.list:SelectIndex(1)
+check("direct select is a no-op on logs", lpage.list:GetSelectedIndex() == logCursor)
+lpage.list.focusProxy:Click()
+check("log proxy activation keeps focus without selecting", lpage.list:GetSelectedIndex() == logCursor)
+check("log rows carry no selected overlay", lrow1.sel == nil and lrow1.mark == nil)
+lrow1:SetHot(true)
+for _ = 1, 8 do
+	S.advance(0.05)
+end
+check("log hover wash still eases in", (lrow1.highlight.va or 0) > 0.5)
+lrow1:SetHot(false)
 check(
 	"filter button cycles categories and filters rows",
 	(function()

@@ -197,6 +197,7 @@ function view.build(page)
 		barGap = 16,
 		combat = true,
 		blizzardRow = true,
+		selectable = false,
 		buildRow = buildRow,
 		bindRow = bindRow,
 	})

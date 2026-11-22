@@ -230,4 +230,48 @@ assert((firstRow.highlight.va or 0) == 0, "recycled previous row wash clears")
 assert(hoverList["row2"].padFocused, "new cursor row takes pad focus")
 U.reduceMotion = false
 
+-- Non-selectable (hover-only) lists: clicks and proxy activation never move the
+-- cursor or fire onSelect, while focus movement, scroll, and tooltips work.
+local nsel, nfocus = 0, 0
+local nosel = U.CreateScrollList(win.content, {
+	rowHeight = 30,
+	selectable = false,
+	bindRow = function(row, item)
+		row._bound = item
+	end,
+	onSelect = function()
+		nsel = nsel + 1
+	end,
+	onFocusIndex = function()
+		nfocus = nfocus + 1
+	end,
+})
+assert(nosel.selectable == false, "selectable=false opts out of selection")
+assert(list.selectable ~= false, "selectable defaults to true")
+nosel:SetItems({ "N1", "N2", "N3" })
+nosel:ZoneSpec(fm, "noselrows")
+local norow = nosel:RowForIndex(1)
+assert(norow, "hover-only list materializes rows")
+norow:Click()
+assert(nosel:GetSelectedIndex() == 0 and nsel == 0, "row click moves nothing on hover-only list")
+nosel:SelectIndex(2)
+assert(nosel:GetSelectedIndex() == 0 and nsel == 0, "direct SelectIndex is a no-op on hover-only list")
+nosel:SetCursor(2)
+assert(nosel:GetSelectedIndex() == 2 and nfocus == 1, "focus cursor still moves for scroll and tooltip")
+nosel.focusProxy:Click()
+assert(nsel == 0 and nosel:GetSelectedIndex() == 2, "proxy activation keeps focus without selecting")
+local ysel, yitem = nil, nil
+ysel = U.CreateScrollList(win.content, {
+	rowHeight = 30,
+	bindRow = function() end,
+	onSelect = function(item)
+		yitem = item
+	end,
+})
+ysel:SetItems({ "Y1", "Y2" })
+ysel:ZoneSpec(fm, "yselrows")
+ysel:SetCursor(2)
+ysel.focusProxy:Click()
+assert(yitem == "Y2", "proxy activation selects on selectable list")
+
 S.realPrint("scrolllist tests ok")

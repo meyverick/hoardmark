@@ -125,7 +125,9 @@ function view.build(page)
 		ns.createRows.makeList(left, "Open Loot", "Open loot or pick an item up.", {
 			blizzardRow = true,
 			buildRow = ns.createRows.buildLoot,
-			bindRow = ns.createRows.bindLoot,
+			bindRow = function(row, entry)
+				ns.createRows.bindLoot(row, entry, view.socketed)
+			end,
 			onSelect = function(entry)
 				if entry and entry.link then
 					say(select(2, view.socketItem(entry.link)))
@@ -147,7 +149,7 @@ function view.build(page)
 				end)
 			end,
 			bindRow = function(row, entry, index)
-				ns.createRows.bindQueue(row, entry, index, frozen())
+				ns.createRows.bindQueue(row, entry, index, frozen(), view.socketed)
 			end,
 			onSelect = function(_, index)
 				if frozen() then

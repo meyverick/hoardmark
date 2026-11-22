@@ -57,7 +57,7 @@ local function wireRowChrome(row, list, opts)
 end
 
 ---@param parent table
----@param opts? { rowHeight?: number, spacing?: number, padding?: number, barGap?: number, blizzardRow?: boolean, combat?: boolean, buildRow?: fun(row: table), bindRow?: fun(row: table, item: any, index: number), onSelect?: fun(item: any, index: number, row: table, clicked: boolean), onHotRow?: fun(row: table, hot: number), onFocusIndex?: fun(index: number, item: any, row: table), onHorizontal?: fun(dx: number, item: any, index: number, row: table) }
+---@param opts? { rowHeight?: number, spacing?: number, padding?: number, barGap?: number, blizzardRow?: boolean, combat?: boolean, selectable?: boolean, buildRow?: fun(row: table), bindRow?: fun(row: table, item: any, index: number), onSelect?: fun(item: any, index: number, row: table, clicked: boolean), onHotRow?: fun(row: table, hot: number), onFocusIndex?: fun(index: number, item: any, row: table), onHorizontal?: fun(dx: number, item: any, index: number, row: table) }
 ---@return table scrollList
 function UIStyle.CreateScrollList(parent, opts)
 	opts = opts or {}
@@ -94,6 +94,9 @@ function UIStyle.CreateScrollList(parent, opts)
 	scrollBox:SetDataProvider(provider)
 	list.scrollBox, list.scrollBar, list.view, list.provider = scrollBox, scrollBar, view, provider
 	list.items, list.elems, list.cursorIndex, list.fmFocused = {}, {}, 0, false
+	-- Hover-only lists (Logs) opt out of selection: clicks and PAD1 activation
+	-- never move the cursor, while focus, scroll, and tooltips keep working.
+	list.selectable = opts.selectable ~= false
 	local proxy = CreateFrame("Button", nil, list)
 	proxy:SetAllPoints(scrollBox)
 	list.focusProxy = proxy
@@ -151,6 +154,9 @@ function UIStyle.CreateScrollList(parent, opts)
 		end
 	end
 	function list:SelectIndex(index, clicked)
+		if self.selectable == false then
+			return
+		end
 		if #self.items == 0 then
 			return
 		end

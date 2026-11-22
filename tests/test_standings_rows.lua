@@ -60,4 +60,30 @@ for _, col in ipairs(rows.COLUMNS) do
 	check(col.key .. " cell width matches the table", row[col.key]:GetWidth() == col.width)
 end
 
+-- Persistent selected wash: the picked row shows the yellow overlay and mark,
+-- unpicked rows show neither, and rebinding resets both every fill.
+local selItem = {
+	name = "Meyverick",
+	ip = 100,
+	tickets = 100,
+	ilvlCur = nil,
+	ilvlMax = nil,
+	ilvlState = "noaddon",
+	outdated = false,
+}
+local selRow = CreateFrame("Frame")
+rows.buildRow(selRow)
+selRow.name.glyphWidth = 9
+rows.bindRow(selRow, selItem, "Meyverick", 341)
+check("picked row shows mark", selRow.mark:IsShown())
+check("picked row shows yellow wash", selRow.sel:IsShown())
+check("yellow wash uses Forever selected atlas", selRow.sel.atlas == "groupfinder-highlightbar-yellow")
+check("yellow wash uses ADD blend", selRow.sel:GetBlendMode() == "ADD")
+rows.bindRow(selRow, selItem, "Alice", 341)
+check("unpicked row hides mark", not selRow.mark:IsShown())
+check("unpicked row hides yellow wash", not selRow.sel:IsShown())
+rows.bindRow(selRow, selItem, nil, 341)
+check("nil selection hides mark", not selRow.mark:IsShown())
+check("nil selection hides yellow wash", not selRow.sel:IsShown())
+
 S.realPrint("test_standings_rows ok")

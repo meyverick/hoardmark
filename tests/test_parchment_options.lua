@@ -92,6 +92,47 @@ check("config chrome survives refill", crefill ~= nil and crefill.back.atlas == 
 check("config hover survives refill", crefill.highlight.atlas == "groupfinder-highlightbar-blue")
 check("config selection survives refill", crefill.sel ~= nil and crefill.sel:GetBlendMode() == "ADD")
 
+-- Loot rows light the socketed entry and only it; queue rows light the socketed queue entry.
+local function lootRow(link, itemId, socketed)
+	local row = CreateFrame("Frame")
+	ns.createRows.buildLoot(row)
+	ns.createRows.bindLoot(row, { link = link, itemId = itemId }, socketed)
+	return row
+end
+local socketedSword = { link = "item:123", itemId = 123 }
+local litLoot = lootRow("item:123", 123, socketedSword)
+check("socketed loot row shows yellow wash", litLoot.sel:IsShown())
+check("socketed loot wash is Forever yellow atlas", litLoot.sel.atlas == "groupfinder-highlightbar-yellow")
+check("socketed loot wash uses ADD blend", litLoot.sel:GetBlendMode() == "ADD")
+check("socketed loot row shows mark", litLoot.mark:IsShown())
+local clearedLoot = lootRow("item:123", 123, nil)
+check("cleared socket lits no loot row", not clearedLoot.sel:IsShown() and not clearedLoot.mark:IsShown())
+local absentLoot = lootRow("item:999", 999, socketedSword)
+check("socketed-absent feed lits no loot row", not absentLoot.sel:IsShown())
+local staleLoot = lootRow("item:123", 123, socketedSword)
+check("loot row lit while socketed", staleLoot.sel:IsShown())
+ns.createRows.bindLoot(staleLoot, { link = "item:999", itemId = 999 }, socketedSword)
+check("loot refill resets stale highlight", not staleLoot.sel:IsShown() and not staleLoot.mark:IsShown())
+
+local function queueRow(entry, index, locked, socketed)
+	local row = CreateFrame("Frame")
+	ns.createRows.buildQueue(row, function() end)
+	ns.createRows.bindQueue(row, entry, index, locked, socketed)
+	return row
+end
+local litQueue = queueRow({ link = "item:7", itemId = 7, name = "Boots" }, 1, false, {
+	link = "item:7",
+	itemId = 7,
+})
+check("socketed queue row shows yellow wash", litQueue.sel:IsShown() and litQueue.mark:IsShown())
+local lockedQueue = queueRow({ link = "item:7", itemId = 7, name = "Boots" }, 1, true, {
+	link = "item:7",
+	itemId = 7,
+})
+check("locked queue row keeps selection", lockedQueue.sel:IsShown())
+local unlitQueue = queueRow({ link = "item:8", itemId = 8, name = "Helm" }, 2, false, { link = "item:7", itemId = 7 })
+check("non-socketed queue row stays unlit", not unlitQueue.sel:IsShown() and not unlitQueue.mark:IsShown())
+
 -- Config header card: the item socket plus rarity border fits inside the card with margins.
 local headerCard, headerPanel = ns.createRows.buildHeader(win.content, nil)
 check("header card carries an item socket", headerCard.icon ~= nil)

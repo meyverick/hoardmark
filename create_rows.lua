@@ -143,7 +143,44 @@ function rows.attachAttribution(parent)
 	return box
 end
 
+-- Socket identity for persistent selection: itemId wins when both sides carry
+-- one, otherwise the raw link decides. Absent sockets select nothing.
+local function isPicked(entry, socketed)
+	if socketed == nil or entry == nil then
+		return false
+	end
+	if socketed.itemId ~= nil and entry.itemId ~= nil then
+		return socketed.itemId == entry.itemId
+	end
+	return socketed.link ~= nil and socketed.link == entry.link
+end
+
+local function paintSelected(row, picked)
+	if row.sel then
+		row.sel:SetShown(picked)
+	end
+	if row.mark then
+		row.mark:SetShown(picked)
+	end
+end
+
+local function buildSelected(row, markX)
+	row.sel = row:CreateTexture(nil, "OVERLAY", nil, 0)
+	if _G.C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("groupfinder-highlightbar-yellow") then
+		row.sel:SetAtlas("groupfinder-highlightbar-yellow")
+	end
+	row.sel:SetBlendMode("ADD")
+	row.sel:SetPoint("TOPLEFT", row, "TOPLEFT", 3, -3)
+	row.sel:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -3, -1)
+	row.sel:Hide()
+	row.mark = UIStyle.Mark(row, "ARTWORK", "accent", 1, 2)
+	row.mark:SetSize(3, 18)
+	row.mark:SetPoint("LEFT", row, "LEFT", markX, 0)
+	row.mark:Hide()
+end
+
 function rows.buildLoot(row)
+	buildSelected(row, 1)
 	row.socket = rows.createSocketIcon(row, 20)
 	row.socket:SetPoint("LEFT", 4, 0)
 	row.text = rows.nameText(row, "small")
@@ -176,14 +213,16 @@ local function clipLine(fs, text, row, reserve)
 	end
 end
 
-function rows.bindLoot(row, entry)
+function rows.bindLoot(row, entry, socketed)
 	row.link = entry.link
 	row.socket:SetItem(entry.link)
 	rows.setQuality(row.text, row.socket.quality)
 	clipLine(row.text, rows.itemTitle(entry.link), row, 40)
+	paintSelected(row, isPicked(entry, socketed))
 end
 
 function rows.buildQueue(row, onRemove)
+	buildSelected(row, 1)
 	row.position = UIStyle.Number(row, 16, "dim")
 	row.position:SetPoint("LEFT", 4, 0)
 	row.socket = rows.createSocketIcon(row, 20)
@@ -215,13 +254,14 @@ function rows.buildQueue(row, onRemove)
 	end
 end
 
-function rows.bindQueue(row, entry, index, locked)
+function rows.bindQueue(row, entry, index, locked, socketed)
 	row.entry, row.index = entry, index
 	row.position:SetText(tostring(index))
 	row.socket:SetItem(entry.link or entry.itemId, entry.quality)
 	rows.setQuality(row.text, row.socket.quality)
 	clipLine(row.text, rows.itemTitle(entry.link or entry.name or ""), row, 78)
 	row.remove:SetEnabled(not locked)
+	paintSelected(row, isPicked(entry, socketed))
 end
 
 function rows.buildConfig(row)

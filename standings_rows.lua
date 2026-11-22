@@ -189,6 +189,16 @@ function rows.buildRow(row)
 	row.mark:SetSize(3, 18)
 	row.mark:SetPoint("LEFT", row, "LEFT", 3, 0)
 	row.mark:Hide()
+	-- Persistent selected wash: native Blizzard yellow ADD overlay at the same
+	-- insets as LFGBrowseSearchEntryTemplate Selected; missing atlas hides.
+	row.sel = row:CreateTexture(nil, "OVERLAY", nil, 0)
+	if _G.C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("groupfinder-highlightbar-yellow") then
+		row.sel:SetAtlas("groupfinder-highlightbar-yellow")
+	end
+	row.sel:SetBlendMode("ADD")
+	row.sel:SetPoint("TOPLEFT", row, "TOPLEFT", 3, -3)
+	row.sel:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -3, -1)
+	row.sel:Hide()
 	row.roleIcon = row:CreateTexture(nil, "ARTWORK")
 	row.roleIcon:SetSize(18, 18)
 	row.roleIcon:SetPoint("LEFT", row, "LEFT", PAD_LEFT, 0)
@@ -281,6 +291,9 @@ function rows.bindRow(row, item, selectedTarget, rowWidth)
 	row.tickets:SetText(tostring(item.tickets))
 	local picked = selectedTarget == item.name
 	row.mark:SetShown(picked)
+	if row.sel then
+		row.sel:SetShown(picked)
+	end
 	if row.ResultBG then
 		row.ResultBG:Show()
 	end
