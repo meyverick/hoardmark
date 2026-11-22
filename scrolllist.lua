@@ -169,6 +169,9 @@ function UIStyle.CreateScrollList(parent, opts)
 		local row = self.cursorIndex >= 1 and self:RowForIndex(self.cursorIndex) or nil
 		proxy:ClearAllPoints()
 		proxy:SetAllPoints(row or scrollBox)
+		-- Re-assert on every sync: the client can re-enable mouse capture at show,
+		-- and no Lua code path reports doing it, so creation-time disable is not enough.
+		proxy:EnableMouse(false)
 	end
 	function list:ScrollToIndex(index)
 		if #self.items == 0 then

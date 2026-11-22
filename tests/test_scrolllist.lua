@@ -494,6 +494,19 @@ do
 	anchorFm:Focus(anchor.focusProxy)
 	anchor.focusProxy:Click()
 	assert(struck == "M2", "mouse-disabled proxy still activates through the focus manager")
+	-- Simulate the live show-time flip, then prove the next sync clears it.
+	anchor.focusProxy:EnableMouse(true)
+	assert(anchor.focusProxy:IsMouseEnabled() == true, "forced re-enable sticks for the test")
+	anchor:SetItems({ "N1", "N2", "N3" })
+	assert(anchor.focusProxy:IsMouseEnabled() == false, "items refresh re-asserts mouse-disabled")
+	anchor.focusProxy:EnableMouse(true)
+	anchor:SyncProxy()
+	assert(anchor.focusProxy:IsMouseEnabled() == false, "explicit sync re-asserts mouse-disabled")
+	anchor.focusProxy:EnableMouse(true)
+	anchor:Hide()
+	anchor:Show()
+	anchor:SyncProxy()
+	assert(anchor.focusProxy:IsMouseEnabled() == false, "sync after hide/show re-asserts mouse-disabled")
 end
 
 -- Built-in selectedIndex drives row.sel/row.mark when isSelected is omitted, and resets on refill.
