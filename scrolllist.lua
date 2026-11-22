@@ -1,4 +1,4 @@
--- scrolllist.lua -- Virtualized Blizzard WowScrollBoxList + MinimalScrollBar wrapper with UFFocus scroll-into-view.
+-- ui-scrolllist-template.lua -- engine part 9 of 11: scrolllist.lua, copy as scrolllist.lua after blizzard_controls.lua
 
 local ADDON, ns = ...
 ADDON = ADDON or "Hoardmark"
@@ -56,6 +56,9 @@ local function wireRowChrome(row, list, opts)
 	end)
 end
 
+---@param parent table
+---@param opts? { rowHeight?: number, spacing?: number, padding?: number, barGap?: number, blizzardRow?: boolean, combat?: boolean, buildRow?: fun(row: table), bindRow?: fun(row: table, item: any, index: number), onSelect?: fun(item: any, index: number, row: table, clicked: boolean), onHotRow?: fun(row: table, hot: number), onFocusIndex?: fun(index: number, item: any, row: table), onHorizontal?: fun(dx: number, item: any, index: number, row: table) }
+---@return table scrollList
 function UIStyle.CreateScrollList(parent, opts)
 	opts = opts or {}
 	local list = CreateFrame("Frame", nil, parent)

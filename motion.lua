@@ -1,4 +1,4 @@
--- Tween driver, presence ladder, and hover/press helpers (`motion.lua`).
+-- ui-motion-template.lua -- engine part 2 of 11: motion.lua, copy as motion.lua after style.lua
 local ADDON, ns = ...
 ADDON = ADDON or "Hoardmark"
 ns = (ADDON == "Hoardmark" and _G.Hoardmark) or ns or _G.Hoardmark or _G[ADDON] or {}
@@ -73,6 +73,12 @@ end
 
 -- Start or replace the tween `name` of `owner`. step(t) receives the eased progress from 0 to 1 and is called
 -- with exactly 1 at the end. Under reduced motion the end state is applied at once.
+---@param owner any
+---@param name string
+---@param dur number
+---@param step fun(progress: number)
+---@param done? fun()
+---@param ease? fun(p: number): number
 function UIStyle.Tween(owner, name, dur, step, done, ease)
 	if UIStyle.reduceMotion or dur <= 0 then
 		UIStyle.StopTween(owner, name)
@@ -87,6 +93,8 @@ function UIStyle.Tween(owner, name, dur, step, done, ease)
 	driver:SetScript("OnUpdate", tick)
 end
 
+---@param owner any
+---@param name string
 function UIStyle.StopTween(owner, name)
 	for i = #incoming, 1, -1 do
 		if incoming[i].owner == owner and incoming[i].name == name then
@@ -100,6 +108,14 @@ function UIStyle.StopTween(owner, name)
 end
 
 -- Ease a number from `from` to `to`; set(value) applies it.
+---@param owner any
+---@param name string
+---@param from number
+---@param to number
+---@param dur number
+---@param set fun(value: number)
+---@param done? fun()
+---@param ease? fun(p: number): number
 function UIStyle.TweenValue(owner, name, from, to, dur, set, done, ease)
 	UIStyle.Tween(owner, name, dur, function(t)
 		set(from + (to - from) * t)
@@ -110,6 +126,8 @@ end
 UIStyle.PRESENCE = { active = 1, resting = 0.92, ambient = 0.55, muted = 0.25 }
 local watched = setmetatable({}, { __mode = "k" })
 
+---@param frame table
+---@param level "active"|"resting"|"ambient"|"muted"
 function UIStyle.SetPresence(frame, level)
 	local to, from = UIStyle.PRESENCE[level] or 1, frame:GetAlpha()
 	if frame.dismissing then
@@ -142,6 +160,8 @@ function UIStyle.Wake(frame)
 end
 
 -- isFightTool true keeps the tool visible in combat; false mutes it there.
+---@param frame table
+---@param isFightTool? boolean
 function UIStyle.Watch(frame, isFightTool)
 	watched[frame] = isFightTool and true or false
 	UIStyle.Rest(frame)
@@ -171,6 +191,10 @@ if ns.on then
 end
 
 -- Hover/focus shared hot state (0..1); frame.onHot shows hover/focus tooltips uniformly.
+---@generic T : table
+---@param frame T
+---@param paint fun(frame: T, hot: number)
+---@return T
 function UIStyle.Interactive(frame, paint)
 	frame.hot, frame.isHot = 0, false
 	function frame:SetHot(isHot)
@@ -267,6 +291,7 @@ function UIStyle.Crossfade(from, to)
 	end
 end
 
+---@param frame table
 function UIStyle.Dismiss(frame)
 	frame.dismissing = true
 	UIStyle.StopTween(frame, "present")
@@ -281,6 +306,7 @@ function UIStyle.Dismiss(frame)
 	end)
 end
 
+---@param frame table
 function UIStyle.Open(frame)
 	frame.dismissing = false
 	UIStyle.StopTween(frame, "dismiss")

@@ -128,8 +128,11 @@ check(
 	end)()
 )
 check(
-	"beacon uses native Camelot Minimap ring atlas when available",
-	map.frame.ring ~= nil and map.frame.ring.atlas == "UI-HUD-Minimap-Frame-Cycle"
+	"beacon uses native Camelot Minimap ring atlas and masks its icon disc",
+	map.frame.ring ~= nil
+		and map.frame.ring.atlas == "UI-HUD-Minimap-Frame-Cycle"
+		and map.frame.mask ~= nil
+		and map.frame.mask.allPoints == map.frame.icon
 )
 map.frame.scripts.OnClick()
 for _ = 1, 5 do

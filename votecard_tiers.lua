@@ -62,8 +62,8 @@ local function build(content, card, tier)
 		button.art = UIStyle.RoundIcon(button, {
 			texture = art.texture,
 			coords = { 0.08, 0.92, 0.08, 0.92 },
-			disc = 22,
-			ring = 31,
+			disc = 20,
+			ring = 28,
 			tint = "voice",
 		})
 	else

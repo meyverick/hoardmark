@@ -1,4 +1,4 @@
--- ui-palette-template.lua -- part 3 of 8: the four realm-clock palettes. Copy it into an addon as `palette.lua`
+-- ui-palette-template.lua -- engine part 3 of 11: palette.lua, copy as palette.lua after motion.lua
 -- after `motion.lua`. Realm light tints text and light; Track B tints light, divider, glow and accent controls
 -- while keeping marble, rock and native shell frames untinted. Meaning colours (rarity, class, reaction) never change.
 -- PALETTES is also read by scripts/check-contrast.rs: keep one `name = {` header per palette at one tab,
@@ -9,8 +9,7 @@ ADDON = ADDON or "Hoardmark"
 ns = (ADDON == "Hoardmark" and _G.Hoardmark) or ns or _G.Hoardmark or _G[ADDON] or {}
 local UIStyle = ns.UIStyle
 
--- veil/floatAlpha/readAlpha below are frozen dead data for scripts/check-contrast.rs
--- (widgets render zero veil sheets); do not reintroduce veil rendering.
+-- Track H overlays read veil/floatAlpha/readAlpha via UIStyle.T.
 UIStyle.PALETTES = {
 	dawn = {
 		veil = "#1A1522",
@@ -121,6 +120,8 @@ local function blend(from, to, f)
 end
 
 -- Pure: the palette for a realm time in minutes after midnight (0 to 1439).
+---@param minutes number
+---@return table
 function UIStyle.PaletteAt(minutes)
 	local nearest, behind = nil, DAY
 	for _, boundary in ipairs(UIStyle.BOUNDARIES) do
@@ -152,11 +153,14 @@ local function write(p)
 	local T = UIStyle.T
 	T.text, T.dim, T.accent, T.edge = p.text, p.dim, p.accent, p.edge
 	T.select = { p.accent[1], p.accent[2], p.accent[3], UIStyle.DRAWN.selectBand }
+	T.veil = { p.veil[1], p.veil[2], p.veil[3], p.floatAlpha }
+	T.veilRead = { p.veil[1], p.veil[2], p.veil[3], p.readAlpha }
 	shown = p
 	UIStyle.Repaint()
 end
 
 -- The realm clock moves slowly, so clock steps apply directly; a pin change eases over a second.
+---@param animate? boolean
 function UIStyle.ApplyPalette(animate)
 	local target = UIStyle.pin and parsed[UIStyle.pin] or UIStyle.PaletteAt(realmMinutes())
 	local from = shown
@@ -175,6 +179,7 @@ end
 
 -- Pin a palette by name, or nil to follow the realm clock again. The addon persists the choice: set
 -- `UIStyle.onPin = function(name) db.palette = name end` and call `UIStyle.SetPalettePin(db.palette)` on ADDON_LOADED.
+---@param name? "dawn"|"day"|"dusk"|"night"
 function UIStyle.SetPalettePin(name)
 	UIStyle.pin = parsed[name] and name or nil
 	UIStyle.ApplyPalette(true)

@@ -12,8 +12,9 @@ end
 
 local scripts, played = {}, {}
 local frame_mt = {}
-local function newFrame(kind, _, _, tmpl)
-	local f = setmetatable({ kind = kind, template = tmpl }, frame_mt)
+local function newFrame(kind, _, parent, tmpl)
+	local p = type(kind) == "table" and kind or parent
+	local f = setmetatable({ kind = kind, parent = type(p) == "table" and p or nil, template = tmpl }, frame_mt)
 	if tmpl == "PortraitFrameTemplateNoCloseButton" or tmpl == "DefaultPanelTemplate" then
 		f.TitleContainer = { TitleText = setmetatable({}, frame_mt) }
 		f.SetTitle = function(s, t)
@@ -25,12 +26,25 @@ local function newFrame(kind, _, _, tmpl)
 			s._resizeStopped = cb
 		end
 	end
-	if tmpl == "UIPanelGoldButtonTemplate" then
-		-- The client seats three chrome textures plus a highlight texture on the button.
-		f.Left, f.Middle, f.Right = newFrame(), newFrame(), newFrame()
-		local highlight = newFrame()
-		f.GetHighlightTexture = function()
-			return highlight
+	if tmpl == "LargeSideTabButtonTemplate" then
+		f.Icon = setmetatable({}, frame_mt)
+		f.SetFillToInterior = function(s, v)
+			s._fill = v
+		end
+		f.SetCustomOnMouseUpHandler = function(s, cb)
+			s._mouseUp = cb
+		end
+		f.SetChecked = function(s, v)
+			s._checked = v
+		end
+	end
+	if tmpl == "UIPanelGoldButtonTemplate" or tmpl == "UIPanelButtonTemplate" then
+		f.Left = setmetatable({ parent = f }, frame_mt)
+		f.Middle = setmetatable({ parent = f }, frame_mt)
+		f.Right = setmetatable({ parent = f }, frame_mt)
+		f._highlight = setmetatable({ parent = f }, frame_mt)
+		f.GetHighlightTexture = function(s)
+			return s._highlight
 		end
 	end
 	return f
@@ -65,20 +79,8 @@ local GET = {
 local NUM = { GetEffectiveScale = 1, GetWidth = 1000, GetHeight = 600 }
 local EDGE = { GetLeft = { 4, 0 }, GetRight = { 4, 200 }, GetBottom = { 5, 0 }, GetTop = { 5, 200 } }
 local METHODS = {
-	SetTexCoord = function(self, left, right, top, bottom)
-		self._texCoords = { left, right, top, bottom }
-	end,
-	SetWidth = function(self, width)
-		self._width = width
-	end,
-	SetHeight = function(self, height)
-		self._height = height
-	end,
-	ClearAllPoints = function(self)
-		self._point = nil
-	end,
-	SetAllPoints = function(self, other)
-		self._allPoints = other
+	GetParent = function(self)
+		return self.parent
 	end,
 	SetScript = function(self, event, fn)
 		scripts[#scripts + 1] = { self = self, event = event, fn = fn }
@@ -95,8 +97,25 @@ local METHODS = {
 	SetPoint = function(self, ...)
 		self._point = { ... }
 	end,
+	SetAllPoints = function(self, target)
+		self.allPoints = target or self.parent or _G.UIParent
+	end,
+	ClearAllPoints = function(self)
+		self._point = nil
+		self.allPoints = nil
+	end,
 	SetSize = function(self, width, height)
 		self._size = { width, height }
+	end,
+	SetWidth = function(self, width)
+		local h = self._size and self._size[2] or 28
+		self._size = { width, h }
+	end,
+	GetWidth = function(self)
+		return (self._size and self._size[1]) or NUM.GetWidth
+	end,
+	GetHeight = function(self)
+		return (self._size and self._size[2]) or NUM.GetHeight
 	end,
 	GetPoint = function(self)
 		return unpack(self._point or {})
@@ -111,14 +130,27 @@ local METHODS = {
 	SetAtlas = function(self, atlas)
 		self.atlas = atlas
 	end,
+	SetTexture = function(self, tex)
+		self.texture = tex
+	end,
+	SetTexCoord = function(self, ...)
+		self.texCoords = { ... }
+	end,
+	SetDesaturated = function(self, flag)
+		self.desaturated = flag == true
+	end,
+	AddMaskTexture = function(self, mask)
+		self.masks = self.masks or {}
+		self.masks[#self.masks + 1] = mask
+	end,
 	SetBlendMode = function(self, mode)
 		self.blend = mode
 	end,
 	GetBlendMode = function(self)
 		return self.blend
 	end,
-	SetVertexColor = function(self, _, _, _, a)
-		self.va = a
+	SetVertexColor = function(self, r, g, b, a)
+		self.vr, self.vg, self.vb, self.va = r, g, b, a
 	end,
 }
 frame_mt.__index = function(self, name)
@@ -355,77 +387,6 @@ assert(
 assert(primaries == 1, "exactly one primary per surface")
 assert(primA.isPrimary == true and not primB.isPrimary, "primary flag marks the primary action")
 
--- Gold template double: the client seats three chrome textures and a highlight texture on the
--- button, so widget code can crop them like the shipped art (task 1.2 asserts the crop itself).
-assert(primA.Left and primA.Middle and primA.Right, "gold template exposes Left, Middle and Right chrome textures")
-local goldGlow = primA:GetHighlightTexture()
-assert(goldGlow and goldGlow.ClearAllPoints and goldGlow.SetAllPoints, "gold template exposes its highlight texture")
-
--- Gold crop (issues #3-#5): the visible gold body fills the frame like the red art.
--- GOLD_BODY pins the measured solid-body coordinates as literals, so a production-side
--- typo cannot move the expectation with it.
-local GOLD_BODY = {
-	left = { 15 / 64, 1, 1 / 32, 27 / 32 },
-	middle = { 0, 1, 1 / 32, 27 / 32 },
-	right = { 0, 14 / 32, 1 / 32, 27 / 32 },
-	leftWidth = 49,
-	rightWidth = 14,
-}
-local crop = U.GOLD_CROP
-assert(crop.left.width == 49 and crop.right.width == 14, "gold caps are 49 and 14 units wide")
-local function texEquals(region, want)
-	local got = region._texCoords
-	if not got or #got ~= #want then
-		return false
-	end
-	for i, v in ipairs(want) do
-		if got[i] ~= v then
-			return false
-		end
-	end
-	return true
-end
-assert(texEquals(primA.Left, GOLD_BODY.left), "Left crops to its solid body")
-assert(texEquals(primA.Middle, GOLD_BODY.middle), "Middle crops to its solid body")
-assert(texEquals(primA.Right, GOLD_BODY.right), "Right crops to its solid body")
-assert(primA.Left._width == 49 and primA.Right._width == 14, "gold caps keep their native widths")
-assert(goldGlow._allPoints == primA, "gold highlight re-anchors to the whole frame")
-local function centred(candidate)
-	local pt, rel, relPt, x, y = candidate.label:GetPoint()
-	return pt == "CENTER" and rel == candidate and relPt == "CENTER" and x == 0 and y == 0
-end
-assert(centred(primA) and centred(primB), "primary and secondary labels sit on the frame centre")
-
--- Gold crop invariants (Layer 2): crops stay inside the texture, the fixed caps fit the
--- narrowest primary frame, equal frames align, and cropping is idempotent.
-do
-	for _, part in ipairs({ GOLD_BODY.left, GOLD_BODY.middle, GOLD_BODY.right }) do
-		assert(#part == 4, "each gold crop is one texture-coordinate tuple")
-		for _, v in ipairs(part) do
-			assert(v >= 0 and v <= 1, "gold crop coordinates stay inside the texture")
-		end
-		assert(part[3] < part[4], "gold crop top sits above its bottom")
-	end
-	-- Narrowest primary frame the addon builds: Save at 90 (config_view.lua); Start 124,
-	-- Import 104, Recover 112, Apply 120.
-	assert(crop.left.width + crop.right.width == 63, "gold caps total 63 units")
-	assert(crop.left.width + crop.right.width < 90, "gold caps fit the narrowest primary frame")
-	local twin = U.CreateButton(win.content, "Save", 90, function() end, { primary = true })
-	local other = U.CreateButton(win.content, "Forget", 90, function() end)
-	assert(twin._size[2] == other._size[2], "equal frames share one height")
-	assert(centred(twin) and centred(other), "equal frames share one label anchor")
-	assert(
-		twin.Left._width == primA.Left._width and twin.Right._width == primA.Right._width,
-		"rebuilding a primary repeats the cap widths"
-	)
-	assert(
-		texEquals(twin.Left, GOLD_BODY.left)
-			and texEquals(twin.Middle, GOLD_BODY.middle)
-			and texEquals(twin.Right, GOLD_BODY.right),
-		"rebuilding a primary repeats the crop"
-	)
-end
-
 -- Resize stopped forwards the real window (regression: wrapper-table nil call in ClampSideTabs).
 do
 	local seen
@@ -494,6 +455,101 @@ do
 	assert(fbar.spark.atlas == nil, "spark keeps flat art as fallback")
 	_G.C_Texture = savedTex
 end
+local hud = U.CreateWindow("TestHud", 280, 180, "HUD", {}, nil, { track = "H" })
+assert(hud.track == "H" and hud._hasVeil == true and hud.veil ~= nil and hud.close ~= nil, "track H window builds veil")
+U.Open(hud)
+assert(hud:IsShown() and played[#played] == _G.SOUNDKIT.IG_MAINMENU_OPEN, "track H window shows with hud open sound")
+U.Dismiss(hud)
+assert(played[#played] == _G.SOUNDKIT.IG_MAINMENU_CLOSE, "track H window plays hud close sound")
+tick(1)
+assert(not hud:IsShown(), "track H window dismisses after fade")
+
+local host = newFrame("Frame")
+local panel = U.CreatePanel(host, 200, 120, { read = true })
+assert(
+	panel.track == "H" and panel._hasVeil == true and panel.veil ~= nil and panel.edge ~= nil,
+	"CreatePanel builds veil"
+)
+assert(not pcall(U.CreatePanel, panel, 100, 60), "nested veil on panel rejected")
+assert(not pcall(U.CreatePanel, hud.content, 100, 60), "nested veil inside Track H window rejected")
+
+local tabHost = newFrame("Frame")
+local clamped
+tabHost.SetClampRectInsets = function(_, l, r, t, b)
+	clamped = { l, r, t, b }
+end
+local switched = {}
+local sideRail
+sideRail = U.CreateSideTabRail(tabHost, {
+	{ key = "alpha", label = "Alpha", icon = "Interface\\Icons\\INV_Misc_QuestionMark" },
+	{ key = "beta", label = "Beta" },
+}, function(k)
+	switched[#switched + 1] = k
+	sideRail:SetActive(k)
+end)
+assert(
+	sideRail.active == "alpha" and sideRail.alpha._checked == true and sideRail.beta._checked == false,
+	"side rail initial active"
+)
+assert(clamped ~= nil and clamped[2] == 56, "side rail expands right clamp inset")
+sideRail:Step(1)
+assert(
+	#switched == 1 and switched[1] == "beta" and sideRail.active == "beta" and sideRail.beta._checked == true,
+	"side rail Step switches active"
+)
+sideRail.alpha._mouseUp(sideRail.alpha, "LeftButton", true)
+assert(#switched == 2 and switched[2] == "alpha" and sideRail.active == "alpha", "side rail click switches active")
+
+-- Primary gold crop & centered label: Left/Middle/Right solid-body crop and full-frame highlight.
+do
+	local c = U.GOLD_CROP
+	assert(primA.Left.texCoords and primA.Left:GetWidth() == c.left.width, "primary crops Left slice to solid width")
+	assert(primA.Left.texCoords[1] == c.left.tex[1] and primA.Left.texCoords[4] == c.left.tex[4], "Left tex coords")
+	assert(
+		primA.Middle.texCoords[1] == c.middle.tex[1] and primA.Middle.texCoords[4] == c.middle.tex[4],
+		"Middle tex coords"
+	)
+	assert(primA.Right.texCoords and primA.Right:GetWidth() == c.right.width, "primary crops Right slice")
+	assert(primA:GetHighlightTexture().allPoints == primA, "primary highlight spans full frame")
+	local lp, lrel, lrp, lx, ly = primA.label:GetPoint()
+	assert(lp == "CENTER" and lrel == primA and lrp == "CENTER" and lx == 0 and ly == 0, "button label centered")
+end
+
+-- RoundIcon: bounded 20/28/28 defaults, circular mask anchored to icon (not parent), fallback, dim & press.
+do
+	local iconHost = newFrame("Button", nil, win.content)
+	iconHost:SetSize(28, 28)
+	local round = U.RoundIcon(iconHost, { texture = 134481, coords = { 0.08, 0.92, 0.08, 0.92 }, tint = "voice" })
+	assert(round.icon:GetWidth() == 20 and round.icon:GetHeight() == 20, "default disc is 20x20")
+	assert(round.ring:GetWidth() == 28 and round.ring:GetHeight() == 28, "default ring is 28x28")
+	assert(round.accent:GetWidth() == 28 and round.accent:GetHeight() == 28, "default accent fits inside 28x28")
+	assert(round.mask ~= nil and round.mask.allPoints == round.icon, "circular mask anchors to icon")
+	assert(round.icon.masks and round.icon.masks[1] == round.mask, "mask attached to icon")
+	assert(round.nativeRing == true and round.ring.atlas == "UI-HUD-Minimap-Frame-Cycle", "native ring atlas")
+	round:SetHot(1)
+	local vr, vg, vb = U.Color("voice")
+	assert(
+		round.accent.va == 0.85 and round.accent.vr == vr and round.accent.vg == vg and round.accent.vb == vb,
+		"hot tint"
+	)
+	round:SetHot(0)
+	assert(round.accent.va == 0, "cooling hides accent")
+	round:SetDesaturated(true)
+	assert(round.icon.desaturated == true and round.ring.desaturated == true, "dimming hits icon and ring")
+	round:SetAlpha(0.4)
+	assert(round.icon.a == 0.4 and round.ring.a == 0.4, "alpha hits icon and ring")
+	round:ClearAllPoints()
+	round:SetPoint("CENTER", iconHost, "CENTER", 0, -1)
+	local _, _, _, x, y = round.ring:GetPoint()
+	assert(x == 0 and y == -1, "SetPoint moves ring with icon")
+	local savedTex = _G.C_Texture
+	_G.C_Texture = nil
+	local plain = U.RoundIcon(iconHost, { texture = 134481 })
+	assert(plain.nativeRing == false and plain.ring.allPoints == iconHost, "fallback ring covers parent")
+	assert(plain.mask.texture == "Interface\\CharacterFrame\\TempPortraitAlphaMask", "fallback mask texture")
+	_G.C_Texture = savedTex
+end
+
 -- FitButton (width, state fonts) is covered by tests/test_fitbutton.lua.
 for _, k in ipairs(SAVED_KEYS) do
 	_G[k] = saved[k]

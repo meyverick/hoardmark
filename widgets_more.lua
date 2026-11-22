@@ -1,4 +1,4 @@
--- widgets_more.lua -- Value row, bar, pool, tab rail, and declared-keyboard text field.
+-- ui-widgets-more-template.lua -- engine part 7 of 11: widgets_more.lua, copy as widgets_more.lua after button_fit.lua
 
 local ADDON, ns = ...
 ADDON = ADDON or "Hoardmark"
@@ -7,6 +7,10 @@ local UIStyle = ns.UIStyle
 local Size, Color, lerp, back = UIStyle.Size, UIStyle.Color, UIStyle.Lerp, UIStyle.BackSheet
 
 -- Focusable numeric stepper row supporting D-pad, triggers (big step), click arrows, and wheel.
+---@param parent table
+---@param label string
+---@param opts { get: fun(): number, set: fun(v: number), min?: number, max?: number, step?: number, big?: number, decimals?: number, combat?: boolean, silent?: boolean }
+---@return table row
 function UIStyle.CreateValueRow(parent, label, opts)
 	local row = CreateFrame("Button", nil, parent)
 	row.opts = opts
@@ -97,6 +101,10 @@ end
 -- Thin status bar supporting smooth transitions and sealed combat durations.
 local KIND = { accent = "accent", good = "good", bad = "bad", voice = "voice" }
 
+---@param parent table
+---@param width number
+---@param height number
+---@return table bar
 function UIStyle.CreateBar(parent, width, height)
 	local bar = CreateFrame("StatusBar", nil, parent)
 	bar:SetSize(width, height)
@@ -179,6 +187,10 @@ function UIStyle.CreatePool(parent, build)
 	return pool
 end
 
+---@param parent table
+---@param tabs { key: string, label: string }[]
+---@param onSwitch fun(key: string)
+---@return table rail
 function UIStyle.CreateTabRail(parent, tabs, onSwitch)
 	local rail, width, y, gap = CreateFrame("Frame", nil, parent), 84, 0, UIStyle.Size("gap")
 	parent.rail, rail.buttons, rail.order = rail, {}, {}
@@ -206,6 +218,70 @@ function UIStyle.CreateTabRail(parent, tabs, onSwitch)
 			self.marker:ClearAllPoints()
 			self.marker:SetPoint("TOPLEFT", self, "TOPLEFT", -6, -v)
 		end)
+	end
+	function rail:IndexOf(key)
+		for i, k in ipairs(self.order) do
+			if k == key then
+				return i
+			end
+		end
+		return 1
+	end
+	function rail:Step(dir)
+		local nextKey = self.order[math.max(1, math.min(#self.order, self:IndexOf(self.active) + dir))]
+		if nextKey and nextKey ~= self.active then
+			UIStyle.Play("tab")
+			onSwitch(nextKey)
+		end
+	end
+	if tabs[1] then
+		rail:SetActive(tabs[1].key)
+	end
+	return rail
+end
+
+-- External LargeSideTabButtonTemplate rail for Track B shells, expanding screen-clamp insets automatically.
+---@param window table
+---@param tabs { key: string, label: string, icon?: string, atlas?: string }[]
+---@param onSwitch fun(key: string)
+---@param opts? { tabWidth?: number, topOffset?: number }
+---@return table rail
+function UIStyle.CreateSideTabRail(window, tabs, onSwitch, opts)
+	opts = opts or {}
+	local tabWidth = opts.tabWidth or 56
+	local rail = CreateFrame("Frame", nil, window)
+	window.rail, rail.buttons, rail.order = rail, {}, {}
+	rail:SetSize(tabWidth, math.max(1, #tabs * 52))
+	rail:SetPoint("TOPLEFT", window, "TOPRIGHT", -2, opts.topOffset or -56)
+	local prev
+	for _, tab in ipairs(tabs) do
+		local btn = CreateFrame("Frame", nil, rail, "LargeSideTabButtonTemplate")
+		btn.Icon:SetSize(30, 30)
+		btn:SetFillToInterior(true)
+		if tab.atlas and btn.Icon.SetAtlas then
+			btn.Icon:SetAtlas(tab.atlas)
+		elseif tab.icon and btn.Icon.SetTexture then
+			btn.Icon:SetTexture(tab.icon)
+			btn.Icon:SetTexCoord(0.03125, 0.96875, 0.03125, 0.96875)
+		end
+		btn.tooltipText = tab.label
+		btn:SetChecked(false)
+		btn:SetCustomOnMouseUpHandler(function(_, mouseBtn, upInside)
+			if mouseBtn == "LeftButton" and upInside and tab.key ~= rail.active then
+				UIStyle.Play("tab")
+				onSwitch(tab.key)
+			end
+		end)
+		btn:SetPoint("TOPLEFT", prev or rail, prev and "BOTTOMLEFT" or "TOPLEFT", 0, prev and -2 or 0)
+		rail[tab.key], rail.buttons[tab.key], rail.order[#rail.order + 1] = btn, btn, tab.key
+		prev = btn
+	end
+	UIStyle.ClampSideTabs(window, tabWidth)
+	function rail:SetActive(key)
+		self.active = key
+		for k, btn in pairs(self.buttons) do
+			btn:SetChecked(k == key)
+		end
 	end
 	function rail:IndexOf(key)
 		for i, k in ipairs(self.order) do
@@ -270,6 +346,10 @@ if ns.on then
 end
 
 -- Free-text EditBox on native marble backing inside insets; `-- keyboard-task` at call sites.
+---@param parent table
+---@param width number
+---@param opts? { placeholder?: string, maxBytes?: number, onChange?: fun(text: string), combat?: boolean, inset?: boolean, frame?: table }
+---@return table editBox
 function UIStyle.CreateTextField(parent, width, opts)
 	opts = opts or {}
 	local box = CreateFrame("EditBox", nil, parent) -- keyboard-task: the field itself
@@ -324,4 +404,82 @@ function UIStyle.CreateTextField(parent, width, opts)
 	box:SetScript("OnEscapePressed", box.ClearFocus)
 	box:SetScript("OnEnterPressed", box.ClearFocus)
 	return box
+end
+
+-- Masked circular icon inside the native UI-HUD-Minimap-Frame-Cycle ring (fallback ring.tga).
+---@param parent table
+---@param spec? { texture: number|string, coords?: number[], disc?: number, ring?: number, accent?: number, tint?: string }
+---@return table round
+function UIStyle.RoundIcon(parent, spec)
+	spec = spec or {}
+	local disc, ringSize = spec.disc or 20, spec.ring or 28
+	local accentSize, tint = spec.accent or ringSize, spec.tint or "accent"
+	local round = {}
+	local icon = parent:CreateTexture(nil, "ARTWORK")
+	icon:SetTexture(spec.texture)
+	if spec.coords then
+		icon:SetTexCoord(spec.coords[1], spec.coords[2], spec.coords[3], spec.coords[4])
+	end
+	icon:SetSize(disc, disc)
+	icon:SetPoint("CENTER", parent, "CENTER", 0, 0)
+	round.icon = icon
+	local mask = parent.CreateMaskTexture and icon.AddMaskTexture and parent:CreateMaskTexture()
+	if mask then
+		mask:SetAllPoints(icon)
+		local hasMask = _G.C_Texture
+			and _G.C_Texture.GetAtlasInfo
+			and _G.C_Texture.GetAtlasInfo("ui-hud-minimap-frame-generic-mask")
+		if hasMask and mask.SetAtlas then
+			mask:SetAtlas("ui-hud-minimap-frame-generic-mask")
+		else
+			mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")
+		end
+		icon:AddMaskTexture(mask)
+		round.mask = mask
+	end
+	local ring, native = nil, false
+	local hasRing = _G.C_Texture
+		and _G.C_Texture.GetAtlasInfo
+		and _G.C_Texture.GetAtlasInfo("UI-HUD-Minimap-Frame-Cycle")
+	if hasRing and parent.CreateTexture then
+		ring = UIStyle.NoSnap(parent:CreateTexture(nil, "OVERLAY", nil, 1))
+		ring:SetAtlas("UI-HUD-Minimap-Frame-Cycle")
+		ring:SetSize(ringSize, ringSize)
+		ring:SetPoint("CENTER", parent, "CENTER", 0, 0)
+		ring:SetVertexColor(1, 1, 1, 0.96)
+		native = true
+	else
+		ring = UIStyle.Tex(parent, "ring.tga", "edge", 0.9, "OVERLAY", 1)
+		ring:SetAllPoints(parent)
+	end
+	round.ring, round.nativeRing = ring, native
+	local accent = UIStyle.Tex(parent, "ring.tga", tint, 0, "OVERLAY", 2)
+	accent:SetSize(accentSize, accentSize)
+	accent:SetPoint("CENTER", parent, "CENTER", 0, 0)
+	round.accent = accent
+	function round:SetHot(hot)
+		local r, g, b = Color(tint)
+		accent:SetVertexColor(r, g, b, hot * 0.85)
+		accent.alpha = hot * 0.85
+	end
+	function round:SetDesaturated(flag)
+		icon:SetDesaturated(flag)
+		ring:SetDesaturated(flag)
+	end
+	-- snap-ok: state paint entry, repainted once per refresh
+	function round:SetAlpha(alpha)
+		icon:SetAlpha(alpha) -- snap-ok: state paint
+		ring:SetAlpha(alpha) -- snap-ok: state paint
+	end
+	function round:ClearAllPoints()
+		icon:ClearAllPoints()
+		ring:ClearAllPoints()
+		accent:ClearAllPoints()
+	end
+	function round:SetPoint(point, rel, relPoint, x, y)
+		icon:SetPoint(point, rel, relPoint, x, y)
+		ring:SetPoint(point, rel, relPoint, x, y)
+		accent:SetPoint(point, rel, relPoint, x, y)
+	end
+	return round
 end

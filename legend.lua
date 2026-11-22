@@ -1,4 +1,4 @@
--- ui-legend-template.lua -- part 8 of 8: the button legend. Copy it into an addon as `legend.lua`, after
+-- ui-legend-template.lua -- engine part 11 of 11: legend.lua, copy as legend.lua after focus.lua
 -- `focus.lua`. Two to four live actions, each a glyph (controller) or a key hint plus a verb that names the result.
 
 local ADDON, ns = ...
@@ -17,6 +17,8 @@ local function newItem(legend)
 	return item
 end
 
+---@param parent table
+---@return table legend
 function UIStyle.CreateLegend(parent)
 	local legend = CreateFrame("Frame", nil, parent)
 	legend.items, legend.entries = {}, {}
@@ -57,6 +59,9 @@ function UIStyle.CreateLegend(parent)
 				end
 				x = x + slot + item.verb:GetStringWidth() + 16
 			end
+		end
+		if (self.GetNumPoints and self:GetNumPoints() < 2) or (self.GetPoint and not self:GetPoint(2)) then
+			self:SetWidth(math.max(1, x > 0 and (x - 16) or 1))
 		end
 	end
 	legend:SetHeight(24)

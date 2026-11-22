@@ -1,4 +1,4 @@
--- blizzard_controls.lua -- Official Blizzard UIPanelButtonTemplate (red) and WowStyle1DropdownTemplate wrappers.
+-- ui-blizzard-controls-template.lua -- engine part 8 of 11: blizzard_controls.lua, copy as blizzard_controls.lua after widgets_more.lua
 
 local ADDON, ns = ...
 ADDON = ADDON or "Hoardmark"
@@ -6,6 +6,12 @@ ns = (ADDON == "Hoardmark" and _G.Hoardmark) or ns or _G.Hoardmark or _G[ADDON] 
 local UIStyle = ns.UIStyle
 local Size = UIStyle.Size
 
+---@param parent table
+---@param text? string
+---@param width number
+---@param onClick? fun(btn: table, ...)
+---@param opts? { combat?: boolean, silent?: boolean }
+---@return table button
 function UIStyle.CreateRedButton(parent, text, width, onClick, opts)
 	opts = opts or {}
 	local button = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
@@ -31,6 +37,10 @@ function UIStyle.CreateRedButton(parent, text, width, onClick, opts)
 	return button
 end
 
+---@param parent table
+---@param width number
+---@param opts? { defaultText?: string, tag?: string, choices?: { key: any, label: string }[], getSelected?: fun(): any, onSelect?: fun(key: any) }
+---@return table dropdown
 function UIStyle.CreateDropdown(parent, width, opts)
 	opts = opts or {}
 	local dd = CreateFrame("DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
@@ -75,6 +85,10 @@ function UIStyle.CreateDropdown(parent, width, opts)
 	return dd
 end
 
+---@param parent table
+---@param width number
+---@param opts? { defaultText?: fun(): string, tag?: string, groups?: fun(): table[], isChecked?: fun(key: any): boolean, onToggle?: fun(key: any) }
+---@return table dropdown
 function UIStyle.CreateCheckDropdown(parent, width, opts)
 	opts = opts or {}
 	local dd = CreateFrame("DropdownButton", nil, parent, "WowStyle1DropdownTemplate")

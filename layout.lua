@@ -1,4 +1,4 @@
--- Scale, viewport fit, side-tab clamping, resize pinning, and 9-point placement (`layout.lua`).
+-- ui-layout-template.lua -- engine part 4 of 11: layout.lua, copy as layout.lua after palette.lua
 local ADDON, ns = ...
 ADDON = ADDON or "Hoardmark"
 ns = (ADDON == "Hoardmark" and _G.Hoardmark) or ns or _G.Hoardmark or _G[ADDON] or {}
@@ -11,12 +11,18 @@ local function clamp(v, lo, hi)
 	return math.max(lo, math.min(hi, v))
 end
 
+---@param uiParentScale number
+---@param user? number
+---@return number
 function UIStyle.ScaleFor(uiParentScale, user)
 	return clamp(768 / (UIStyle.REF_HEIGHT * uiParentScale) * (user or 1), UIStyle.SCALE_MIN, UIStyle.SCALE_MAX)
 end
 
 UIStyle.TEXT_FLOOR_PX = 9
 
+---@param smallSize? number
+---@param physHeight? number
+---@return number
 function UIStyle.TextFloorScale(smallSize, physHeight)
 	if not (smallSize and physHeight) or smallSize <= 0 or physHeight <= 0 then
 		return 1
@@ -24,6 +30,10 @@ function UIStyle.TextFloorScale(smallSize, physHeight)
 	return UIStyle.TEXT_FLOOR_PX * UIStyle.REF_HEIGHT / (smallSize * physHeight)
 end
 
+---@param padEnabled boolean
+---@param smallSize? number
+---@param physHeight? number
+---@return number
 function UIStyle.SuggestedScale(padEnabled, smallSize, physHeight)
 	return math.max(padEnabled and 1.5 or 1, UIStyle.TextFloorScale(smallSize, physHeight))
 end
@@ -251,6 +261,10 @@ end
 
 -- Controller path: the focus manager calls nudge(dx, dy), confirm() and cancel() on the returned handle.
 -- Cancel restores the position the window had when the move began.
+---@param frame table
+---@param save table
+---@param default table
+---@return table?
 function UIStyle.BeginMove(frame, save, default)
 	if UIStyle.Locked() then
 		return nil
@@ -293,4 +307,170 @@ function UIStyle.BeginMove(frame, save, default)
 		UIStyle.Place(frame, save, default)
 	end
 	return handle
+end
+
+-- Declarative split panes: two inset (or bare) panes anchored across opposing edges, reflowing on resize.
+---@param parent table
+---@param window? table
+---@param opts? { ratio?: number, minLeft?: number, minRight?: number, gap?: number, inset?: number, top?: number, bottom?: number, bare?: boolean, defaultWidth?: number }
+---@return table left
+---@return table right
+---@return fun() relayout
+function UIStyle.SplitPanes(parent, window, opts)
+	opts = opts or {}
+	local ratio, minLeft, minRight = opts.ratio or 0.39, opts.minLeft or 120, opts.minRight or 60
+	local gap, inset = opts.gap or 8, opts.inset or 0
+	local top, bottom = opts.top or inset, opts.bottom or inset
+	local tmpl = not opts.bare and "InsetFrameTemplate" or nil
+	local left = CreateFrame("Frame", nil, parent, tmpl)
+	local right = CreateFrame("Frame", nil, parent, tmpl)
+	local shell = window and window.shell
+	local nsSlice = shell and type(shell.NineSlice) == "table" and shell.NineSlice or nil
+	local base = (nsSlice and nsSlice.GetFrameLevel and nsSlice:GetFrameLevel())
+		or (shell and shell.GetFrameLevel and shell:GetFrameLevel())
+		or (parent.GetFrameLevel and parent:GetFrameLevel())
+		or 0
+	local lvl = math.max(base + 2, (parent.GetFrameLevel and parent:GetFrameLevel()) or 0)
+	left:SetFrameLevel(lvl)
+	right:SetFrameLevel(lvl)
+	left:SetPoint("TOPLEFT", parent, "TOPLEFT", inset, -top)
+	left:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", inset, bottom)
+	right:SetPoint("TOPLEFT", left, "TOPRIGHT", gap, 0)
+	right:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -inset, bottom)
+	local function relayout(_, width)
+		local raw = (type(width) == "number" and width) or (parent.GetWidth and parent:GetWidth()) or 0
+		local totalW = (UIStyle.CanAccess(raw) and type(raw) == "number" and raw > 0) and raw
+			or (opts.defaultWidth or 340)
+		local avail = math.max(minLeft + gap + minRight, totalW - inset * 2)
+		left:SetWidth(math.max(minLeft, math.floor((avail - gap) * ratio)))
+	end
+	if parent.HookScript then
+		parent:HookScript("OnSizeChanged", relayout)
+	end
+	relayout()
+	return left, right, relayout
+end
+
+-- Declarative equal-column grid: computes column chip width from parent width and reflows on resize.
+---@param parent table
+---@param children table[]
+---@param opts? { cols?: number, gap?: number, gutter?: number, rowHeight?: number, minCol?: number, width?: number, autoHeight?: boolean }
+---@return fun(self?: table, width?: number): number, number
+---@return number totalHeight
+function UIStyle.Grid(parent, children, opts)
+	opts = opts or {}
+	local cols = math.max(1, opts.cols or 3)
+	local gap = opts.gap or UIStyle.Size("gap")
+	local gutter = opts.gutter ~= nil and opts.gutter or 9
+	local rowH = opts.rowHeight or UIStyle.Size("target")
+	local minCol = opts.minCol or 48
+	local function relayout(_, width)
+		local raw = (type(width) == "number" and width) or (parent.GetWidth and parent:GetWidth()) or 0
+		local paneW = (UIStyle.CanAccess(raw) and type(raw) == "number" and raw > 0) and raw or (opts.width or 300)
+		local chipW = math.max(minCol, math.floor((paneW - gutter * 2 - gap * (cols - 1)) / cols))
+		for index, child in ipairs(children or {}) do
+			local col = (index - 1) % cols
+			local row = math.floor((index - 1) / cols)
+			child:ClearAllPoints()
+			child:SetPoint("TOPLEFT", parent, "TOPLEFT", gutter + col * (chipW + gap), -(gutter + row * (rowH + gap)))
+			child:SetSize(chipW, rowH)
+		end
+		local rows = #(children or {}) > 0 and math.ceil(#children / cols) or 0
+		local totalH = rows > 0 and (gutter * 2 + rows * rowH + (rows - 1) * gap) or (gutter * 2)
+		if opts.autoHeight ~= false and parent.SetHeight then
+			parent:SetHeight(totalH)
+		end
+		return chipW, totalH
+	end
+	if parent.HookScript then
+		parent:HookScript("OnSizeChanged", relayout)
+	end
+	local _, totalH = relayout(nil, opts.width)
+	return relayout, totalH
+end
+
+-- Declarative vertical stack: anchors children top-to-bottom, dual-anchors stretch rows, returns height.
+---@param parent table
+---@param children table[]
+---@param opts? { gap?: number, gutter?: number, top?: number, stretch?: boolean, autoHeight?: boolean }
+---@return number totalHeight
+function UIStyle.Stack(parent, children, opts)
+	opts = opts or {}
+	local gap = opts.gap or UIStyle.Size("gap")
+	local gutter = opts.gutter ~= nil and opts.gutter or 9
+	local y = opts.top ~= nil and opts.top or gutter
+	local count = #(children or {})
+	for _, child in ipairs(children or {}) do
+		child:ClearAllPoints()
+		child:SetPoint("TOPLEFT", parent, "TOPLEFT", gutter, -y)
+		if child.stretch or opts.stretch then
+			child:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -gutter, -y)
+		end
+		local h = (child.GetHeight and child:GetHeight()) or 0
+		if not UIStyle.CanAccess(h) or type(h) ~= "number" or h <= 0 then
+			h = UIStyle.Size("target")
+		end
+		y = y + h + gap
+	end
+	local totalH = count > 0 and (y - gap + gutter) or (gutter * 2)
+	if opts.autoHeight and parent.SetHeight then
+		parent:SetHeight(totalH)
+	end
+	return totalH
+end
+
+-- Right-anchored primary action with secondary buttons aligned LEFT of it on a shared center baseline.
+---@param parent table
+---@param primary table
+---@param secondaries? table|table[]
+---@param opts? { gap?: number, right?: number, bottom?: number, minWidth?: number, maxWidth?: number }
+---@return table primary
+function UIStyle.ActionRow(parent, primary, secondaries, opts)
+	opts = opts or {}
+	local gap, right, bottom = opts.gap or UIStyle.Size("gap"), opts.right or -10, opts.bottom or 8
+	local list = {}
+	if secondaries then
+		list = secondaries.SetPoint and { secondaries } or secondaries
+	end
+	local rowH = UIStyle.Size("target")
+	local function alignButton(btn)
+		if btn.SetHeight then
+			btn:SetHeight(rowH)
+		end
+		if btn.label and btn.label.ClearAllPoints and btn.label.SetPoint then
+			btn.label:ClearAllPoints()
+			btn.label:SetPoint("CENTER", btn, "CENTER", 0, 0)
+		end
+	end
+	alignButton(primary)
+	primary:ClearAllPoints()
+	primary:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", right, bottom)
+	if opts.minWidth and opts.maxWidth and UIStyle.FitButton then
+		UIStyle.FitButton(primary, opts.minWidth, opts.maxWidth)
+	end
+	local prev = primary
+	for _, btn in ipairs(list) do
+		alignButton(btn)
+		btn:ClearAllPoints()
+		btn:SetPoint("RIGHT", prev, "LEFT", -gap, 0)
+		prev = btn
+	end
+	return primary
+end
+
+-- Derive window minimum width and height from the largest registered page content plus chrome gutters.
+---@param pages table
+---@param chromeW? number
+---@param chromeH? number
+---@return number minWidth
+---@return number minHeight
+function UIStyle.DeriveMinSize(pages, chromeW, chromeH)
+	local minW, minH = 0, 0
+	for _, page in pairs(pages or {}) do
+		if type(page) == "table" then
+			minW = math.max(minW, page.minW or 0)
+			minH = math.max(minH, page.minH or 0)
+		end
+	end
+	return minW + (chromeW or 0), minH + (chromeH or 0)
 end

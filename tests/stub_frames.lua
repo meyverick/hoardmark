@@ -242,6 +242,9 @@ function M.GetPoint(self, index)
 		return unpack(point)
 	end
 end
+function M.GetNumPoints(self)
+	return #self.points
+end
 function M.GetFrameLevel(self)
 	return self.frameLevel or 1
 end

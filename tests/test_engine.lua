@@ -11,40 +11,70 @@
 -- tween, reduced motion), the combat lock guard, and that DRAWN holds every key the widgets read.
 
 local DIR = (arg and arg[1] and not arg[1]:match("%.lua$")) and arg[1] or "."
-local SAVED_KEYS = {
-	"CreateFrame",
-	"GetCursorPosition",
-	"GetGameTime",
-	"InCombatLockdown",
-	"UnitAffectingCombat",
-	"UIParent",
-	"UISpecialFrames",
-	"UIErrorsFrame",
-	"C_Sound",
-	"SOUNDKIT",
-	"C_Texture",
-	"GameFontNormalSmall",
-	"GetPhysicalScreenSize",
-	"IsGamePadCursorControlEnabled",
-	"canaccessallvalues",
-}
-local saved = {}
-for _, k in ipairs(SAVED_KEYS) do
-	saved[k] = _G[k]
+local SAVED_KEYS, saved = {}, {}
+for k in
+	("CreateFrame GetCursorPosition GetGameTime InCombatLockdown UnitAffectingCombat UIParent UISpecialFrames UIErrorsFrame C_Sound SOUNDKIT C_Texture GameFontNormalSmall GetPhysicalScreenSize IsGamePadCursorControlEnabled canaccessallvalues"):gmatch(
+		"%S+"
+	)
+do
+	SAVED_KEYS[#SAVED_KEYS + 1], saved[k] = k, _G[k]
 end
 
 -- STUBS: CreateFrame, GetGameTime, InCombatLockdown, UnitAffectingCombat, UIParent (GetEffectiveScale).
 local frames, scripts = {}, {}
 local frame_mt = {
 	__index = function(_, name)
+		if name:match("^%l") or name:sub(1, 1) == "_" then
+			return nil
+		end
 		if name == "SetScript" then
 			return function(self, event, fn)
 				scripts[#scripts + 1] = { self = self, event = event, fn = fn }
 				self[event] = fn
 			end
+		elseif name == "HookScript" then
+			return function(self, event, fn)
+				self._hooks = self._hooks or {}
+				self._hooks[event] = self._hooks[event] or {}
+				table.insert(self._hooks[event], fn)
+			end
 		elseif name == "SetPoint" then
 			return function(self, ...)
 				self.lastPoint = { ... }
+				self.points = self.points or {}
+				self.points[#self.points + 1] = { ... }
+			end
+		elseif name == "ClearAllPoints" then
+			return function(self)
+				self.points = {}
+			end
+		elseif name == "SetSize" then
+			return function(self, w, h)
+				self.width, self.height = w, h
+			end
+		elseif name == "SetWidth" then
+			return function(self, w)
+				self.width = w
+			end
+		elseif name == "SetHeight" then
+			return function(self, h)
+				self.height = h
+			end
+		elseif name == "GetWidth" then
+			return function(self)
+				return self.width or 0
+			end
+		elseif name == "GetHeight" then
+			return function(self)
+				return self.height or 0
+			end
+		elseif name == "GetFrameLevel" then
+			return function(self)
+				return self.level or 1
+			end
+		elseif name == "SetFrameLevel" then
+			return function(self, lvl)
+				self.level = lvl
 			end
 		elseif name == "SetScale" then
 			return function(self, s)
@@ -54,8 +84,8 @@ local frame_mt = {
 		return function() end
 	end,
 }
-function CreateFrame()
-	local frame = setmetatable({}, frame_mt)
+function CreateFrame(kind, name, parent, template)
+	local frame = setmetatable({ kind = kind, name = name, parent = parent, template = template }, frame_mt)
 	frames[#frames + 1] = frame
 	return frame
 end
@@ -142,6 +172,19 @@ d.fn(d.self, 0.2)
 assert(seen[#seen] == 1, "a tween ends at exactly 1")
 assert(driver().fn == nil, "the driver goes idle when nothing moves")
 
+-- Nine-slice seams: generated sheets never snap to the pixel grid.
+do
+	local tex = {}
+	function tex:SetSnapToPixelGrid(snap)
+		self.snap = snap
+	end
+	function tex:SetTexelSnappingBias(bias)
+		self.bias = bias
+	end
+	assert(U.NoSnap(tex) == tex, "NoSnap returns the texture")
+	assert(tex.snap == false and tex.bias == 0, "nine-slice pieces disable snapping")
+end
+
 -- Replacement: a second tween with the same owner and name supersedes the first.
 local first, second = 0, 0
 U.Tween(owner, "r", 0.2, function()
@@ -190,17 +233,17 @@ local function fire(event)
 		end
 	end
 end
-local win, grip, saved = CreateFrame(), CreateFrame(), { point = "TOP", x = 1, y = 2 }
-U.MakeMovable(win, grip, saved, { point = "CENTER", x = 0, y = 0 })
+local win, grip, place = CreateFrame(), CreateFrame(), { point = "TOP", x = 1, y = 2 }
+U.MakeMovable(win, grip, place, { point = "CENTER", x = 0, y = 0 })
 grip.OnDragStart(grip)
 combat = true
 grip.OnDragStop(grip)
-assert(saved.point == "TOP" and saved.x == 1 and saved.y == 2, "a drag released in combat is not saved")
+assert(place.point == "TOP" and place.x == 1 and place.y == 2, "a drag released in combat is not saved")
 combat = false
 grip.OnDragStart(grip)
-saved.x = 99 -- stands in for a half-committed move
+place.x = 99 -- stands in for a half-committed move
 fire("PLAYER_REGEN_DISABLED")
-assert(saved.x == 1, "combat starting mid-drag restores the placement")
+assert(place.x == 1, "combat starting mid-drag restores the placement")
 assert(win.lastPoint[1] == "TOP", "and puts the window back")
 
 -- Text floor and the first-run scale: the smallest font stays at or above 9 physical pixels; a pad player starts at 1.5.
@@ -359,6 +402,76 @@ _G.SOUNDKIT, _G.C_Sound =
 U.Play("windowOpen")
 U.Play("missingCue")
 assert(soundPlayed == 1, "UIStyle.Play resolves SOUNDS safely and skips missing cues")
+
+-- Declarative layout primitives: SplitPanes, Grid, Stack, ActionRow, DeriveMinSize.
+do
+	local hostWin = CreateFrame("Frame", nil, UIParent)
+	hostWin.shell = CreateFrame("Frame", nil, hostWin)
+	hostWin.shell:SetFrameLevel(4)
+	local parentPane = CreateFrame("Frame", nil, hostWin)
+	parentPane:SetSize(400, 300)
+	local leftPane, rightPane = U.SplitPanes(parentPane, hostWin, { ratio = 0.5, minLeft = 100, gap = 8, inset = 10 })
+	assert(leftPane.template == "InsetFrameTemplate" and rightPane.template == "InsetFrameTemplate")
+	assert(leftPane:GetWidth() == math.floor((400 - 20 - 8) * 0.5), "split left initial width")
+	assert(rightPane.points[1][1] == "TOPLEFT" and rightPane.points[2][1] == "BOTTOMRIGHT", "split right dual anchored")
+	parentPane:SetWidth(600)
+	for _, fn in ipairs((parentPane._hooks and parentPane._hooks.OnSizeChanged) or {}) do
+		fn(parentPane, 600, 300)
+	end
+	assert(leftPane:GetWidth() == math.floor((600 - 20 - 8) * 0.5), "split reflows on resize")
+
+	local gridHost = CreateFrame("Frame", nil, parentPane)
+	gridHost:SetSize(300, 100)
+	local chips = { CreateFrame(), CreateFrame(), CreateFrame(), CreateFrame() }
+	local _, gridH = U.Grid(gridHost, chips, { cols = 3, gap = 6, gutter = 9, rowHeight = 28 })
+	local expectedChipW = math.floor((300 - 18 - 12) / 3)
+	assert(chips[1]:GetWidth() == expectedChipW and chips[4]:GetWidth() == expectedChipW, "equal grid columns")
+	assert(chips[4].lastPoint[4] == 9 and chips[4].lastPoint[5] == -(9 + 28 + 6), "second grid row offset")
+	assert(gridH == 18 + 2 * 28 + 6 and gridHost:GetHeight() == gridH, "grid auto-sizes parent height")
+
+	local stackHost = CreateFrame("Frame", nil, parentPane)
+	local s1 = CreateFrame()
+	s1:SetHeight(20)
+	local s2 = CreateFrame()
+	s2.stretch = true
+	s2:SetHeight(40)
+	local stackH = U.Stack(stackHost, { s1, s2 }, { gap = 6, gutter = 9 })
+	assert(stackH == 9 + 20 + 6 + 40 + 9, "stack total height")
+	assert(#s1.points == 1 and #s2.points == 2 and s2.points[2][1] == "TOPRIGHT", "stretch row dual anchored")
+
+	local prim = CreateFrame("Button")
+	prim.label = CreateFrame("FontString")
+	local sec = CreateFrame("Button")
+	sec.label = CreateFrame("FontString")
+	U.ActionRow(parentPane, prim, { sec }, { gap = 6, right = -10, bottom = 8 })
+	assert(
+		prim.lastPoint[1] == "BOTTOMRIGHT" and prim.lastPoint[4] == -10 and prim.lastPoint[5] == 8,
+		"primary bottomright"
+	)
+	assert(
+		sec.lastPoint[1] == "RIGHT"
+			and sec.lastPoint[2] == prim
+			and sec.lastPoint[3] == "LEFT"
+			and sec.lastPoint[4] == -6,
+		"secondary chained left"
+	)
+
+	local minW, minH = U.DeriveMinSize({ a = { minW = 300, minH = 220 }, b = { minW = 420, minH = 180 } }, 30, 50)
+	assert(minW == 450 and minH == 270, "DeriveMinSize takes max across pages plus chrome")
+
+	-- Edge cases: bare SplitPanes, single secondary ActionRow, empty Grid/Stack, and OnSizeChanged on Grid.
+	local bareL, bareR = U.SplitPanes(parentPane, nil, { bare = true, defaultWidth = 500 })
+	assert(bareL.template == nil and bareR.template == nil, "bare SplitPanes skips InsetFrameTemplate")
+	U.ActionRow(parentPane, prim, sec, { minWidth = 80, maxWidth = 140 })
+	local emptyRelayout, emptyGridH = U.Grid(gridHost, {}, { gutter = 9 })
+	assert(emptyGridH == 18 and select(2, emptyRelayout(nil, 400)) == 18, "empty Grid returns gutter height")
+	assert(U.Stack(stackHost, {}, { gutter = 9, autoHeight = true }) == 18, "empty Stack returns gutter height")
+	gridHost:SetWidth(420)
+	for _, fn in ipairs((gridHost._hooks and gridHost._hooks.OnSizeChanged) or {}) do
+		fn(gridHost, 420, 100)
+	end
+	assert(chips[1]:GetWidth() == math.floor((420 - 18 - 12) / 3), "Grid reflows on OnSizeChanged")
+end
 
 for _, k in ipairs(SAVED_KEYS) do
 	_G[k] = saved[k]

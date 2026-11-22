@@ -43,8 +43,9 @@ for _, tier in ipairs(card.TIERS) do
 	check(tier.key .. " has no text label", button.label == nil and button.text == "")
 	if tier.key == "N" then
 		check("Need art is the round ticket", button.art and button.art.icon and button.art.ring)
-		check("Need ticket is a 22-unit disc", button.art.icon:GetWidth() == 22)
-		check("Need ring is 31 units", button.art.ring:GetWidth() == 31)
+		check("Need ticket is a 20-unit disc", button.art.icon:GetWidth() == 20)
+		check("Need ring is 28 units", button.art.ring:GetWidth() == 28)
+		check("Need accent stays inside 28 units", button.art.accent:GetWidth() == 28)
 		check("Need has no native highlight", button.highlight == nil)
 	else
 		check(tier.key .. " has art, highlight and checkmark", button.art and button.highlight and button.check)

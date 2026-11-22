@@ -1,4 +1,4 @@
--- ui-focus-template.lua -- part 7 of 8: the controller layer. Copy it into an addon as `focus.lua`, after
+-- ui-focus-template.lua -- engine part 10 of 11: focus.lua, copy as focus.lua after scrolllist.lua
 -- `widgets_more.lua`. One focus for every input, a glide marker, a Back chain, Move mode, the legend, and
 -- controller ownership: a window holds the controller only while the player is in it, and never in combat.
 -- Button names: Blizzard_SharedXML/Shared/GamepadConstants.lua (PAD1 selects, PAD2 backs out).
@@ -99,9 +99,18 @@ function Manager:Glide(control)
 	self.rect = to
 end
 
+---@class UIFocusZoneSpec
+---@field name string
+---@field controls table[]
+---@field columns? integer
+---@field move? fun(fm: table, dx: integer, dy: integer): boolean?
+---@field onEnter? fun(fm: table, dy: integer)
+
+---@param window table
+---@return table fm
 function UIFocus.New(window)
 	local fm = setmetatable(
-		{ window = window, zones = {}, binds = {}, bindOrder = {}, backs = {}, zone = 1, index = 1 },
+		{ window = window, zones = {}, pages = {}, binds = {}, bindOrder = {}, backs = {}, zone = 1, index = 1 },
 		Manager
 	)
 	fm.marker = newMarker(window)
@@ -132,42 +141,127 @@ function UIFocus.New(window)
 	return fm
 end
 
+local function hookControl(self, control)
+	if control._uiFocusHooked then
+		return
+	end
+	control._uiFocusHooked = true
+	control:HookScript("OnEnter", function(c)
+		if not self.driving then
+			local moved = c.mouseMoved
+			c.mouseMoved = nil
+			if moved == nil then
+				moved = UIStyle.MouseMoved()
+			end
+			if moved then
+				self.keyDriven = false
+				UIStyle.SetInputMode("mouse") -- a real cursor move; a frame sliding under a still cursor keeps the glyphs
+			end
+			if moved or (UIStyle.inputMode == "mouse" and not self.keyDriven) then
+				self:Focus(c)
+			end
+		end
+	end)
+end
+
 -- An ordered zone of controls; `columns` turns it into a grid for left and right moves.
-function Manager:AddZone(name, controls, columns)
-	local zone = { name = name, controls = controls, columns = columns or 1 }
+---@param name string
+---@param controls table[]
+---@param columns? integer
+---@param opts? { move?: fun(fm: table, dx: integer, dy: integer): boolean?, onEnter?: fun(fm: table, dy: integer) }
+---@return table zone
+function Manager:AddZone(name, controls, columns, opts)
+	local zone = {
+		name = name,
+		controls = controls,
+		columns = columns or 1,
+		move = opts and opts.move,
+		onEnter = opts and opts.onEnter,
+	}
 	self.zones[#self.zones + 1] = zone
 	for i, control in ipairs(controls) do
 		control.focusZone, control.focusIndex = #self.zones, i
-		control:HookScript("OnEnter", function(c)
-			if not self.driving then
-				local moved = c.mouseMoved
-				c.mouseMoved = nil
-				if moved == nil then
-					moved = UIStyle.MouseMoved()
-				end
-				if moved then
-					self.keyDriven = false
-					UIStyle.SetInputMode("mouse") -- a real cursor move; a frame sliding under a still cursor keeps the glyphs
-				end
-				if moved or (UIStyle.inputMode == "mouse" and not self.keyDriven) then
-					self:Focus(c)
-				end
-			end
-		end)
+		hookControl(self, control)
 	end
 	return zone
 end
 
+local function firstZoneControl(zones)
+	for _, z in ipairs(zones) do
+		if z.controls and z.controls[1] then
+			return z.controls[1]
+		end
+	end
+	return nil
+end
+
+-- Multi-page focus: each tab page owns its zones and remembers the last focused control on that page.
+---@param pageKey string
+---@param zoneSpecs UIFocusZoneSpec[]
+---@param defaultControl? table
+function Manager:SetPageZones(pageKey, zoneSpecs, defaultControl)
+	self.pages[pageKey] = { zones = zoneSpecs or {}, default = defaultControl, last = nil }
+	if self.activePage == pageKey then
+		self:EnterPage(pageKey)
+	end
+end
+
+---@param pageKey string
+---@return boolean entered
+function Manager:EnterPage(pageKey)
+	local prevKey = self.activePage
+	local previous = self:Current()
+	if prevKey and self.pages[prevKey] then
+		self.pages[prevKey].last = previous or self.lastFocus
+	end
+	self.driving = true
+	if previous then
+		previous.padFocused = false
+		if previous.SetHot then
+			previous:SetHot(false)
+		end
+	end
+	self.driving = false
+	for _, zone in ipairs(self.zones) do
+		for _, c in ipairs(zone.controls or {}) do
+			c.focusZone, c.focusIndex = nil, nil
+		end
+	end
+	self.zones, self.zone, self.index, self.lastFocus, self.activePage = {}, 1, 1, nil, pageKey
+	local page = self.pages[pageKey]
+	if not page then
+		self.default = nil
+		self.marker:Hide()
+		return false
+	end
+	for _, spec in ipairs(page.zones) do
+		self:AddZone(spec.name, spec.controls or {}, spec.columns, spec)
+	end
+	self.default = page.default
+	local landing = (page.last and page.last.focusZone and page.last)
+		or (page.default and page.default.focusZone and page.default)
+		or firstZoneControl(self.zones)
+	if landing then
+		self:Focus(landing)
+	else
+		self.marker:Hide()
+	end
+	return true
+end
+
+---@param control? table
 function Manager:SetDefault(control)
 	self.default = control
 end
 
+---@return table? control
 function Manager:Current()
 	local zone = self.zones[self.zone]
 	return zone and zone.controls[self.index]
 end
 
 -- Move the shared focus. Hover and focus use the same hot state, so what hover reveals, focus reveals.
+---@param control table
 function Manager:Focus(control)
 	local previous = self:Current()
 	self.zone, self.index = control.focusZone or self.zone, control.focusIndex or self.index
@@ -197,6 +291,8 @@ function Manager:Focus(control)
 end
 
 -- Nearest control in the direction inside the zone, then the neighbouring zone. Long lists do not wrap.
+---@param dx integer
+---@param dy integer
 function Manager:Move(dx, dy)
 	local zone = self.zones[self.zone] or { controls = {}, columns = 1 }
 	if zone.move and zone.move(self, dx, dy) then
@@ -253,6 +349,7 @@ function Manager:Activate()
 end
 
 -- Popovers, sub-zones and carried items push an undo step; Back runs the last one, else closes.
+---@param step fun()
 function Manager:PushBack(step)
 	self.backs[#self.backs + 1] = step
 end
@@ -275,6 +372,10 @@ end
 
 -- Extra actions (PAD3, PAD4, shoulders) with the verb the legend shows. opts: padOnly (show in the legend only while
 -- a controller is in use), key (the keyboard hint for mouse and keyboard mode).
+---@param button string
+---@param handler fun()
+---@param verb string
+---@param opts? { key?: string, padOnly?: boolean }
 function Manager:Bind(button, handler, verb, opts)
 	if not self.binds[button] then
 		self.bindOrder[#self.bindOrder + 1] = button
@@ -284,6 +385,7 @@ end
 
 -- Bind the shoulders to a tab rail (UIStyle.CreateTabRail); the rail's onSwitch decides what a tab shows. The two
 -- prompts are controller-only: the mouse clicks the tabs.
+---@param rail table
 function Manager:BindRail(rail)
 	self:Bind("PADLSHOULDER", function()
 		rail:Step(-1)
@@ -295,6 +397,8 @@ end
 
 -- The legend entries for the actions bound with Bind and BindRail, after `base` (the window's own entries):
 -- legend:Set(fm:LegendEntries({ { button = "PAD1", key = "Enter", verb = "Select" } })).
+---@param base? table[]
+---@return table[] entries
 function Manager:LegendEntries(base)
 	local entries = {}
 	for _, entry in ipairs(base or {}) do
@@ -308,6 +412,9 @@ function Manager:LegendEntries(base)
 end
 
 -- Move mode: the d-pad nudges the window, PAD1 drops it, PAD2 puts it back. Refused in combat.
+---@param save table
+---@param default? table
+---@return boolean started
 function Manager:BeginMove(save, default)
 	self.moving = UIStyle.BeginMove(self.window, save, default)
 	return self.moving ~= nil
@@ -326,6 +433,8 @@ local function handleMove(self, button)
 	return true
 end
 
+---@param button string
+---@return boolean handled
 function Manager:Handle(button)
 	if self.moving then
 		return handleMove(self, button)
@@ -355,6 +464,7 @@ function Manager:Handle(button)
 end
 
 -- Unhandled presses go on to the player's bindings; never touched during a fight.
+---@param handled boolean
 function Manager:Pass(handled)
 	if UIFocus.PASS_UNHANDLED and not UIStyle.InCombat() then
 		self.window:SetPropagateKeyboardInput(not handled)
@@ -362,6 +472,7 @@ function Manager:Pass(handled)
 end
 
 -- Take the controller and keyboard when the player opens the window or steps into it.
+---@return boolean opened
 function Manager:Open()
 	if UIStyle.InCombat() then
 		return false

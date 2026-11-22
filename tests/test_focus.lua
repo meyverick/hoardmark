@@ -308,6 +308,37 @@ secFm:Focus(s2)
 assert(secFm.rect == nil and secFm:Current() == s2)
 _G.canaccessallvalues = nil
 
+-- Multi-page focus management: SetPageZones + EnterPage + per-page focus memory + OnEnter deduplication.
+do
+	local pWin = newFrame()
+	local pfm = UIFocus.New(pWin)
+	local a1, a2, b1 = control("a1"), control("a2"), control("b1")
+	local function countEnters(target)
+		local n = 0
+		for _, s in ipairs(scripts) do
+			if s.self == target and s.event == "OnEnter" then
+				n = n + 1
+			end
+		end
+		return n
+	end
+	pfm:SetPageZones("a", { { name = "main", controls = { a1, a2 }, columns = 1 } }, a1)
+	pfm:SetPageZones("b", { { name = "main", controls = { b1 }, columns = 1 } }, b1)
+	pfm:Open()
+	assert(pfm:EnterPage("a") == true and pfm:Current() == a1, "EnterPage a lands on default a1")
+	assert(a1.focusZone == 1 and a1.focusIndex == 1 and b1.focusZone == nil, "only active page holds focusZone")
+	pfm:Focus(a2)
+	assert(pfm:Current() == a2, "focus advances to a2 on page a")
+	assert(pfm:EnterPage("b") == true and pfm:Current() == b1, "EnterPage b lands on default b1")
+	assert(a1.focusZone == nil and a2.focusZone == nil and b1.focusZone == 1, "switching clears old page focusZone")
+	assert(pfm:EnterPage("a") == true and pfm:Current() == a2, "returning to page a restores last focus a2")
+	assert(countEnters(a1) == 1 and countEnters(a2) == 1 and countEnters(b1) == 1, "OnEnter hooked once per control")
+	assert(
+		pfm:EnterPage("missing") == false and pfm.marker.hidden == true,
+		"EnterPage missing returns false and hides marker"
+	)
+end
+
 for _, k in ipairs(SAVED_KEYS) do
 	_G[k] = saved[k]
 end

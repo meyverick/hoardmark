@@ -1,4 +1,4 @@
--- button_fit.lua -- dynamic button labels: SetButtonText re-seats a label, FitButton sizes a button to
+-- ui-button-fit-template.lua -- engine part 6 of 11: button_fit.lua, copy as button_fit.lua after widgets.lua
 -- it and keeps the label font in step with the enabled state.
 
 local ADDON, ns = ...
@@ -9,6 +9,8 @@ local UIStyle = ns.UIStyle
 -- Single path for dynamic button labels: keeps native template bookkeeping via
 -- button:SetText, then re-seats the label on the shared center baseline. Call this
 -- (then FitButton) after every label change instead of touching label:SetText.
+---@param button table
+---@param text? string
 function UIStyle.SetButtonText(button, text)
 	if button.SetText then
 		button:SetText(text or "")
@@ -44,6 +46,10 @@ end
 
 -- Size a button to its current label: never under minWidth, never over maxWidth. The label
 -- font follows the enabled state on every call; at the ceiling it drops to the small role.
+---@param button table
+---@param minWidth number
+---@param maxWidth number
+---@return number width
 function UIStyle.FitButton(button, minWidth, maxWidth)
 	button.fit = { minWidth, maxWidth }
 	local label, room = button.label, maxWidth - 2 * UIStyle.BUTTON_PAD

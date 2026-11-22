@@ -1,4 +1,4 @@
--- widgets.lua -- Text, panel, Track B/H windows, and buttons on style, motion, palette, and layout.
+-- ui-style-widgets-template.lua -- engine part 5 of 11: widgets.lua, copy as widgets.lua after layout.lua
 
 local ADDON, ns = ...
 ADDON = ADDON or "Hoardmark"
@@ -42,6 +42,11 @@ local function lerp(a, b, f)
 end
 UIStyle.Lerp = lerp
 
+---@param parent table
+---@param role "small"|"body"|"title"|"display"|"number"
+---@param key? string
+---@param layer? string
+---@return table
 function UIStyle.Text(parent, role, key, layer)
 	local fs = parent:CreateFontString(nil, layer or "OVERLAY", UIStyle.ROLES[role])
 	fs.role, fs.key = role, key
@@ -102,10 +107,10 @@ local function present(window)
 		UIStyle.TweenValue(self, "present", 0, 1, UIStyle.MOTION.open, function(a)
 			self:SetAlpha(a)
 		end)
-		UIStyle.Play("windowOpen")
+		UIStyle.Play(self.track == "H" and "hudOpen" or "windowOpen")
 	end)
-	window:HookScript("OnHide", function()
-		UIStyle.Play("windowClose")
+	window:HookScript("OnHide", function(self)
+		UIStyle.Play(self.track == "H" and "hudClose" or "windowClose")
 	end)
 end
 UIStyle.Present = present
@@ -170,7 +175,7 @@ local function buildTrackB(window, width, height, title, opts, dismiss)
 	end
 	window.grip = CreateFrame("Button", nil, window, "PanelDragBarTemplate")
 	box(window.grip, window, 0, 0, opts.noClose and 0 or -28, 0, "TOPRIGHT")
-	window.grip:SetHeight(24)
+	window.grip:SetHeight(28)
 	window.grip:SetFrameLevel(lvl + 9)
 	call(window.grip, "Init", window)
 	window.onDragStartCallback = unlocked -- parity-ok: Track B PanelDragBarTemplate guarded by UIStyle.Locked
@@ -196,11 +201,75 @@ local function toggleEscape(name, skip)
 end
 UIStyle.ToggleEscape = toggleEscape
 
+-- Track H translucent veil overlay window (edge, corner brackets, combat-locked drag grip, icon close).
+local function buildTrackH(window, _, _, title, opts, dismiss)
+	window.track = "H"
+	window._hasVeil = true
+	local tint = opts.floating and "veil" or "veilRead"
+	window.veil = UIStyle.Sheet(window, "veil.tga", { tint = tint, edge = 12, layer = "BACKGROUND", sub = -2 })
+	window.edge = sheet(window, "edge.tga", "edge", D.windowEdge, 12, "BORDER")
+	window.brackets = {}
+	for _, corner in ipairs({
+		{ "tl", "TOPLEFT", 2, -2 },
+		{ "tr", "TOPRIGHT", -2, -2 },
+		{ "bl", "BOTTOMLEFT", 2, 2 },
+		{ "br", "BOTTOMRIGHT", -2, 2 },
+	}) do
+		local tex = UIStyle.Tex(window, "bracket.tga", "accent", 0.9, "OVERLAY")
+		tex:SetSize(8, 8)
+		tex:SetPoint(corner[2], window, corner[2], corner[3], corner[4])
+		window.brackets[corner[1]] = tex
+	end
+	window.title = UIStyle.Text(window, "title", "voice")
+	window.title:SetPoint("TOPLEFT", window, "TOPLEFT", 14, -10)
+	call(title and window.title, "SetText", title)
+	local lvl = window:GetFrameLevel()
+	window.grip = CreateFrame("Frame", nil, window)
+	box(window.grip, window, 0, 0, opts.noClose and 0 or -32, 0, "TOPRIGHT")
+	window.grip:SetHeight(36)
+	window.grip:SetFrameLevel(lvl + 9)
+	if not opts.noClose then
+		window.close = CreateFrame("Button", nil, window)
+		window.close:SetFrameLevel(lvl + 10)
+		window.close:SetSize(28, 28)
+		window.close:SetPoint("TOPRIGHT", window, "TOPRIGHT", -4, -4)
+		window.close.icon = UIStyle.Icon(window.close, "uitools-icon-close", 16, "X")
+		window.close:SetScript("OnClick", dismiss)
+	end
+	window.content:SetFrameLevel(lvl + 6)
+	box(window.content, window, 12, -36, -12, 12)
+end
+
+---@class UIStyleWindowOpts
+---@field track? "B"|"H"
+---@field hud? boolean
+---@field floating? boolean
+---@field portrait? boolean|string
+---@field portraitUnit? string
+---@field insetTop? number
+---@field resizable? boolean
+---@field minWidth? number
+---@field minHeight? number
+---@field maxWidth? number
+---@field maxHeight? number
+---@field onResize? fun(win: table)
+---@field noClose? boolean
+---@field noGlow? boolean
+---@field noEscape? boolean
+
+---@param name string
+---@param width number
+---@param height number
+---@param title? string
+---@param save? table
+---@param default? { point: string, x: number, y: number }
+---@param opts? UIStyleWindowOpts
+---@return table window
 function UIStyle.CreateWindow(name, width, height, title, save, default, opts)
 	opts = opts or {}
 	local window, rs = CreateFrame("Frame", name, UIParent), opts.resizable and save
 	window.save, window.default = save or {}, default
-	window.track = "B"
+	window.track = (opts.track == "H" or opts.hud == true) and "H" or "B"
 	local w = math.max(opts.minWidth or 0, (rs and rs.w) or width)
 	local h = math.max(opts.minHeight or 0, (rs and rs.h) or height)
 	window:SetSize(w, h)
@@ -213,7 +282,9 @@ function UIStyle.CreateWindow(name, width, height, title, save, default, opts)
 	local function dismiss()
 		UIStyle.Dismiss(window)
 	end
-	if true then
+	if window.track == "H" then
+		buildTrackH(window, width, height, title, opts, dismiss)
+	else
 		buildTrackB(window, width, height, title, opts, dismiss)
 	end
 	UIStyle.Scalable(window, window.save)
@@ -232,6 +303,34 @@ function UIStyle.CreateWindow(name, width, height, title, save, default, opts)
 	return window
 end
 
+-- Single translucent Track H child panel (veil.tga + edge.tga); refuses nested veils.
+---@param parent table
+---@param width? number
+---@param height? number
+---@param opts? boolean|{ read?: boolean, edge?: number }
+---@return table panel
+function UIStyle.CreatePanel(parent, width, height, opts)
+	local cur = parent
+	while cur do
+		assert(not cur._hasVeil, "nested Track H veils are forbidden")
+		cur = cur.GetParent and cur:GetParent() or nil
+	end
+	local read = opts == true or (type(opts) == "table" and opts.read == true)
+	local edgeSize = (type(opts) == "table" and opts.edge) or 8
+	local panel = CreateFrame("Frame", nil, parent)
+	panel.track, panel._hasVeil = "H", true
+	if width and height then
+		panel:SetSize(width, height)
+	end
+	panel.veil = UIStyle.Sheet(
+		panel,
+		"veil.tga",
+		{ tint = read and "veilRead" or "veil", edge = edgeSize, layer = "BACKGROUND", sub = -1 }
+	)
+	panel.edge = sheet(panel, "edge.tga", "edge", D.panelEdge, edgeSize, "BORDER")
+	return panel
+end
+
 -- Native Blizzard button chrome (UIPanelButtonTemplate, gold for primary) with additive glow and press feedback.
 --
 -- Gold crop provenance: the shipped `UI-DialogBox-goldbutton-{up,down,disabled}-{left,middle,right}`
@@ -245,6 +344,12 @@ UIStyle.GOLD_CROP = {
 	right = { tex = { 0, 14 / 32, 1 / 32, 27 / 32 }, width = 14 },
 }
 
+---@param parent table
+---@param text? string
+---@param width number
+---@param onClick? fun(btn: table, ...)
+---@param opts? { primary?: boolean, combat?: boolean, silent?: boolean, noGlow?: boolean, tint?: string, alpha?: number }
+---@return table button
 function UIStyle.CreateButton(parent, text, width, onClick, opts)
 	opts = opts or {}
 	local template = opts.primary and "UIPanelGoldButtonTemplate" or "UIPanelButtonTemplate"

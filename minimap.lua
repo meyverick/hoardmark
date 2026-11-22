@@ -12,7 +12,7 @@ local button = {
 }
 ns.minimapButton = button
 
-local SIZE, ICON, BORDER, GLOW = 34, 22, 44, 50
+local SIZE, GLOW = 34, 50
 
 function button.tooltipLines()
 	local shown = ns.tool.window and ns.tool.window:IsShown() and not ns.tool.window.dismissing
@@ -70,42 +70,19 @@ function button.init()
 	frame:SetSize(SIZE, SIZE)
 	frame:SetFrameStrata("MEDIUM")
 
-	frame.icon = frame:CreateTexture(nil, "ARTWORK")
-	frame.icon:SetTexture("Interface\\AddOns\\Hoardmark\\media\\icon.tga")
-	frame.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-	frame.icon:SetSize(ICON, ICON)
-	frame.icon:SetPoint("CENTER", frame, "CENTER", 0, 0)
-	local mask = frame.CreateMaskTexture and frame.icon.AddMaskTexture and frame:CreateMaskTexture()
-	if mask then
-		mask:SetAllPoints(frame)
-		local hasMask = _G.C_Texture
-			and _G.C_Texture.GetAtlasInfo
-			and _G.C_Texture.GetAtlasInfo("ui-hud-minimap-frame-generic-mask")
-		if hasMask and mask.SetAtlas then
-			mask:SetAtlas("ui-hud-minimap-frame-generic-mask")
-		else
-			mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")
-		end
-		frame.icon:AddMaskTexture(mask)
-		frame.mask = mask
-	end
-	local hasRingAtlas = _G.C_Texture
-		and _G.C_Texture.GetAtlasInfo
-		and _G.C_Texture.GetAtlasInfo("UI-HUD-Minimap-Frame-Cycle")
-	if hasRingAtlas and frame.CreateTexture then
-		local ring = UIStyle.NoSnap(frame:CreateTexture(nil, "OVERLAY", nil, 1))
-		ring:SetAtlas("UI-HUD-Minimap-Frame-Cycle")
-		ring:SetSize(BORDER, BORDER)
-		ring:SetPoint("CENTER", frame, "CENTER", 0, 0)
-		ring:SetVertexColor(1, 1, 1, 0.96)
-		frame.ring = ring
-	else
-		frame.ring = UIStyle.Tex(frame, "ring.tga", "edge", 0.9, "OVERLAY", 1)
-		frame.ring:SetAllPoints(frame)
-	end
-	frame.ringAccent = UIStyle.Tex(frame, "ring.tga", "accent", 0, "OVERLAY", 2)
-	frame.ringAccent:SetSize(SIZE + 2, SIZE + 2)
-	frame.ringAccent:SetPoint("CENTER", frame, "CENTER", 0, 0)
+	local round = UIStyle.RoundIcon(frame, {
+		texture = "Interface\\AddOns\\Hoardmark\\media\\icon.tga",
+		coords = { 0.08, 0.92, 0.08, 0.92 },
+		disc = 22,
+		ring = 44,
+		accent = 36,
+		tint = "accent",
+	})
+	frame.round = round
+	frame.icon = round.icon
+	frame.mask = round.mask
+	frame.ring = round.ring
+	frame.ringAccent = round.accent
 	frame.glow = UIStyle.Tex(frame, "glow.tga", "accent", 0, "OVERLAY", 3)
 	frame.glow:SetSize(GLOW, GLOW)
 	frame.glow:SetPoint("CENTER", frame, "CENTER", 0, 0)
@@ -116,19 +93,16 @@ function button.init()
 	frame.hoverGlow = hoverGlow
 
 	UIStyle.Interactive(frame, function(self, hot)
-		if hasRingAtlas then
-			local r, g, b = UIStyle.Color("accent")
-			self.ringAccent:SetVertexColor(r, g, b, hot * 0.85)
-		else
+		round:SetHot(hot)
+		if not round.nativeRing then
 			local r1, g1, b1 = UIStyle.Color("edge")
 			local r2, g2, b2 = UIStyle.Color("accent")
 			self.ring:SetVertexColor(r1 + (r2 - r1) * hot, g1 + (g2 - g1) * hot, b1 + (b2 - b1) * hot, 0.9)
 		end
-		self.ringAccent.alpha = hot * 0.85
 		-- snap-ok: driven by eased UIStyle.Interactive hot value
 		self.hoverGlow:SetAlpha(hot * 0.45)
 	end)
-	UIStyle.Pressable(frame, frame.icon)
+	UIStyle.Pressable(frame, round)
 	ns.tooltips.bind(frame, function(self)
 		ns.tooltips.beacon(self, button.tooltipLines())
 	end)

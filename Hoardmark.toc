@@ -15,7 +15,6 @@ motion.lua
 palette.lua
 layout.lua
 widgets.lua
-roundicon.lua
 button_fit.lua
 widgets_more.lua
 blizzard_controls.lua
