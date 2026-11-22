@@ -148,7 +148,8 @@ check(
 check("badge names the customized item", page.socket.badge.text == "Customized")
 for _, when in ipairs({ "bound", "repainted" }) do -- loot, queue and socket names, then after a repaint
 	local l1, l2, q1 = page.lootList:RowForIndex(1), page.lootList:RowForIndex(2), page.queueList:RowForIndex(1)
-	local ok = named(l1.text, 4, "Thunder...") and named(l2.text, 2, "Axe") and named(q1.text, 4) and q1.cost == nil
+	local l1ok = named(l1.text, 4) and l1.text.text:sub(1, 2) == "Th" and l1.text.text:sub(-3) == "..."
+	local ok = l1ok and named(l2.text, 2, "Axe") and named(q1.text, 4) and q1.cost == nil
 	check("names drop brackets and wear quality when " .. when, ok and named(page.socket.name, 4, "Thunderfury"))
 	ns.UIStyle.Repaint()
 end

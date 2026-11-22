@@ -31,6 +31,25 @@ local function wireRowChrome(row, list, opts)
 				opts.onHotRow(r, hot)
 			end
 		end)
+		if list.selectable then
+			row.sel = row:CreateTexture(nil, "OVERLAY", nil, 0)
+			if
+				_G.C_Texture
+				and C_Texture.GetAtlasInfo
+				and C_Texture.GetAtlasInfo("groupfinder-highlightbar-yellow")
+			then
+				row.sel:SetAtlas("groupfinder-highlightbar-yellow")
+			end
+			row.sel:SetBlendMode("ADD")
+			row.sel:SetPoint("TOPLEFT", row, "TOPLEFT", 3, -3)
+			row.sel:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -3, -1)
+			row.sel:Hide()
+			row.mark = UIStyle.Mark(row, "ARTWORK", "accent", 1, 2)
+			row.mark:SetSize(3, 18)
+			row.mark:SetPoint("LEFT", row, "LEFT", 3, 0)
+			row.mark:Hide()
+			row.contentLeft = 10
+		end
 	end
 	if opts.buildRow then
 		opts.buildRow(row)
@@ -57,7 +76,7 @@ local function wireRowChrome(row, list, opts)
 end
 
 ---@param parent table
----@param opts? { rowHeight?: number, spacing?: number, padding?: number, barGap?: number, blizzardRow?: boolean, combat?: boolean, selectable?: boolean, buildRow?: fun(row: table), bindRow?: fun(row: table, item: any, index: number), onSelect?: fun(item: any, index: number, row: table, clicked: boolean), onHotRow?: fun(row: table, hot: number), onFocusIndex?: fun(index: number, item: any, row: table), onHorizontal?: fun(dx: number, item: any, index: number, row: table) }
+---@param opts? { rowHeight?: number, spacing?: number, padding?: number, barGap?: number, blizzardRow?: boolean, combat?: boolean, selectable?: boolean, isSelected?: fun(item: any, index: number): boolean, buildRow?: fun(row: table), bindRow?: fun(row: table, item: any, index: number), onSelect?: fun(item: any, index: number, row: table, clicked: boolean), onHotRow?: fun(row: table, hot: number), onFocusIndex?: fun(index: number, item: any, row: table), onHorizontal?: fun(dx: number, item: any, index: number, row: table) }
 ---@return table scrollList
 function UIStyle.CreateScrollList(parent, opts)
 	opts = opts or {}
@@ -85,6 +104,7 @@ function UIStyle.CreateScrollList(parent, opts)
 		if opts.bindRow then
 			opts.bindRow(row, elem.data, elem.index)
 		end
+		list:UpdateRowSelected(row, elem.data, elem.index)
 		if row.SetHot then
 			row:SetHot(row.padFocused)
 		end
@@ -93,13 +113,44 @@ function UIStyle.CreateScrollList(parent, opts)
 	local provider = CreateDataProvider()
 	scrollBox:SetDataProvider(provider)
 	list.scrollBox, list.scrollBar, list.view, list.provider = scrollBox, scrollBar, view, provider
-	list.items, list.elems, list.cursorIndex, list.fmFocused = {}, {}, 0, false
+	list.items, list.elems, list.cursorIndex, list.selectedIndex, list.fmFocused = {}, {}, 0, 0, false
 	-- Hover-only lists (Logs) opt out of selection: clicks and PAD1 activation
 	-- never move the cursor, while focus, scroll, and tooltips keep working.
 	list.selectable = opts.selectable ~= false
 	local proxy = CreateFrame("Button", nil, list)
 	proxy:SetAllPoints(scrollBox)
 	list.focusProxy = proxy
+	proxy.selectable = list.selectable
+	local function proxyActivate()
+		if #list.items > 0 then
+			list:SelectIndex(list.cursorIndex >= 1 and list.cursorIndex or 1, false)
+		end
+	end
+	proxy:SetScript("OnClick", opts.combat and proxyActivate or UIStyle.Guard(proxyActivate))
+	function list:UpdateRowSelected(row, item, index)
+		local picked = false
+		if list.selectable then
+			if opts.isSelected ~= nil then
+				picked = opts.isSelected(item, index) == true
+			else
+				picked = self.selectedIndex >= 1 and index == self.selectedIndex
+			end
+		end
+		if row.sel then
+			row.sel:SetShown(picked)
+		end
+		if row.mark then
+			row.mark:SetShown(picked)
+		end
+	end
+	local function syncSelectedRows(self)
+		for i, elem in ipairs(self.elems) do
+			local row = self:RowForIndex(i)
+			if row then
+				self:UpdateRowSelected(row, elem.data, elem.index)
+			end
+		end
+	end
 	function list:RowForIndex(index)
 		local elem = self.elems[index]
 		return elem and scrollBox.FindFrame and scrollBox:FindFrame(elem) or nil
@@ -161,15 +212,31 @@ function UIStyle.CreateScrollList(parent, opts)
 			return
 		end
 		self:SetCursor(index)
+		self.selectedIndex = self.cursorIndex
 		if opts.onSelect then
 			opts.onSelect(self.items[self.cursorIndex], self.cursorIndex, self:RowForIndex(self.cursorIndex), clicked)
 		end
+		syncSelectedRows(self)
 	end
 	function list:SetItems(items, preserveIndex)
 		local prevCount = #self.items
 		self.items = items or {}
 		for i = #self.items + 1, prevCount do
 			self["row" .. i] = nil
+		end
+		if #self.items == 0 then
+			self.cursorIndex = 0
+			self.selectedIndex = 0
+		elseif preserveIndex then
+			if self.cursorIndex >= 1 then
+				self.cursorIndex = clamp(self.cursorIndex, 1, #self.items)
+			end
+			if self.selectedIndex >= 1 then
+				self.selectedIndex = clamp(self.selectedIndex, 1, #self.items)
+			end
+		else
+			self.cursorIndex = self.cursorIndex > #self.items and #self.items or self.cursorIndex
+			self.selectedIndex = 0
 		end
 		local elems = {}
 		for i, item in ipairs(self.items) do
@@ -178,26 +245,19 @@ function UIStyle.CreateScrollList(parent, opts)
 		self.elems = elems
 		provider:Flush()
 		provider:InsertTable(elems)
-		if #self.items == 0 then
-			self.cursorIndex = 0
-		elseif preserveIndex and self.cursorIndex >= 1 then
-			self.cursorIndex = clamp(self.cursorIndex, 1, #self.items)
-		else
-			self.cursorIndex = self.cursorIndex > #self.items and #self.items or self.cursorIndex
-		end
 		self:SyncProxy()
 	end
 	function list:GetSelectedIndex()
 		return self.cursorIndex
 	end
 	function list:RepaintRows()
-		if not opts.bindRow then
-			return
-		end
 		for i, elem in ipairs(self.elems) do
 			local row = self:RowForIndex(i)
 			if row then
-				opts.bindRow(row, elem.data, elem.index)
+				if opts.bindRow then
+					opts.bindRow(row, elem.data, elem.index)
+				end
+				self:UpdateRowSelected(row, elem.data, elem.index)
 			end
 		end
 	end
@@ -219,12 +279,6 @@ function UIStyle.CreateScrollList(parent, opts)
 				end
 			end
 		end
-		local function activate()
-			if #self.items > 0 then
-				self:SelectIndex(self.cursorIndex >= 1 and self.cursorIndex or 1, false)
-			end
-		end
-		proxy:SetScript("OnClick", opts.combat and activate or UIStyle.Guard(activate))
 		return {
 			name = name,
 			controls = #self.items > 0 and { proxy } or {},

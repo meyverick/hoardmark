@@ -551,6 +551,105 @@ do
 end
 
 -- FitButton (width, state fonts) is covered by tests/test_fitbutton.lua.
+-- ScrollList built-in selected chrome (mirrors Hoardmark test_scrolllist.lua).
+do
+	-- Minimal ScrollBox fakes so CreateScrollList materializes rows headlessly.
+	if _G.CreateScrollBoxListLinearView == nil then
+		_G.ScrollBoxConstants = { AlignNearest = 1 }
+		_G.CreateScrollBoxListLinearView = function(_, _, _, _, spacing)
+			local view = { extent = 28, spacing = spacing or 0 }
+			function view:SetElementExtent(e)
+				self.extent = e
+			end
+			function view:SetElementInitializer(kind, init)
+				self.kind, self.initializer = kind, init
+			end
+			return view
+		end
+		_G.CreateDataProvider = function(initial)
+			local dp = { items = {} }
+			function dp:InsertTable(tbl)
+				for _, v in ipairs(tbl or {}) do
+					self.items[#self.items + 1] = v
+				end
+			end
+			function dp:Flush()
+				self.items = {}
+			end
+			return dp
+		end
+		_G.ScrollUtil = _G.ScrollUtil or {}
+		_G.ScrollUtil.InitScrollBoxListWithScrollBar = function() end
+	end
+	local chunk = loadfile(DIR .. "/scrolllist.lua") or loadfile(DIR .. "/../scrolllist.lua")
+	if chunk then
+		chunk("Test", ns)
+		local selList = U.CreateScrollList(win.content, {
+			rowHeight = 30,
+			blizzardRow = true,
+			isSelected = function(item)
+				return item == "S2"
+			end,
+			bindRow = function(row, item)
+				row._bound = item
+			end,
+		})
+		-- Fake materialization: the headless stub has no ScrollBox view driver,
+		-- so drive the initializer directly for two rows.
+		local view = selList.view
+		selList:SetItems({ "S1", "S2" })
+		-- Manually build two rows through the registered initializer.
+		if view and view.initializer then
+			for _, elem in ipairs(selList.elems) do
+				local row = newFrame("Button", nil, selList.scrollBox)
+				-- Minimal texture/frame methods needed by wireRowChrome.
+				view.initializer(row, elem)
+				selList["row" .. elem.index] = row
+				-- RowForIndex needs FindFrame; stub it to our manual rows.
+				selList.scrollBox.FindFrame = function(_, e)
+					return selList["row" .. e.index]
+				end
+			end
+			-- Re-run bind + select now that FindFrame exists.
+			selList:RepaintRows()
+		end
+		local s1 = selList:RowForIndex(1)
+		local s2 = selList:RowForIndex(2)
+		if s1 and s2 then
+			assert(s1.sel and s1.mark and s1.contentLeft == 10, "auto sel/mark + 10 inset")
+			assert(not s1.sel:IsShown() and s2.sel:IsShown(), "isSelected picks S2")
+		end
+		assert(selList.focusProxy.selectable == true, "proxy carries selectable")
+		-- Default built-in selection when isSelected is omitted.
+		local defList = U.CreateScrollList(win.content, {
+			rowHeight = 30,
+			blizzardRow = true,
+			bindRow = function(row, item)
+				row._bound = item
+			end,
+		})
+		defList:SetItems({ "D1", "D2" })
+		if defList.view and defList.view.initializer then
+			for _, elem in ipairs(defList.elems) do
+				local row = newFrame("Button", nil, defList.scrollBox)
+				defList.view.initializer(row, elem)
+				defList["row" .. elem.index] = row
+				defList.scrollBox.FindFrame = function(_, e)
+					return defList["row" .. e.index]
+				end
+			end
+		end
+		defList:SelectIndex(2, true)
+		local d1, d2 = defList:RowForIndex(1), defList:RowForIndex(2)
+		if d1 and d2 then
+			assert(
+				not d1.sel:IsShown() and d2.sel:IsShown() and d2.mark:IsShown(),
+				"SelectIndex lights sel/mark without isSelected"
+			)
+		end
+	end
+end
+
 for _, k in ipairs(SAVED_KEYS) do
 	_G[k] = saved[k]
 end

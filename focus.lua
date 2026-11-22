@@ -114,6 +114,7 @@ function UIFocus.New(window)
 		Manager
 	)
 	fm.marker = newMarker(window)
+	window.fm = fm
 	window:SetScript("OnGamePadButtonDown", function(_, button)
 		fm.keyDriven = false
 		UIStyle.SetInputMode("pad")

@@ -42,7 +42,7 @@ stand-in removed from `shim.lua`). The new `ui-layout.toml` and `ui-layout-nospe
 | Identity | `GetRaidRosterInfo`, `UnitIsConnected`, `UnitGroupRolesAssigned`, `UnitFactionGroup`, `IsTrialAccount`, `IsVeteranTrialAccount` | B | derive from the roster and client spec |
 | Loot method events | `PARTY_LOOT_METHOD_CHANGED`, `ADDON_RESTRICTION_STATE_CHANGED` | B | dispatch from the scenario |
 | Widgets | `SetMaxBytes`, `SetMaxLetters`, `EditBox:SetEnabled`, `EnableKeyboard`, `EnableMouseWheel`, `CopyToClipboard` | A | implement the widget methods, delete the stub |
-| Input | `GetCurrentKeyBoardFocus`, `GetCursorPosition`, `IsShiftKeyDown`, `GetMouseFoci` | B | cursor, focus, and key state from the live session |
+| Input | `GetCurrentKeyBoardFocus`, `GetCursorPosition`, `IsShiftKeyDown` | B | cursor, focus, and key state from the live session |
 | Colour helper | `IsRGBAEqualToColor` | A | implement or boot the Blizzard Lua that defines it, delete the stand-in |
 | Frame tables | `UISpecialFrames` | A | provide the table in the simulator, delete the stand-in |
 | Rendering | non-alpha animation pixels, ScrollFrame focus scroll-into-view, pad connect and disconnect | D | in-game motion and controller checks; unbounded renderer work |

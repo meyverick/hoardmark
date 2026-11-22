@@ -180,6 +180,9 @@ function view.build(page)
 		padding = 4,
 		barGap = 16,
 		blizzardRow = true,
+		isSelected = function(entry)
+			return view.selected ~= nil and entry ~= nil and view.selected.itemId == entry.itemId
+		end,
 		buildRow = ns.createRows.buildConfig,
 		bindRow = function(row, entry)
 			ns.createRows.bindConfig(row, entry, view.selected and view.selected.itemId, view.rowText(entry))

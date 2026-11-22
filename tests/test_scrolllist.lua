@@ -304,3 +304,93 @@ kbFm.keyDriven = false
 U.reduceMotion = false
 
 S.realPrint("scrolllist tests ok")
+
+-- Built-in selected chrome: row.sel yellow ADD + row.mark at LEFT,3,0 + contentLeft 10.
+do
+	assert(chromeRow.sel and chromeRow.mark, "blizzardRow auto-builds sel + mark")
+	assert(chromeRow.contentLeft == 10, "content inset leaves 4px gap after 3..6 mark")
+	local sp, _, _, sx, sy = chromeRow.sel:GetPoint()
+	assert(sp == "TOPLEFT" and sx == 3 and sy == -3, "sel anchors at 3,-3")
+	local mp, _, _, mx, my = chromeRow.mark:GetPoint()
+	assert(mp == "LEFT" and mx == 3 and my == 0, "mark anchors at LEFT, 3, 0")
+	assert(chromeRow.mark:GetWidth() == 3 and chromeRow.mark:GetHeight() == 18, "mark is 3x18")
+	assert(chromeRow.sel:GetBlendMode() == "ADD", "sel uses ADD wash")
+end
+
+-- isSelected callback drives sel/mark on bind and repaint, resetting on refill.
+do
+	local picked = { ["B2"] = true }
+	local selList = U.CreateScrollList(win.content, {
+		rowHeight = 30,
+		blizzardRow = true,
+		isSelected = function(item)
+			return picked[item] == true
+		end,
+		bindRow = function(row, item)
+			row._bound = item
+		end,
+	})
+	selList:SetItems({ "B1", "B2" })
+	local r1 = selList:RowForIndex(1)
+	local r2 = selList:RowForIndex(2)
+	assert(r1 and r2, "isSelected list materializes rows")
+	assert(not r1.sel:IsShown() and r2.sel:IsShown(), "isSelected picks B2 only")
+	assert(not r1.mark:IsShown() and r2.mark:IsShown(), "mark follows sel")
+	picked = { ["B1"] = true }
+	selList:RepaintRows()
+	assert(r1.sel:IsShown() and not r2.sel:IsShown(), "repaint follows isSelected")
+	selList:SetItems({ "C1", "C2" })
+	local c1 = selList:RowForIndex(1)
+	assert(c1 and not c1.sel:IsShown() and not c1.mark:IsShown(), "refill resets sel/mark")
+end
+
+-- Pre-ZoneSpec proxy activation + selectable flag.
+do
+	local hit = nil
+	local pre = U.CreateScrollList(win.content, {
+		rowHeight = 30,
+		bindRow = function() end,
+		onSelect = function(item)
+			hit = item
+		end,
+	})
+	assert(pre.focusProxy.selectable == true, "proxy carries selectable flag")
+	pre:SetItems({ "P1", "P2" })
+	pre:SetCursor(2)
+	pre.focusProxy:Click()
+	assert(hit == "P2", "pre-ZoneSpec proxy click activates cursor row")
+	local preNo = U.CreateScrollList(win.content, {
+		rowHeight = 30,
+		selectable = false,
+		bindRow = function() end,
+		onSelect = function()
+			hit = "BAD"
+		end,
+	})
+	assert(preNo.focusProxy.selectable == false, "non-selectable proxy flags opt-out")
+	preNo:SetItems({ "Q1" })
+	preNo.focusProxy:Click()
+	assert(hit ~= "BAD", "non-selectable proxy click is a safe no-op")
+end
+
+-- Built-in selectedIndex drives row.sel/row.mark when isSelected is omitted, and resets on refill.
+do
+	local defList = U.CreateScrollList(win.content, {
+		rowHeight = 30,
+		blizzardRow = true,
+		bindRow = function(row, item)
+			row._bound = item
+		end,
+	})
+	defList:SetItems({ "D1", "D2" })
+	local d1, d2 = defList:RowForIndex(1), defList:RowForIndex(2)
+	assert(d1 and d2 and not d1.sel:IsShown() and not d2.sel:IsShown(), "unselected at rest")
+	d2:Click()
+	assert(not d1.sel:IsShown() and d2.sel:IsShown() and d2.mark:IsShown(), "click lights sel+mark without isSelected")
+	defList:SetCursor(1)
+	defList.focusProxy:Click()
+	assert(d1.sel:IsShown() and d1.mark:IsShown() and not d2.sel:IsShown(), "proxy activation moves built-in sel+mark")
+	defList:SetItems({ "E1", "E2" })
+	local e1 = defList:RowForIndex(1)
+	assert(e1 and not e1.sel:IsShown() and not e1.mark:IsShown(), "refill clears built-in selection")
+end

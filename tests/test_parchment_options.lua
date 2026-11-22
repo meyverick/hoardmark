@@ -92,11 +92,28 @@ check("config chrome survives refill", crefill ~= nil and crefill.back.atlas == 
 check("config hover survives refill", crefill.highlight.atlas == "groupfinder-highlightbar-blue")
 check("config selection survives refill", crefill.sel ~= nil and crefill.sel:GetBlendMode() == "ADD")
 
--- Loot rows light the socketed entry and only it; queue rows light the socketed queue entry.
+-- Loot rows use built-in selected chrome: socket at LEFT 10 (4px gap after 3..6 mark),
+-- selection driven by isSelected (socket identity), resetting on refill.
+local function lootListFor(socketed)
+	local list = U.CreateScrollList(win.content, {
+		rowHeight = 30,
+		blizzardRow = true,
+		isSelected = function(entry)
+			return ns.createRows.isPicked(entry, socketed)
+		end,
+		buildRow = ns.createRows.buildLoot,
+		bindRow = function(row, entry)
+			ns.createRows.bindLoot(row, entry, socketed)
+		end,
+	})
+	return list
+end
 local function lootRow(link, itemId, socketed)
-	local row = CreateFrame("Frame")
-	ns.createRows.buildLoot(row)
-	ns.createRows.bindLoot(row, { link = link, itemId = itemId }, socketed)
+	local list = lootListFor(socketed)
+	list:SetItems({ { link = link, itemId = itemId } })
+	local row = list:RowForIndex(1)
+	local pt = row.socket.points and row.socket.points[1]
+	check("loot socket at LEFT 10 for 4px gap after mark", pt ~= nil and pt[1] == "LEFT" and pt[2] == 10)
 	return row
 end
 local socketedSword = { link = "item:123", itemId = 123 }
@@ -109,15 +126,32 @@ local clearedLoot = lootRow("item:123", 123, nil)
 check("cleared socket lits no loot row", not clearedLoot.sel:IsShown() and not clearedLoot.mark:IsShown())
 local absentLoot = lootRow("item:999", 999, socketedSword)
 check("socketed-absent feed lits no loot row", not absentLoot.sel:IsShown())
-local staleLoot = lootRow("item:123", 123, socketedSword)
+local staleList = lootListFor(socketedSword)
+staleList:SetItems({ { link = "item:123", itemId = 123 } })
+local staleLoot = staleList:RowForIndex(1)
 check("loot row lit while socketed", staleLoot.sel:IsShown())
-ns.createRows.bindLoot(staleLoot, { link = "item:999", itemId = 999 }, socketedSword)
+staleList:SetItems({ { link = "item:999", itemId = 999 } })
+staleLoot = staleList:RowForIndex(1)
 check("loot refill resets stale highlight", not staleLoot.sel:IsShown() and not staleLoot.mark:IsShown())
 
 local function queueRow(entry, index, locked, socketed)
-	local row = CreateFrame("Frame")
-	ns.createRows.buildQueue(row, function() end)
-	ns.createRows.bindQueue(row, entry, index, locked, socketed)
+	local list = U.CreateScrollList(win.content, {
+		rowHeight = 30,
+		blizzardRow = true,
+		isSelected = function(e)
+			return ns.createRows.isPicked(e, socketed)
+		end,
+		buildRow = function(row)
+			ns.createRows.buildQueue(row, function() end)
+		end,
+		bindRow = function(row, e, i)
+			ns.createRows.bindQueue(row, e, i, locked, socketed)
+		end,
+	})
+	list:SetItems({ entry })
+	local row = list:RowForIndex(1)
+	local pt = row.position.points and row.position.points[1]
+	check("queue position at LEFT 10 for 4px gap after mark", pt ~= nil and pt[1] == "LEFT" and pt[2] == 10)
 	return row
 end
 local litQueue = queueRow({ link = "item:7", itemId = 7, name = "Boots" }, 1, false, {

@@ -60,8 +60,13 @@ for _, col in ipairs(rows.COLUMNS) do
 	check(col.key .. " cell width matches the table", row[col.key]:GetWidth() == col.width)
 end
 
--- Persistent selected wash: the picked row shows the yellow overlay and mark,
--- unpicked rows show neither, and rebinding resets both every fill.
+-- Leading offset: role icon sits at LEFT 10, leaving a 4-unit gap after the 3..6 mark.
+local offRow = CreateFrame("Frame")
+rows.buildRow(offRow)
+local _, _, _, offX = offRow.roleIcon:GetPoint(1)
+check("role icon at LEFT 10 for 4px gap after mark", offX == 10)
+
+-- Persistent selected wash via built-in scrolllist chrome (isSelected).
 local selItem = {
 	name = "Meyverick",
 	ip = 100,
@@ -71,19 +76,38 @@ local selItem = {
 	ilvlState = "noaddon",
 	outdated = false,
 }
-local selRow = CreateFrame("Frame")
-rows.buildRow(selRow)
-selRow.name.glyphWidth = 9
-rows.bindRow(selRow, selItem, "Meyverick", 341)
+local U = ns.UIStyle
+local selList = U.CreateScrollList(UIParent, {
+	rowHeight = 30,
+	blizzardRow = true,
+	isSelected = function(item)
+		return item.name == "Meyverick"
+	end,
+	buildRow = rows.buildRow,
+	bindRow = function(row, item)
+		row.name.glyphWidth = 9
+		rows.bindRow(row, item, nil, 341)
+	end,
+})
+selList:SetItems({
+	selItem,
+	{
+		name = "Alice",
+		ip = 50,
+		tickets = 50,
+		ilvlCur = nil,
+		ilvlMax = nil,
+		ilvlState = "noaddon",
+		outdated = false,
+	},
+})
+local selRow = selList:RowForIndex(1)
+local otherRow = selList:RowForIndex(2)
 check("picked row shows mark", selRow.mark:IsShown())
 check("picked row shows yellow wash", selRow.sel:IsShown())
 check("yellow wash uses Forever selected atlas", selRow.sel.atlas == "groupfinder-highlightbar-yellow")
 check("yellow wash uses ADD blend", selRow.sel:GetBlendMode() == "ADD")
-rows.bindRow(selRow, selItem, "Alice", 341)
-check("unpicked row hides mark", not selRow.mark:IsShown())
-check("unpicked row hides yellow wash", not selRow.sel:IsShown())
-rows.bindRow(selRow, selItem, nil, 341)
-check("nil selection hides mark", not selRow.mark:IsShown())
-check("nil selection hides yellow wash", not selRow.sel:IsShown())
+check("unpicked row hides mark", not otherRow.mark:IsShown())
+check("unpicked row hides yellow wash", not otherRow.sel:IsShown())
 
 S.realPrint("test_standings_rows ok")

@@ -144,16 +144,20 @@ function focus.legendEntries()
 	if not focus.fm then
 		return {}
 	end
-	local entries = focus.fm:LegendEntries({
-		{ button = "PAD1", key = "Enter", verb = "Select" },
+	local cur = focus.fm:Current()
+	local base = {
 		{ button = "PAD2", key = "Esc", verb = "Back" },
-	})
+	}
+	if not (cur and cur.selectable == false) then
+		table.insert(base, 1, { button = "PAD1", key = "Enter", verb = "Select" })
+	end
+	local entries = focus.fm:LegendEntries(base)
 	local view = tool.views[tool.active]
 	if view and view.legend then
 		for _, entry in ipairs(view.legend()) do
 			local replaced = false
-			for i, base in ipairs(entries) do
-				if base.button == entry.button then
+			for i, existing in ipairs(entries) do
+				if existing.button == entry.button then
 					entries[i] = entry
 					replaced = true
 					break
@@ -213,6 +217,17 @@ function focus.attach(owner)
 			return fm
 		end,
 	})
+	local baseFocus = fm.Focus
+	function fm:Focus(ctrl)
+		local prev = self:Current()
+		local prevSel = prev and prev.selectable
+		baseFocus(self, ctrl)
+		local cur = self:Current()
+		local curSel = cur and cur.selectable
+		if prevSel ~= curSel or (cur and curSel == false) or (prev and prevSel == false) then
+			focus.refreshLegend()
+		end
+	end
 	local baseMove = fm.Move
 	function fm:Move(dx, dy)
 		local zone = self.zones[self.zone]

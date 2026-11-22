@@ -139,6 +139,9 @@ function view.build(page)
 		barGap = 16,
 		combat = true,
 		blizzardRow = true,
+		isSelected = function(item)
+			return item ~= nil and view.selectedTarget == item.name
+		end,
 		buildRow = srows.buildRow,
 		bindRow = function(row, item)
 			srows.bindRow(row, item, view.selectedTarget, listWidth())

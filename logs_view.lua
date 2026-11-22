@@ -254,7 +254,7 @@ end
 function view.binds(fm)
 	fm:Bind("PAD3", function()
 		view.cycleFilter()
-	end, "Filter")
+	end, "Filter", { padOnly = true })
 end
 
 function view.legend()

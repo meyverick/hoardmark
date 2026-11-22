@@ -195,6 +195,21 @@ check("direct select is a no-op on logs", lpage.list:GetSelectedIndex() == logCu
 lpage.list.focusProxy:Click()
 check("log proxy activation keeps focus without selecting", lpage.list:GetSelectedIndex() == logCursor)
 check("log rows carry no selected overlay", lrow1.sel == nil and lrow1.mark == nil)
+-- Logs Filter is controller-only so mouse mode never renders a blank key gap.
+local logFm = ns.toolfocus.managers.logs
+check("logs PAD3 Filter is padOnly", logFm.binds["PAD3"] ~= nil and logFm.binds["PAD3"].padOnly == true)
+-- Focusing the non-selectable log list omits PAD1 Select from the footer legend.
+ns.toolfocus.rebuild("logs")
+local lfm = ns.toolfocus.fm
+lfm:Focus(lpage.list.focusProxy)
+local entries = ns.toolfocus.legendEntries()
+local hasSelect = false
+for _, e in ipairs(entries) do
+	if e.button == "PAD1" then
+		hasSelect = true
+	end
+end
+check("logs focus omits PAD1 Select", hasSelect == false)
 lrow1:SetHot(true)
 for _ = 1, 8 do
 	S.advance(0.05)

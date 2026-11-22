@@ -143,5 +143,34 @@ action = "snapshot"
 client = "Host"
 name = "queue-hover-remove2"
 
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.queueList.row1"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "queue-selected"
+
+[[steps]]
+action = "hover"
+client = "Host"
+path = "HoardmarkTool.create.queueList.row1"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "queue-selected-hover"
+
 [lint]
 allow_file = "lint-allow.toml"

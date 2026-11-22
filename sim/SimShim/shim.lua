@@ -52,37 +52,6 @@ fill("nop", function() end)
 fill("IsRGBAEqualToColor", function()
 	return false
 end)
-fill("GetMouseFoci", function()
-	return {}
-end)
-do
-	local f = CreateFrame("Frame")
-	local fs = f:CreateFontString()
-	local fsIdx = getmetatable(fs) and getmetatable(fs).__index
-	if type(fsIdx) == "table" and rawget(fsIdx, "SetTextToFit") == nil then
-		fsIdx.SetTextToFit = function(self, text)
-			self:SetText(text)
-		end
-	end
-	local tex = f:CreateTexture()
-	local texIdx = getmetatable(tex) and getmetatable(tex).__index
-	if type(texIdx) == "table" and rawget(texIdx, "SetDesaturation") == nil then
-		texIdx.SetDesaturation = function() end
-	end
-	for _, obj in ipairs({ f, CreateFrame("Button"), tex, fs }) do
-		local idx = getmetatable(obj) and getmetatable(obj).__index
-		if type(idx) == "table" then
-			if rawget(idx, "SetToDefaults") == nil then
-				idx.SetToDefaults = function() end
-			end
-			if rawget(idx, "IsMouseMotionFocus") == nil then
-				idx.IsMouseMotionFocus = function()
-					return false
-				end
-			end
-		end
-	end
-end
 fill("UnitGroupRolesAssigned", function(unit)
 	if unit == "player" or unit == "raid1" then
 		return "TANK"

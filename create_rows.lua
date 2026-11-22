@@ -155,34 +155,11 @@ local function isPicked(entry, socketed)
 	return socketed.link ~= nil and socketed.link == entry.link
 end
 
-local function paintSelected(row, picked)
-	if row.sel then
-		row.sel:SetShown(picked)
-	end
-	if row.mark then
-		row.mark:SetShown(picked)
-	end
-end
-
-local function buildSelected(row, markX)
-	row.sel = row:CreateTexture(nil, "OVERLAY", nil, 0)
-	if _G.C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("groupfinder-highlightbar-yellow") then
-		row.sel:SetAtlas("groupfinder-highlightbar-yellow")
-	end
-	row.sel:SetBlendMode("ADD")
-	row.sel:SetPoint("TOPLEFT", row, "TOPLEFT", 3, -3)
-	row.sel:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -3, -1)
-	row.sel:Hide()
-	row.mark = UIStyle.Mark(row, "ARTWORK", "accent", 1, 2)
-	row.mark:SetSize(3, 18)
-	row.mark:SetPoint("LEFT", row, "LEFT", markX, 0)
-	row.mark:Hide()
-end
+rows.isPicked = isPicked
 
 function rows.buildLoot(row)
-	buildSelected(row, 1)
 	row.socket = rows.createSocketIcon(row, 20)
-	row.socket:SetPoint("LEFT", 4, 0)
+	row.socket:SetPoint("LEFT", 10, 0)
 	row.text = rows.nameText(row, "small")
 	row.text:SetPoint("LEFT", row.socket, "RIGHT", 6, 0)
 	row.text:SetPoint("RIGHT", -6, 0)
@@ -213,20 +190,18 @@ local function clipLine(fs, text, row, reserve)
 	end
 end
 
-function rows.bindLoot(row, entry, socketed)
+function rows.bindLoot(row, entry, _socketed)
 	row.link = entry.link
 	row.socket:SetItem(entry.link)
 	rows.setQuality(row.text, row.socket.quality)
-	clipLine(row.text, rows.itemTitle(entry.link), row, 40)
-	paintSelected(row, isPicked(entry, socketed))
+	clipLine(row.text, rows.itemTitle(entry.link), row, 46)
 end
 
 function rows.buildQueue(row, onRemove)
-	buildSelected(row, 1)
 	row.position = UIStyle.Number(row, 16, "dim")
-	row.position:SetPoint("LEFT", 4, 0)
+	row.position:SetPoint("LEFT", 10, 0)
 	row.socket = rows.createSocketIcon(row, 20)
-	row.socket:SetPoint("LEFT", 20, 0)
+	row.socket:SetPoint("LEFT", 30, 0)
 	row.text = rows.nameText(row, "small")
 	row.text:SetPoint("LEFT", row.socket, "RIGHT", 4, 0)
 	row.text:SetPoint("RIGHT", -34, 0)
@@ -254,27 +229,16 @@ function rows.buildQueue(row, onRemove)
 	end
 end
 
-function rows.bindQueue(row, entry, index, locked, socketed)
+function rows.bindQueue(row, entry, index, locked, _socketed)
 	row.entry, row.index = entry, index
 	row.position:SetText(tostring(index))
 	row.socket:SetItem(entry.link or entry.itemId, entry.quality)
 	rows.setQuality(row.text, row.socket.quality)
-	clipLine(row.text, rows.itemTitle(entry.link or entry.name or ""), row, 78)
+	clipLine(row.text, rows.itemTitle(entry.link or entry.name or ""), row, 88)
 	row.remove:SetEnabled(not locked)
-	paintSelected(row, isPicked(entry, socketed))
 end
 
 function rows.buildConfig(row)
-	row.sel = row:CreateTexture(nil, "OVERLAY", nil, 0)
-	row.sel:SetAtlas("groupfinder-highlightbar-yellow")
-	row.sel:SetBlendMode("ADD")
-	row.sel:SetPoint("TOPLEFT", row, "TOPLEFT", 3, -3)
-	row.sel:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -3, -1)
-	row.sel:Hide()
-	row.mark = UIStyle.Mark(row, "ARTWORK", "accent", 1, 2)
-	row.mark:SetSize(3, 18)
-	row.mark:SetPoint("LEFT", row, "LEFT", 4, 0)
-	row.mark:Hide()
 	row.socket = rows.createSocketIcon(row, 20)
 	row.socket:SetPoint("LEFT", 10, 0)
 	row.text = rows.nameText(row, "small")
@@ -291,12 +255,9 @@ function rows.buildConfig(row)
 	end
 end
 
-function rows.bindConfig(row, entry, selectedId, label)
+function rows.bindConfig(row, entry, _selectedId, label)
 	row.entry = entry
 	row.socket:SetItem(entry.link or entry.itemId, entry.quality)
 	rows.setQuality(row.text, row.socket.quality)
 	clipLine(row.text, label, row, 44)
-	local picked = selectedId ~= nil and selectedId == entry.itemId
-	row.mark:SetShown(picked)
-	row.sel:SetShown(picked)
 end

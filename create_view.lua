@@ -125,6 +125,9 @@ function view.build(page)
 		ns.createRows.makeList(left, "Open Loot", "Open loot or pick an item up.", {
 			blizzardRow = true,
 			buildRow = ns.createRows.buildLoot,
+			isSelected = function(entry)
+				return ns.createRows.isPicked(entry, view.socketed)
+			end,
 			bindRow = function(row, entry)
 				ns.createRows.bindLoot(row, entry, view.socketed)
 			end,
@@ -142,6 +145,9 @@ function view.build(page)
 	page.queueList, page.queueLabel, page.queueEmpty =
 		ns.createRows.makeList(left, "Roll queue (0 queued)", "The queue is empty.", {
 			blizzardRow = true,
+			isSelected = function(entry)
+				return ns.createRows.isPicked(entry, view.socketed)
+			end,
 			buildRow = function(row)
 				ns.createRows.buildQueue(row, function(idx)
 					say(select(2, ns.queue.remove(idx)))
