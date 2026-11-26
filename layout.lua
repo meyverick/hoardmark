@@ -242,7 +242,13 @@ function UIStyle.ResetPlacement(frame, save, default)
 	if UIStyle.Locked() then
 		return false
 	end
-	save.point, save.x, save.y = nil, nil, nil
+	save.point, save.x, save.y, save.w, save.h = nil, nil, nil, nil, nil
+	local defaultW = (default and default.w) or frame.defaultW
+	local defaultH = (default and default.h) or frame.defaultH
+	if defaultW and defaultH and frame.SetSize then
+		frame:SetSize(defaultW, defaultH)
+		UIStyle.FitToScreen(frame, defaultW, defaultH, save)
+	end
 	UIStyle.Place(frame, nil, default)
 	return true
 end

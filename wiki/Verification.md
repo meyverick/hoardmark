@@ -42,7 +42,7 @@ wow-ui-sim run sim/scenarios/vote-flow.toml --addon sim/SimShim --out <dir> --fa
 
 | Scenario | Shows |
 | --- | --- |
-| `tool-smoke` | FlareUI Heavy Bronze Left-Nav shell (`Create`, `Config`, `Standings`, `Logs`, `Settings`) on Master Looter and peer |
+| `tool-smoke` | FlareUI Heavy Bronze Left-Nav shell (`Create`, `Config`, `Standings`, `Logs`, `Settings`) on Master Looter and peer, plus MKB `/simmkbassert` dormancy (`IsGamepadUI() == false`, zero focus ring or hints bar with `GamePadEnable` default `true`) |
 | `vote-flow` | Stage, filter to one class, start, tier-icon voting with disabled Need/Greed, Beacon tooltip, declared and sealed dark bronze overlay states, and logs |
 | `ticket-draw` | Contested Need ticket draw between `Bob` and `Cat` with `equipment` and `bags` fixtures, private whispers, integrated `Tickets` column, priced award in Logs, and updated IP/Tickets in Standings |
 | `standings-adjust` | Sorting, inline Standings confirmation with `CreateSlider` + presets, `New session`, Settings `Reset Placements`, Logs Live and Archive, Envelope import/export and `Last backup` |

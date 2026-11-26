@@ -4,7 +4,7 @@
 local DIR = (arg and arg[1] and not arg[1]:match("%.lua$")) and arg[1] or "."
 local SAVED_KEYS, saved = {}, {}
 for k in
-	("CreateFrame GetCursorPosition InCombatLockdown UnitAffectingCombat UIParent UISpecialFrames UIErrorsFrame C_Sound SOUNDKIT C_Texture C_Item C_GamePad C_InputInterfaceStyle CreateColor Enum GameFontNormalSmall GetPhysicalScreenSize IsGamePadCursorControlEnabled SmartNavigation_MarkFrameIgnored GetBindingText GetTime canaccessallvalues hooksecurefunc strtrim ExecuteFrameScript CreateScrollBoxListLinearView ScrollUtil CreateDataProvider ScrollBoxConstants"):gmatch(
+	("CreateFrame GetCursorPosition InCombatLockdown UnitAffectingCombat UIParent UISpecialFrames UIErrorsFrame GameTooltip GameTooltipStatusBar C_Sound SOUNDKIT C_Texture C_Item C_GamePad C_InputInterfaceStyle CreateColor Enum GameFontNormalSmall GetPhysicalScreenSize IsGamePadCursorControlEnabled SmartNavigation_MarkFrameIgnored GetBindingText GetTime canaccessallvalues hooksecurefunc strtrim ExecuteFrameScript CreateScrollBoxListLinearView ScrollUtil CreateDataProvider ScrollBoxConstants"):gmatch(
 		"%S+"
 	)
 do
@@ -231,6 +231,206 @@ assert(
 	padNav:Press("PAD2") and not PadNav.list:IsShown() and win:IsShown(),
 	"PAD2 closes open list without hiding window"
 )
+
+-- Single-choice dropdown PAD1 grabs and steps via padCycle; multi-check dropdown PAD1 opens plain list with immediate ring.
+local beforeDd = ddPicked
+padNav:Focus(dd)
+assert(
+	padNav:Press("PAD1") and padNav:IsGrabbed() and not PadNav.list:IsShown(),
+	"PAD1 grabs single-choice dropdown without opening list"
+)
+assert(padNav:Press("PADDRIGHT") and ddPicked ~= beforeDd, "PADDRIGHT steps grabbed single-choice dropdown")
+assert(padNav:Press("PAD2") and not padNav:IsGrabbed(), "PAD2 releases grabbed single-choice dropdown")
+
+local multiMap = { a = true, b = false }
+local cdd = U.CreateCheckDropdown(sec.body, 160, {
+	defaultText = function()
+		return "Flags"
+	end,
+	groups = function()
+		return {
+			{
+				title = "Flags",
+				items = {
+					{ key = "a", label = "Alpha" },
+					{ key = "b", label = "Beta" },
+				},
+			},
+		}
+	end,
+	isChecked = function(k)
+		return multiMap[k] == true
+	end,
+	onToggle = function(k)
+		multiMap[k] = not multiMap[k]
+	end,
+})
+cdd:SetPoint("TOPLEFT", dd, "BOTTOMLEFT", 0, -8)
+padNav:Focus(cdd)
+assert(
+	padNav:Press("PAD1") and PadNav.list and PadNav.list:IsShown() and not padNav:IsGrabbed(),
+	"PAD1 opens PadNav plain list on multi-check dropdown"
+)
+assert(
+	padNav.ring:IsShown() and select(2, padNav.ring:GetPoint(1)) == PadNav.list.rows[1],
+	"OpenList places 2px gold ring immediately onto initial row"
+)
+assert(
+	padNav:Press("PADDDOWN") and select(2, padNav.ring:GetPoint(1)) == PadNav.list.rows[2],
+	"PADDDOWN moves ring onto second list row"
+)
+assert(
+	padNav:Press("PAD1") and multiMap.b == true and PadNav.list:IsShown(),
+	"PAD1 toggles multi-check item and keeps list open"
+)
+assert(
+	padNav:Press("PAD2") and not PadNav.list:IsShown() and select(2, padNav.ring:GetPoint(1)) == cdd,
+	"PAD2 closes multi-check list and restores ring onto dropdown"
+)
+
+-- CreatePageHeader, CreateHalfRowPair, and CreateRow row-click switch toggling + tooltip.
+local hdrToggleVal, hdrActionCount = false, 0
+local hdr = U.CreatePageHeader(win.content, {
+	title = "Controls",
+	subtitle = "Compact FlareUI controls",
+	icon = 134481,
+	checked = false,
+	onToggle = function(on)
+		hdrToggleVal = on
+	end,
+	actionLabel = "Reset",
+	onAction = function()
+		hdrActionCount = hdrActionCount + 1
+	end,
+})
+assert(
+	hdr.icon
+		and hdr.icon.ftRing
+		and hdr.title:GetText() == "Controls"
+		and hdr.subtitle:GetText() == "Compact FlareUI controls",
+	"CreatePageHeader builds icon, title, and subtitle"
+)
+hdr.toggle:Click("LeftButton")
+assert(hdrToggleVal == true, "CreatePageHeader toggle invokes onToggle")
+hdr.action:Click("LeftButton")
+assert(hdrActionCount == 1, "CreatePageHeader action button invokes onAction")
+
+local pair = U.CreateHalfRowPair(sec.body, { label = "Left" }, { label = "Right" }, { gap = 8, width = 408 })
+assert(pair.left:GetWidth() == 200, "CreateHalfRowPair divides initial width evenly")
+pair:SetWidth(508)
+assert(pair.left:GetWidth() == 250, "CreateHalfRowPair reflows left half width on resize")
+
+local tipShown, tipLine = false, nil
+_G.GameTooltipStatusBar = CreateFrame("StatusBar", nil, UIParent)
+_G.GameTooltip = {
+	owner = nil,
+	IsOwned = function(s, o)
+		return s.owner == o
+	end,
+	GetOwner = function(s)
+		return s.owner
+	end,
+	SetOwner = function(s, o)
+		s.owner = o
+	end,
+	AddLine = function(_, text)
+		tipLine = text
+	end,
+	Show = function()
+		tipShown = true
+	end,
+	Hide = function()
+		tipShown = false
+	end,
+}
+local swRowState = false
+local swRow = U.CreateRow(sec.body, {
+	label = "Row Click Toggle",
+	tooltip = function(tip)
+		tip:AddLine("Row Tooltip")
+	end,
+})
+local swCtrl = U.CreateSwitch(swRow, {
+	checked = false,
+	onChange = function(on)
+		swRowState = on
+	end,
+})
+swRow:AttachControl(swCtrl)
+S.fireWidget(swRow, "OnMouseUp", "LeftButton")
+assert(swRowState == true and swCtrl:GetChecked(), "left-clicking switch row toggles attached switch")
+S.fireWidget(swRow, "OnMouseUp", "RightButton")
+assert(swRowState == true, "right-clicking switch row does not toggle switch")
+S.combat = true
+S.fireWidget(swRow, "OnMouseUp", "LeftButton")
+assert(swRowState == true, "combat blocks row-click switch toggle")
+S.combat = false
+S.fireWidget(swRow, "OnEnter")
+assert(tipShown and tipLine == "Row Tooltip", "CreateRow opts.tooltip binds hover tooltip")
+S.fireWidget(swRow, "OnLeave")
+assert(not tipShown, "CreateRow tooltip hides on leave")
+
+-- Page switch revalidate() lands focus inside opts.start() rather than header mode plates.
+local swWin = CreateFrame("Frame", "TestRevalidateWin", UIParent)
+swWin:SetSize(400, 300)
+swWin:SetPoint("CENTER")
+local hdrPlate = U.CreatePlate(swWin, "HeaderMode", { width = 90, height = 24 })
+hdrPlate:SetPoint("TOPLEFT", swWin, "TOPLEFT", 10, -10)
+local bodyHost = CreateFrame("Frame", nil, swWin)
+bodyHost:SetPoint("TOPLEFT", swWin, "TOPLEFT", 10, -50)
+bodyHost:SetSize(380, 240)
+local pageA = CreateFrame("Frame", nil, bodyHost)
+pageA:SetAllPoints(bodyHost)
+local btnA = U.CreateButton(pageA, "Alpha", 90, function() end)
+btnA:SetPoint("TOPLEFT", pageA, "TOPLEFT", 8, -8)
+local pageB = CreateFrame("Frame", nil, bodyHost)
+pageB:SetAllPoints(bodyHost)
+local btnB = U.CreateButton(pageB, "Beta", 90, function() end)
+btnB:SetPoint("TOPLEFT", pageB, "TOPLEFT", 8, -8)
+pageB:Hide()
+local swNav = PadNav.Attach(swWin, {
+	start = function()
+		return bodyHost
+	end,
+})
+swWin:Show()
+swNav:Focus(btnA)
+assert(swNav:Current() == btnA, "initial focus on pageA button")
+pageA:Hide()
+pageB:Show()
+swNav:Revalidate()
+assert(
+	swNav:Current() == btnB,
+	"revalidate prefers top-left control inside opts.start() over header plate on page switch"
+)
+
+-- MKB dormancy: even when C_GamePad is enabled + connected, InputDeviceInterfaceType.Mkb keeps PadNav off.
+do
+	swWin:Hide()
+	S.inputStyle = 0
+	S.padDevice = 1
+	S.padEnabled = true
+	local mkbWin = CreateFrame("Frame", "TestMkbWin", UIParent)
+	mkbWin:SetSize(400, 300)
+	mkbWin:SetPoint("CENTER")
+	local mkbBtn = U.CreateButton(mkbWin, "HoverOnly", 100, function() end)
+	mkbBtn:SetPoint("TOPLEFT", mkbWin, "TOPLEFT", 12, -12)
+	local mkbNav = PadNav.Attach(mkbWin, {
+		start = function()
+			return mkbWin
+		end,
+	})
+	mkbWin:Show()
+	assert(not U.IsGamepadUI(), "MKB inputStyle=0 keeps IsGamepadUI false while padEnabled=true")
+	assert(mkbNav:Current() == nil and not mkbNav:IsListening(), "PadNav stays dormant in MKB mode")
+	mkbNav:Revalidate()
+	mkbNav:Focus(mkbBtn)
+	assert(
+		mkbNav:Current() == nil and not mkbNav.ring:IsShown() and not mkbNav.hints:IsShown(),
+		"Revalidate/Focus stay dormant and keep ring/hints hidden in MKB mode"
+	)
+	S.inputStyle = nil
+end
 
 for _, k in ipairs(SAVED_KEYS) do
 	_G[k] = saved[k]

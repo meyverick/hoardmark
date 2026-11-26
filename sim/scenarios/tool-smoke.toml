@@ -33,6 +33,11 @@ action = "advance"
 seconds = 0.5
 
 [[steps]]
+action = "slash"
+client = "Host"
+text = "/simmkbassert"
+
+[[steps]]
 action = "snapshot"
 client = "Host"
 name = "standings"
@@ -45,6 +50,11 @@ path = "HoardmarkTool.body.leftBox.nav.logs"
 [[steps]]
 action = "advance"
 seconds = 0.25
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simmkbassert"
 
 [[steps]]
 action = "snapshot"

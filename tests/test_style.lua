@@ -201,6 +201,22 @@ local U = ns.UIStyle
 
 -- Palette tokens, DRAWN keys, SoftColor, Quality.
 assert(U.PALETTE.bronze3 == "#A67D45" and U.PALETTE.ground == "#0D0A08", "fixed FlareUI palette hexes present")
+for _, key in ipairs({
+	"navHeading",
+	"navText",
+	"resetDisabled",
+	"chevronDisabled",
+	"cardPlateSelected",
+	"cardLabelSelected",
+	"cardPlateHover",
+	"cardLabelHover",
+	"cardPlateIdle",
+	"cardLabelIdle",
+}) do
+	assert(U.PALETTE[key] ~= nil, "named palette token present: " .. key)
+	local r, g, b = U.Color(key)
+	assert(r >= 0 and g >= 0 and b >= 0, "named palette token resolves: " .. key)
+end
 assert(U.DRAWN.hoverWash == 0.26 and U.DRAWN.overlayAlpha == 0.95, "DRAWN alphas present")
 local sr, sg, sb = U.SoftColor(0.2, 0.8, 0.2)
 assert(sg > sr and sr > 0.2, "SoftColor softens saturation cleanly")
@@ -276,6 +292,29 @@ cursor[1] = 10
 assert(U.MouseMoved(), "4px+ motion triggers MouseMoved")
 local ic = U.Icon(box, "missing", 16, "!")
 assert(ic.isText and ic.region.text == "!", "Icon falls back cleanly on missing atlas")
+
+-- Strict Gamepad UI mode follows C_InputInterfaceStyle only (desktop C_GamePad defaults enabled in MKB).
+do
+	local padActive, styleNow = true, 0
+	_G.C_GamePad = {
+		GetActiveDeviceID = function()
+			return padActive and 1 or -1
+		end,
+		IsEnabled = function()
+			return padActive
+		end,
+	}
+	_G.C_InputInterfaceStyle = {
+		GetCurrentStyle = function()
+			return styleNow
+		end,
+	}
+	assert(not U.IsGamepadUI(), "IsGamepadUI stays false in MKB style even when C_GamePad is enabled/connected")
+	styleNow = 1
+	assert(U.IsGamepadUI(), "IsGamepadUI returns true only when C_InputInterfaceStyle matches Gamepad")
+	_G.C_InputInterfaceStyle = nil
+	assert(not U.IsGamepadUI(), "IsGamepadUI defaults false when C_InputInterfaceStyle is unavailable")
+end
 
 for _, k in ipairs(SAVED_KEYS) do
 	_G[k] = saved[k]

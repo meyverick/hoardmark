@@ -4,7 +4,7 @@
 local DIR = (arg and arg[1] and not arg[1]:match("%.lua$")) and arg[1] or "."
 local SAVED_KEYS, saved = {}, {}
 for k in
-	("CreateFrame GetCursorPosition InCombatLockdown UnitAffectingCombat UIParent UISpecialFrames UIErrorsFrame C_Sound SOUNDKIT C_Texture C_Item C_GamePad C_InputInterfaceStyle CreateColor Enum GameFontNormalSmall GetPhysicalScreenSize IsGamePadCursorControlEnabled SmartNavigation_MarkFrameIgnored GetBindingText GetTime canaccessallvalues hooksecurefunc strtrim"):gmatch(
+	("CreateFrame GetCursorPosition InCombatLockdown UnitAffectingCombat UIParent UISpecialFrames UIErrorsFrame GameTooltip GameTooltipStatusBar C_Sound SOUNDKIT C_Texture C_Item C_GamePad C_InputInterfaceStyle CreateColor Enum GameFontNormalSmall GetPhysicalScreenSize IsGamePadCursorControlEnabled SmartNavigation_MarkFrameIgnored GetBindingText GetTime canaccessallvalues hooksecurefunc strtrim"):gmatch(
 		"%S+"
 	)
 do
@@ -278,6 +278,10 @@ frame_mt = {
 			return function(s, o, c1, c2)
 				s.grad = { o, c1, c2 }
 			end
+		elseif name == "SetTextColor" then
+			return function(s, r, g, b, a)
+				s._tc = { r, g, b, a or 1 }
+			end
 		elseif name == "SetClampRectInsets" then
 			return function(s, ...)
 				s._clamp = { ... }
@@ -306,6 +310,35 @@ _G.UIParent = newFrame("Frame", "UIParent")
 _G.UIParent:SetSize(1920, 1080)
 _G.UISpecialFrames = {}
 _G.UIErrorsFrame = { AddMessage = function() end }
+local tipBar = newFrame("StatusBar", "GameTooltipStatusBar")
+_G.GameTooltipStatusBar = tipBar
+local tipLines = {}
+_G.GameTooltip = {
+	owner = nil,
+	anchor = nil,
+	shown = false,
+	hideCount = 0,
+	IsOwned = function(s, o)
+		return s.owner == o
+	end,
+	GetOwner = function(s)
+		return s.owner
+	end,
+	SetOwner = function(s, o, a)
+		s.owner, s.anchor = o, a
+		tipLines = {}
+	end,
+	AddLine = function(_, line)
+		tipLines[#tipLines + 1] = line
+	end,
+	Show = function(s)
+		s.shown = true
+	end,
+	Hide = function(s)
+		s.shown = false
+		s.hideCount = s.hideCount + 1
+	end,
+}
 _G.InCombatLockdown = function()
 	return combat
 end
@@ -478,6 +511,27 @@ local cdd = U.CreateCheckDropdown(win.content, 160, {
 	end,
 })
 assert(cdd.overridden == "Filters", "CheckDropdown preserves label via OverrideText")
+local tyR, tyG, tyB = U.Color("titleYellow")
+local disR, disG, disB = U.Color("disabled")
+assert(
+	cdd.Text._tc
+		and math.abs(cdd.Text._tc[1] - tyR) < 1e-4
+		and math.abs(cdd.Text._tc[2] - tyG) < 1e-4
+		and math.abs(cdd.Text._tc[3] - tyB) < 1e-4,
+	"CheckDropdown starts with #FFD100 titleYellow text"
+)
+cdd:SetEnabled(false)
+assert(
+	math.abs(cdd.Text._tc[1] - disR) < 1e-4
+		and math.abs(cdd.Text._tc[2] - disG) < 1e-4
+		and math.abs(cdd.Text._tc[3] - disB) < 1e-4,
+	"CheckDropdown switches text to disabled token when disabled"
+)
+cdd:SetEnabled(true)
+assert(
+	math.abs(cdd.Text._tc[1] - tyR) < 1e-4 and math.abs(cdd.Text._tc[2] - tyG) < 1e-4,
+	"CheckDropdown restores titleYellow on enable"
+)
 
 local sVal = 20
 local sl = U.CreateSlider(win.content, {
@@ -502,6 +556,46 @@ end
 sl.slider.padCycle(1)
 assert(sVal == 60, "Slider honors opts.big when Shift is held")
 _G.IsShiftKeyDown = oldShift
+combat = true
+sl.slider:SetValue(90)
+assert(
+	sVal == 60 and sl.slider:GetValue() == 60 and sl.valueText._text == "60",
+	"Slider visually reverts thumb and readout during combat lockdown"
+)
+combat = false
+
+-- OwnGameTooltip & BindTooltip unified mouse + PadNav focus tooltip ownership.
+local priorOwner = newFrame("Frame")
+_G.GameTooltip:SetOwner(priorOwner, "ANCHOR_LEFT")
+_G.GameTooltip:Show()
+tipBar:Show()
+local claimed = U.OwnGameTooltip(growBtn, "ANCHOR_TOP")
+assert(
+	claimed == _G.GameTooltip
+		and _G.GameTooltip.owner == growBtn
+		and _G.GameTooltip.anchor == "ANCHOR_TOP"
+		and _G.GameTooltip.hideCount == 1
+		and not tipBar:IsShown(),
+	"OwnGameTooltip hides prior owner and GameTooltipStatusBar before anchoring"
+)
+U.BindTooltip(growBtn, function(tip)
+	tip:AddLine("Fit Help")
+end, "ANCHOR_RIGHT")
+run(growBtn, "OnEnter")
+assert(
+	_G.GameTooltip.shown and _G.GameTooltip.owner == growBtn and tipLines[1] == "Fit Help",
+	"BindTooltip shows on mouse enter"
+)
+run(growBtn, "OnLeave")
+assert(not _G.GameTooltip.shown, "BindTooltip hides on mouse leave")
+growBtn:onHot(true)
+assert(_G.GameTooltip.shown and tipLines[1] == "Fit Help", "BindTooltip shows on PadNav onHot(true)")
+_G.GameTooltip.owner = priorOwner
+growBtn:onHot(false)
+assert(_G.GameTooltip.shown, "BindTooltip does not hide tooltip owned by unrelated frame")
+_G.GameTooltip.owner = growBtn
+growBtn:onHot(false)
+assert(not _G.GameTooltip.shown, "BindTooltip hides owned tooltip on PadNav onHot(false)")
 
 local searchCalled = ""
 local sb = U.CreateSearchBox(win.content, 180, {

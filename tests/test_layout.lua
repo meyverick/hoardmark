@@ -172,6 +172,23 @@ for _, s in ipairs(scripts) do
 end
 assert(place.x == 1 and win.lastPoint[1] == "TOP", "combat start mid-drag restores saved position")
 
+-- ResetPlacement clears persisted point/x/y/w/h and restores default size.
+local resetWin = newFrame("Frame")
+resetWin.defaultW, resetWin.defaultH = 1020, 660
+resetWin:SetSize(780, 500)
+local resetSave = { point = "TOPLEFT", x = 12, y = -24, w = 780, h = 500 }
+U.ResetPlacement(resetWin, resetSave, { point = "CENTER", x = 0, y = 0 })
+assert(
+	resetSave.point == nil and resetSave.x == nil and resetSave.y == nil and resetSave.w == nil and resetSave.h == nil,
+	"ResetPlacement clears persisted position and size fields"
+)
+assert(resetWin:GetWidth() == 1020 and resetWin:GetHeight() == 660, "ResetPlacement restores window defaultW/defaultH")
+local explicitWin = newFrame("Frame")
+explicitWin:SetSize(400, 300)
+local explicitSave = { point = "RIGHT", x = -10, y = 5, w = 400, h = 300 }
+U.ResetPlacement(explicitWin, explicitSave, { point = "CENTER", x = 0, y = 0, w = 640, h = 480 })
+assert(explicitWin:GetWidth() == 640 and explicitWin:GetHeight() == 480, "ResetPlacement honors explicit default w/h")
+
 -- ClampInsets & PinTopLeft.
 local clampWin = newFrame("Frame")
 U.ClampInsets(clampWin, -9, 9, 15, -15)

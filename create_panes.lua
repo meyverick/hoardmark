@@ -21,6 +21,7 @@ function rows.buildHeader(parent, onClear)
 	card.icon = rows.createSocketIcon(card, 32)
 	card.icon:SetPoint("LEFT", 6, 0)
 	if onClear then
+		card.padChildren = true
 		card.clear = UIStyle.CreateButton(card, "Clear", 56, onClear)
 		card.clear:SetPoint("RIGHT", -6, 0)
 	end

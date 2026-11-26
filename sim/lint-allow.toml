@@ -1,12 +1,3 @@
-# Accepted layout findings, triaged in `add-ui-layout-lint` task 5.3. Each entry
-# names a known rule id, a frame path, and the reason it is accepted. Warnings are
-# never baselined: the gate fails only on errors.
-[[allow]]
-rule = "outside-window"
-path = "HoardmarkTool.create.lootList.scrollBar.Back"
-reason = "native MinimalScrollBar stepper overhangs the list edge by 2.5 units by template design"
-
-[[allow]]
-rule = "outside-window"
-path = "HoardmarkTool.create.lootList.scrollBar.Forward"
-reason = "native MinimalScrollBar stepper overhangs the list edge by 2.5 units by template design"
+# Accepted layout findings. Each entry names a known rule id, a frame path, and
+# a Blizzard-native reason. Warnings are never baselined: findings Hoardmark
+# causes itself are fixed, not suppressed.

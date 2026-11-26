@@ -51,6 +51,6 @@ stand-in removed from `shim.lua`). The new `ui-layout.toml` and `ui-layout-nospe
 ## Measured coverage
 
 `wow-ui-sim coverage --addon Hoardmark` (needs a running simulator): `0` Forever engine `gap` APIs and `3`
-`absent` FrameXML globals (`CLASS_SORT_ORDER` in `chipgrid.lua:174`, `PixelUtil` in `style.lua:145`,
-`UIErrorsFrame` in `style.lua:128-129`), all guarded at runtime. The gap count is `0` only because the shim
+`absent` FrameXML globals (`CLASS_SORT_ORDER` in `chipgrid.lua:178`, `PixelUtil` in `style.lua:294,306`,
+`UIErrorsFrame` in `style.lua:273-274`), all guarded at runtime. The gap count is `0` only because the shim
 defines the names in the Open gaps table; closing those rows moves the work into the simulator.

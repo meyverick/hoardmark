@@ -167,6 +167,7 @@ function UIStyle.CreateWindow(name, width, height, title, save, default, opts)
 	window:SetClampedToScreen(true)
 	window:EnableMouse(true)
 	window.save = save
+	window.defaultW, window.defaultH = width, height
 
 	UIStyle.DressWindow(window, opts)
 	registerEscape(name, opts.noEscape)
@@ -801,6 +802,72 @@ function UIStyle.Flash(frame)
 			if frame.flashTex then
 				frame.flashTex:Hide()
 			end
+		end)
+	end
+end
+
+-- Claim GameTooltip cleanly: hides prior unrelated owners and stale GameTooltipStatusBar before anchoring.
+---@param owner table
+---@param anchor? string
+---@return table|nil tooltip
+function UIStyle.OwnGameTooltip(owner, anchor)
+	local tip = _G.GameTooltip
+	if not (tip and owner) then
+		return nil
+	end
+	if tip.IsOwned and not tip:IsOwned(owner) and tip.Hide then
+		tip:Hide()
+	end
+	local bar = _G.GameTooltipStatusBar
+	if bar and bar.Hide then
+		bar:Hide()
+	end
+	tip:SetOwner(owner, anchor or "ANCHOR_RIGHT")
+	return tip
+end
+
+-- Bind unified mouse-hover and PadNav-focus tooltip display onto a frame or control.
+---@param frame table
+---@param render fun(tip: table, owner: table)
+---@param anchor? string
+function UIStyle.BindTooltip(frame, render, anchor)
+	if not (frame and type(render) == "function") then
+		return
+	end
+	local function showTip(self)
+		local tip = UIStyle.OwnGameTooltip(self, anchor)
+		if not tip then
+			return
+		end
+		render(tip, self)
+		if tip.Show then
+			tip:Show()
+		end
+	end
+	local function hideTip(self)
+		local tip = _G.GameTooltip
+		if not tip then
+			return
+		end
+		local owned = (tip.IsOwned and tip:IsOwned(self)) or (tip.GetOwner and tip:GetOwner() == self)
+		if owned and tip.Hide then
+			tip:Hide()
+		end
+	end
+	frame.onHot = function(self, hot)
+		if hot then
+			showTip(self)
+		else
+			hideTip(self)
+		end
+	end
+	local target = (type(frame.slider) == "table" and frame.slider) or frame
+	if target.HookScript then
+		target:HookScript("OnEnter", function()
+			showTip(frame)
+		end)
+		target:HookScript("OnLeave", function()
+			hideTip(frame)
 		end)
 	end
 end

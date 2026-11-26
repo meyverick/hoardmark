@@ -307,9 +307,22 @@ function M.HasFocus(self)
 	return self.focused == true
 end
 
+function M.SetChecked(self, v)
+	self._checked = v and true or false
+end
+
+function M.GetChecked(self)
+	return self._checked == true
+end
+
 function M.Click(self, ...)
-	if self.enabled ~= false and self.scripts.OnClick then
-		self.scripts.OnClick(self, ...)
+	if self.enabled ~= false then
+		if self.kind == "CheckButton" then
+			self._checked = not (self._checked == true)
+		end
+		if self.scripts.OnClick then
+			self.scripts.OnClick(self, ...)
+		end
 	end
 end
 
@@ -415,6 +428,20 @@ function M.SetSize(self, width, height)
 		self.scripts.OnSizeChanged(self, width, height)
 	end
 end
+function M.SetWidth(self, width)
+	local pw = self.width
+	self.width = width
+	if pw ~= width and self.scripts.OnSizeChanged then
+		self.scripts.OnSizeChanged(self, width, self.height or 22)
+	end
+end
+function M.SetHeight(self, height)
+	local ph = self.height
+	self.height = height
+	if ph ~= height and self.scripts.OnSizeChanged then
+		self.scripts.OnSizeChanged(self, self.width or 100, height)
+	end
+end
 function M.GetSize(self)
 	return self.width or 100, self.height or 22
 end
@@ -502,9 +529,7 @@ end
 
 -- Plain setters record their one argument on the named field.
 local RECORD = {
-	SetWidth = "width",
 	SetWordWrap = "wordWrap",
-	SetHeight = "height",
 	SetFrameLevel = "frameLevel",
 	SetFrameStrata = "frameStrata",
 	SetScale = "scale",

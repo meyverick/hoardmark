@@ -213,7 +213,7 @@ local function placeRing()
 	if not ring then
 		return
 	end
-	if not focus then
+	if not (focus and listener and listener:IsShown()) then
 		ring:Hide()
 		return
 	end
@@ -227,7 +227,38 @@ local function placeRing()
 	ring:Show()
 end
 
+local function placeListRing(list)
+	if not (list and ring and listener and listener:IsShown()) then
+		if ring then
+			ring:Hide()
+		end
+		return
+	end
+	local idx = list.padIdx or 1
+	local rowBtn = list.rows[idx - (list.offset or 0)]
+	if rowBtn and rowBtn:IsShown() then
+		ring:ClearAllPoints()
+		ring:SetPoint("TOPLEFT", rowBtn, "TOPLEFT", -2, 2)
+		ring:SetPoint("BOTTOMRIGHT", rowBtn, "BOTTOMRIGHT", 2, -2)
+		for _, edge in ipairs(ring.edges) do
+			UIStyle.SetMarkColor(edge, "titleYellow", 1)
+		end
+		ring:Show()
+	end
+end
+
 local function setFocus(obj)
+	if not (listener and listener:IsShown()) then
+		if focus then
+			focus.padFocused = false
+			runScript(hoverTarget(focus), "OnLeave")
+		end
+		focus, grabbed = nil, nil
+		if ring then
+			ring:Hide()
+		end
+		return
+	end
 	if obj == focus then
 		placeRing()
 		return
@@ -247,22 +278,36 @@ local function setFocus(obj)
 	updateHints()
 end
 
-local function firstControl(list)
-	local start = opts and opts.start and opts.start()
+local function firstControlIn(list, container)
+	if not container then
+		return nil
+	end
 	local best, bestY, bestX
-	for pass = 1, 2 do
-		for _, obj in ipairs(list) do
-			if pass == 2 or (start and isInside(obj, start)) then
-				local x, y = center(obj)
-				if x and (not best or y > bestY + 4 or (math.abs(y - bestY) <= 4 and x < bestX)) then
-					best, bestX, bestY = obj, x, y
-				end
+	for _, obj in ipairs(list) do
+		if isInside(obj, container) then
+			local x, y = center(obj)
+			if x and (not best or y > bestY + 4 or (math.abs(y - bestY) <= 4 and x < bestX)) then
+				best, bestX, bestY = obj, x, y
 			end
 		end
-		if best then
-			return best
+	end
+	return best
+end
+
+local function firstControl(list)
+	local start = opts and opts.start and opts.start()
+	local inStart = firstControlIn(list, start)
+	if inStart then
+		return inStart
+	end
+	local best, bestY, bestX
+	for _, obj in ipairs(list) do
+		local x, y = center(obj)
+		if x and (not best or y > bestY + 4 or (math.abs(y - bestY) <= 4 and x < bestX)) then
+			best, bestX, bestY = obj, x, y
 		end
 	end
+	return best
 end
 
 local function revalidate()
@@ -276,8 +321,9 @@ local function revalidate()
 			end
 		end
 	end
-	local found
-	if focusX and focusY then
+	local startFrame = opts and opts.start and opts.start()
+	local found = firstControlIn(list, startFrame)
+	if not found and focusX and focusY then
 		local bestD
 		for _, obj in ipairs(list) do
 			local x, y = center(obj)
@@ -404,7 +450,11 @@ local function activate()
 	elseif obj.Click then
 		obj:Click("LeftButton")
 	end
-	placeRing()
+	if PadNav.list and PadNav.list:IsShown() then
+		placeListRing(PadNav.list)
+	else
+		placeRing()
+	end
 	updateHints()
 end
 
@@ -433,13 +483,7 @@ local function pressList(key)
 					list.offset = idx - PadNav.LIST_ROWS
 				end
 				PadNav.FillList()
-				local rowBtn = list.rows[idx - list.offset]
-				if rowBtn and ring then
-					ring:ClearAllPoints()
-					ring:SetPoint("TOPLEFT", rowBtn, "TOPLEFT", -2, 2)
-					ring:SetPoint("BOTTOMRIGHT", rowBtn, "BOTTOMRIGHT", 2, -2)
-					ring:Show()
-				end
+				placeListRing(list)
 				return
 			end
 		end
@@ -754,6 +798,9 @@ function PadNav.Attach(window, options)
 		return controls()
 	end
 	function handle:Revalidate()
+		if root ~= window or not (listener and listener:IsShown()) then
+			return
+		end
 		revalidate()
 	end
 	function handle:HintsText()
@@ -778,7 +825,7 @@ function PadNav.Attach(window, options)
 end
 
 -- Gamepad-safe plain dropdown list popup (avoids Blizzard menu SetPreferredGamepadInteractTarget taint).
-PadNav.LIST_ROWS, PadNav.LIST_ROW_H = 16, 20
+PadNav.LIST_ROWS, PadNav.LIST_ROW_H, PadNav.LIST_ROW_GAP = 16, 20, 4
 
 function PadNav.CloseList()
 	local list = PadNav.list
@@ -823,13 +870,14 @@ function PadNav.OpenList(owner, entries, onClose)
 			list:EnableMouseWheel(true)
 		end
 		UIStyle.ThinBackdrop(list, true)
-		list:SetBackdropColor(0.05, 0.04, 0.03, 0.97)
+		list:SetBackdropColor(UIStyle.Color("ground", 0.97))
 		list.rows = {}
+		local stride = PadNav.LIST_ROW_H + PadNav.LIST_ROW_GAP
 		for i = 1, PadNav.LIST_ROWS do
 			local b = CreateFrame("Button", nil, list)
 			b:SetHeight(PadNav.LIST_ROW_H)
-			b:SetPoint("TOPLEFT", 4, -4 - (i - 1) * PadNav.LIST_ROW_H)
-			b:SetPoint("TOPRIGHT", -4, -4 - (i - 1) * PadNav.LIST_ROW_H)
+			b:SetPoint("TOPLEFT", 4, -4 - (i - 1) * stride)
+			b:SetPoint("TOPRIGHT", -4, -4 - (i - 1) * stride)
 			if b.SetHighlightTexture then
 				b:SetHighlightTexture(HIGHLIGHT_TEX, "ADD")
 			end
@@ -897,6 +945,10 @@ function PadNav.OpenList(owner, entries, onClose)
 			if done then
 				done()
 			end
+			if listener and listener:IsShown() and focus then
+				placeRing()
+				updateHints()
+			end
 		end)
 		PadNav.list = list
 	end
@@ -921,12 +973,16 @@ function PadNav.OpenList(owner, entries, onClose)
 			break
 		end
 	end
+	local visibleRows = math.min(#entries, PadNav.LIST_ROWS)
 	list:SetWidth(math.max(160, owner:GetWidth()))
-	list:SetHeight(math.max(24, math.min(#entries, PadNav.LIST_ROWS) * PadNav.LIST_ROW_H + 8))
+	list:SetHeight(
+		math.max(24, visibleRows * PadNav.LIST_ROW_H + math.max(0, visibleRows - 1) * PadNav.LIST_ROW_GAP + 8)
+	)
 	list:ClearAllPoints()
 	list:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, -2)
 	PadNav.FillList()
 	list:Show()
+	placeListRing(list)
 end
 
 ---@param dropdown table
@@ -964,5 +1020,15 @@ function PadNav.GuardDropdown(dropdown, build, onClose)
 			s(dropdown)
 		end
 	end)
+	local function syncCatcher(self)
+		if catcher.SetEnabled then
+			catcher:SetEnabled(not self.IsEnabled or self:IsEnabled())
+		end
+	end
+	if dropdown.HookScript then
+		dropdown:HookScript("OnEnable", syncCatcher)
+		dropdown:HookScript("OnDisable", syncCatcher)
+	end
+	syncCatcher(dropdown)
 	dropdown.padCatcher = catcher
 end

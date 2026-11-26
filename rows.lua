@@ -38,7 +38,7 @@ function UIStyle.CreateNavList(parent, groups, onSelect, opts)
 		local heading
 		if group.label and group.label ~= "" then
 			heading = UIStyle.Text(nav, "disableSmall", "LEFT")
-			heading:SetTextColor(0.66, 0.55, 0.36)
+			heading:SetTextColor(UIStyle.Color("navHeading"))
 			heading:SetText(group.label)
 		end
 		local grp = { heading = heading, gapBefore = group.gapBefore, items = {} }
@@ -53,8 +53,8 @@ function UIStyle.CreateNavList(parent, groups, onSelect, opts)
 				b,
 				"BACKGROUND",
 				"HORIZONTAL",
-				{ 0.80, 0.60, 0.34, D.navSelectStart },
-				{ 0.32, 0.24, 0.13, D.navSelectEnd },
+				{ UIStyle.Color("bronze4", D.navSelectStart) },
+				{ UIStyle.Color("bronze1", D.navSelectEnd) },
 				0
 			)
 			b.selected:SetPoint("TOPLEFT", 4, -4)
@@ -136,7 +136,7 @@ function UIStyle.CreateNavList(parent, groups, onSelect, opts)
 				if grp.heading then
 					grp.heading:ClearAllPoints()
 					grp.heading:SetPoint("TOPLEFT", anchor, anchorPoint, x + 8, -gap - 10)
-					gap = gap + 28
+					gap = gap + 34
 				elseif grp.gapBefore then
 					gap = gap + grp.gapBefore
 				end
@@ -174,7 +174,7 @@ function UIStyle.CreateNavList(parent, groups, onSelect, opts)
 			if selected then
 				b.text:SetTextColor(UIStyle.Color("goldHighlight"))
 			elseif b.itemEnabled then
-				b.text:SetTextColor(0.85, 0.80, 0.70)
+				b.text:SetTextColor(UIStyle.Color("navText"))
 			else
 				b.text:SetTextColor(UIStyle.Color("disabled"))
 			end
@@ -257,7 +257,7 @@ function UIStyle.CreateSectionBox(parent, title, opts)
 		reset.Text:SetText("Reset")
 		local function paintReset(self)
 			if not self:IsEnabled() then
-				self.Text:SetTextColor(0.43, 0.40, 0.34)
+				self.Text:SetTextColor(UIStyle.Color("resetDisabled"))
 			elseif self.hovered then
 				self.Text:SetTextColor(UIStyle.Color("text"))
 			else
@@ -354,6 +354,18 @@ function UIStyle.CreateRow(parent, opts)
 	end
 	row:SetScript("OnEnter", enter)
 	row:SetScript("OnLeave", leave)
+	row:SetScript("OnMouseUp", function(self, button)
+		if button and button ~= "LeftButton" then
+			return
+		end
+		local ctrl = self.control
+		if ctrl and ctrl.GetChecked and ctrl.Click and (not ctrl.IsEnabled or ctrl:IsEnabled()) then
+			ctrl:Click("LeftButton")
+		end
+	end)
+	if opts.tooltip and UIStyle.BindTooltip then
+		UIStyle.BindTooltip(row, opts.tooltip, opts.tooltipAnchor)
+	end
 
 	function row:AttachControl(control, rightOffset)
 		self.control = control
@@ -373,6 +385,129 @@ function UIStyle.CreateRow(parent, opts)
 	end
 
 	return row
+end
+
+-- FlareUI page header bar: dark bronze box with optional RingIcon, #FFD100 title, dim subtitle, toggle switch, and action button.
+---@param parent table
+---@param opts? { title?: string, subtitle?: string, icon?: string|number, checked?: boolean, onToggle?: fun(checked: boolean, sw: table), actionLabel?: string, actionWidth?: number, onAction?: fun(btn: table), height?: number, combat?: boolean }
+---@return table header
+function UIStyle.CreatePageHeader(parent, opts)
+	opts = opts or {}
+	local header = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+	header:SetHeight(opts.height or 52)
+	UIStyle.Box(header, D.sectionBoxAlpha)
+
+	local leftX = 12
+	if opts.icon then
+		header.icon = header:CreateTexture(nil, "ARTWORK", nil, 1)
+		header.icon:SetSize(32, 32)
+		header.icon:SetPoint("LEFT", 10, 0)
+		header.icon:SetTexture(opts.icon)
+		UIStyle.RingIcon(header.icon, header, { tint = "bronze4" })
+		leftX = 50
+	end
+
+	local rightTarget, rightInset = header, 10
+	if opts.actionLabel then
+		local aw = opts.actionWidth or 92
+		header.action = UIStyle.CreateButton(header, opts.actionLabel, aw, opts.onAction, {
+			height = 22,
+			combat = opts.combat,
+		})
+		header.action:SetPoint("RIGHT", header, "RIGHT", -10, 0)
+		rightTarget = header.action
+		rightInset = rightInset + aw + 8
+	end
+	if opts.checked ~= nil or opts.onToggle then
+		header.toggle = UIStyle.CreateSwitch(header, {
+			checked = opts.checked,
+			onChange = opts.onToggle,
+			combat = opts.combat,
+		})
+		if rightTarget == header then
+			header.toggle:SetPoint("RIGHT", header, "RIGHT", -10, 0)
+		else
+			header.toggle:SetPoint("RIGHT", rightTarget, "LEFT", -8, 0)
+		end
+		rightInset = rightInset + 30 + 8
+	end
+
+	header.title = UIStyle.Text(header, "title", "LEFT")
+	header.title:SetTextColor(UIStyle.Color("titleYellow"))
+	header.title:SetHeight(18)
+	if header.title.SetWordWrap then
+		header.title:SetWordWrap(false)
+	end
+	if header.title.SetMaxLines then
+		header.title:SetMaxLines(1)
+	end
+	if opts.subtitle and opts.subtitle ~= "" then
+		header.title:SetPoint("TOPLEFT", header, "TOPLEFT", leftX, -8)
+		header.title:SetPoint("TOPRIGHT", header, "TOPRIGHT", -rightInset, -8)
+		header.subtitle = UIStyle.Text(header, "small", "LEFT")
+		header.subtitle:SetTextColor(UIStyle.Color("dim"))
+		header.subtitle:SetHeight(14)
+		if header.subtitle.SetWordWrap then
+			header.subtitle:SetWordWrap(false)
+		end
+		if header.subtitle.SetMaxLines then
+			header.subtitle:SetMaxLines(1)
+		end
+		header.subtitle:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", leftX, 8)
+		header.subtitle:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", -rightInset, 8)
+		header.subtitle:SetText(opts.subtitle)
+	else
+		header.title:SetPoint("LEFT", header, "LEFT", leftX, 0)
+		header.title:SetPoint("RIGHT", header, "RIGHT", -rightInset, 0)
+	end
+	header.title:SetText(opts.title or "")
+	return header
+end
+
+-- Two-column paired half-rows reflowing symmetrically across parent width.
+---@param parent table
+---@param leftOpts? table
+---@param rightOpts? table
+---@param opts? { gap?: number, height?: number, width?: number }
+---@return table pair
+function UIStyle.CreateHalfRowPair(parent, leftOpts, rightOpts, opts)
+	opts = opts or {}
+	local pair = CreateFrame("Frame", nil, parent)
+	local rowH = opts.height or UIStyle.Size("row")
+	local gap = opts.gap or 8
+	pair:SetHeight(rowH)
+
+	local lOpts = {}
+	for k, v in pairs(leftOpts or {}) do
+		lOpts[k] = v
+	end
+	lOpts.height = rowH
+	local rOpts = {}
+	for k, v in pairs(rightOpts or {}) do
+		rOpts[k] = v
+	end
+	rOpts.height = rowH
+
+	pair.left = UIStyle.CreateRow(pair, lOpts)
+	pair.right = UIStyle.CreateRow(pair, rOpts)
+	pair.left:SetPoint("TOPLEFT", pair, "TOPLEFT", 0, 0)
+	pair.left:SetPoint("BOTTOMLEFT", pair, "BOTTOMLEFT", 0, 0)
+	pair.right:SetPoint("TOPLEFT", pair.left, "TOPRIGHT", gap, 0)
+	pair.right:SetPoint("BOTTOMRIGHT", pair, "BOTTOMRIGHT", 0, 0)
+
+	local function relayout(_, width)
+		local raw = (type(width) == "number" and width)
+			or (pair.GetWidth and pair:GetWidth())
+			or (parent.GetWidth and parent:GetWidth())
+			or 0
+		local totalW = (UIStyle.CanAccess(raw) and type(raw) == "number" and raw > 0) and raw or (opts.width or 440)
+		pair.left:SetWidth(math.max(80, math.floor((totalW - gap) / 2)))
+	end
+	if pair.HookScript then
+		pair:HookScript("OnSizeChanged", relayout)
+	end
+	relayout(pair, opts.width)
+	return pair
 end
 
 -- Selectable WowScrollBoxList with 0.7x MinimalScrollBar, FlareUI hover pill, and horizontal bronze selection bar.
@@ -404,8 +539,8 @@ function UIStyle.CreateScrollList(parent, opts)
 				row,
 				"BACKGROUND",
 				"HORIZONTAL",
-				{ 0.80, 0.60, 0.34, D.navSelectStart },
-				{ 0.32, 0.24, 0.13, D.navSelectEnd },
+				{ UIStyle.Color("bronze4", D.navSelectStart) },
+				{ UIStyle.Color("bronze1", D.navSelectEnd) },
 				1
 			)
 			row.sel:SetPoint("TOPLEFT", row, "TOPLEFT", 4, -2)

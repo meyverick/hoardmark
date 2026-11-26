@@ -132,7 +132,7 @@ local function buildTab(frame)
 	frame.costCur:SetText("Tickets")
 end
 
-local COST_GAP, COST_MARGIN = 2, 6
+local COST_GAP, COST_MARGIN = 4, 6
 
 local function height(fs)
 	local h = fs.GetStringHeight and fs:GetStringHeight()

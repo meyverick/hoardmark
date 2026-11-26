@@ -88,7 +88,7 @@ seconds = 0.5
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.create.tags.specDrop"
+path = "HoardmarkTool.create.tags.specDrop.padCatcher"
 
 [[steps]]
 action = "advance"
@@ -164,7 +164,7 @@ annotate = true
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.create.tags.specDrop"
+path = "HoardmarkTool.create.tags.specDrop.padCatcher"
 
 [[steps]]
 action = "advance"

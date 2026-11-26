@@ -341,7 +341,7 @@ function UIStyle.BoxArrow(dd)
 	end
 	local function paint(self)
 		if not self:IsEnabled() then
-			arrow:SetVertexColor(0.45, 0.42, 0.36)
+			arrow:SetVertexColor(UIStyle.Color("chevronDisabled"))
 		elseif self.IsMouseOver and self:IsMouseOver() or self.fOver then
 			arrow:SetVertexColor(UIStyle.Color("text"))
 		else
@@ -469,6 +469,24 @@ function UIStyle.CreateCheckDropdown(parent, width, opts)
 	local dd = CreateFrame("DropdownButton", nil, parent, "WowStyle2DropdownTemplate")
 	dd:SetSize(width or 200, 24)
 	UIStyle.BoxArrow(dd)
+	local function paintTextColor(self)
+		if not (self.Text and self.Text.SetTextColor) then
+			return
+		end
+		if self:IsEnabled() then
+			self.Text:SetTextColor(UIStyle.Color("titleYellow"))
+		else
+			self.Text:SetTextColor(UIStyle.Color("disabled"))
+		end
+	end
+	if dd.Text and dd.Text.SetTextColor then
+		if _G.hooksecurefunc and dd.OnButtonStateChanged then
+			hooksecurefunc(dd, "OnButtonStateChanged", paintTextColor)
+		end
+		dd:HookScript("OnEnable", paintTextColor)
+		dd:HookScript("OnDisable", paintTextColor)
+		paintTextColor(dd)
+	end
 	local function paintText()
 		local text = opts.defaultText and (opts.defaultText() or "") or ""
 		if dd.OverrideText then
@@ -476,6 +494,7 @@ function UIStyle.CreateCheckDropdown(parent, width, opts)
 		elseif dd.SetDefaultText then
 			dd:SetDefaultText(text)
 		end
+		paintTextColor(dd)
 	end
 	local function applyToggle(key)
 		if UIStyle.Locked() then
@@ -595,7 +614,11 @@ function UIStyle.CreateSlider(parent, opts)
 		return opts.format and opts.format(snapped) or tostring(snapped), snapped
 	end
 	local function commit(val)
-		if UIStyle.Locked() or not opts.set then
+		if UIStyle.Locked() then
+			wrap:Refresh()
+			return
+		end
+		if not opts.set then
 			return
 		end
 		if val ~= nil then
@@ -611,6 +634,10 @@ function UIStyle.CreateSlider(parent, opts)
 		commit(pendingVal)
 	end)
 	slider:HookScript("OnValueChanged", function(_, rawVal)
+		if not filling and UIStyle.Locked() then
+			wrap:Refresh()
+			return
+		end
 		if holder.UpdateStepperStates then
 			holder:UpdateStepperStates()
 		end
@@ -924,16 +951,16 @@ function UIStyle.CreateStyleCard(parent, width, height, label, onClick)
 		local r, g, bc = UIStyle.Color("bronze3")
 		if self.selected then
 			self:SetBackdropBorderColor(UIStyle.Color("goldHighlight"))
-			self.plate:SetVertexColor(0.55, 0.49, 0.41)
-			self.label:SetTextColor(1, 0.89, 0.63)
+			self.plate:SetVertexColor(UIStyle.Color("cardPlateSelected"))
+			self.label:SetTextColor(UIStyle.Color("cardLabelSelected"))
 		elseif self.hovered then
 			self:SetBackdropBorderColor(math.min(1, r * 1.2), math.min(1, g * 1.2), math.min(1, bc * 1.2), 1)
-			self.plate:SetVertexColor(0.42, 0.39, 0.36)
-			self.label:SetTextColor(0.92, 0.84, 0.70)
+			self.plate:SetVertexColor(UIStyle.Color("cardPlateHover"))
+			self.label:SetTextColor(UIStyle.Color("cardLabelHover"))
 		else
 			self:SetBackdropBorderColor(r * 0.8, g * 0.8, bc * 0.8, 1)
-			self.plate:SetVertexColor(0.30, 0.28, 0.26)
-			self.label:SetTextColor(0.85, 0.79, 0.66)
+			self.plate:SetVertexColor(UIStyle.Color("cardPlateIdle"))
+			self.label:SetTextColor(UIStyle.Color("cardLabelIdle"))
 		end
 		self.tick:SetShown(self.selected == true)
 	end

@@ -257,6 +257,12 @@ function S.setGroup(names, realms)
 	end
 end
 
+function S.fireWidget(self, event, ...)
+	if self and self.scripts and self.scripts[event] then
+		self.scripts[event](self, ...)
+	end
+end
+
 function S.fire(event, ...)
 	for _, frame in ipairs(S.frames) do
 		if frame.events[event] and frame.scripts.OnEvent then

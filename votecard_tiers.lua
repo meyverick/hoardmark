@@ -80,7 +80,7 @@ local function build(content, card, tier)
 	button.check = button:CreateTexture(nil, "OVERLAY", nil, 2)
 	button.check:SetAtlas(tiers.CHECK)
 	button.check:SetSize(15, 13)
-	button.check:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 2, -2)
+	button.check:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 0, 0)
 	button.check:Hide()
 	button.padFocusDisabled = true
 	button.padActivate = function(self)

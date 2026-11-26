@@ -37,6 +37,9 @@ return function(S, newFrame)
 	}
 	C_InputInterfaceStyle = {
 		GetCurrentStyle = function()
+			if S.inputStyle ~= nil then
+				return S.inputStyle
+			end
 			return (S.padDevice or -1) >= 0 and 1 or 0
 		end,
 	}

@@ -247,3 +247,19 @@ SlashCmdList["SIMRECOVERY"] = function()
 		lr.dispatch("RECOVERY_NEEDED")
 	end
 end
+
+_G.SLASH_SIMMKBASSERT1 = "/simmkbassert"
+SlashCmdList["SIMMKBASSERT"] = function()
+	local hm = _G.Hoardmark
+	assert(hm and hm.UIStyle, "Hoardmark.UIStyle must load before /simmkbassert")
+	assert(
+		_G.C_GamePad and _G.C_GamePad.IsEnabled and _G.C_GamePad.IsEnabled() == true,
+		"expected desktop GamePadEnable default true during MKB check"
+	)
+	assert(not hm.UIStyle.IsGamepadUI(), "UIStyle.IsGamepadUI() must return false in MKB mode")
+	local win = hm.tool and hm.tool.window
+	assert(win and win.padNav, "HoardmarkTool.padNav must remain attached for lint addressability")
+	assert(not win.padNav:IsListening(), "PadNav listener must stay dormant in MKB mode")
+	assert(not (win.padNav.ring and win.padNav.ring:IsShown()), "PadNav focus ring must stay hidden in MKB mode")
+	assert(not (win.padNav.hints and win.padNav.hints:IsShown()), "PadNav glyph hints must stay hidden in MKB mode")
+end

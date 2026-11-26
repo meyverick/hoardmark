@@ -62,6 +62,16 @@ UIStyle.PALETTE = {
 	bad = "#FF4033",
 	good = "#19FF19",
 	focusGrab = "#FF8C1A",
+	navHeading = "#A88C5C",
+	navText = "#D9CCB3",
+	resetDisabled = "#6E6657",
+	chevronDisabled = "#736B5C",
+	cardPlateSelected = "#8C7D69",
+	cardLabelSelected = "#FFE3A1",
+	cardPlateHover = "#6B635C",
+	cardLabelHover = "#EBD6B3",
+	cardPlateIdle = "#4D4742",
+	cardLabelIdle = "#D9C9A8",
 }
 
 UIStyle.DRAWN = {
@@ -222,19 +232,11 @@ end
 ---@return boolean
 function UIStyle.IsGamepadUI()
 	local inputStyle = _G.C_InputInterfaceStyle
-	if inputStyle and inputStyle.GetCurrentStyle then
-		local padType = _G.Enum and _G.Enum.InputDeviceInterfaceType and _G.Enum.InputDeviceInterfaceType.Gamepad or 1
-		if inputStyle.GetCurrentStyle() == padType then
-			return true
-		end
+	if not (inputStyle and inputStyle.GetCurrentStyle) then
+		return false
 	end
-	if _G.C_GamePad then
-		local id = C_GamePad.GetActiveDeviceID and C_GamePad.GetActiveDeviceID() or -1
-		if (id and id >= 0) or (C_GamePad.IsEnabled and C_GamePad.IsEnabled()) then
-			return true
-		end
-	end
-	return false
+	local padType = _G.Enum and _G.Enum.InputDeviceInterfaceType and _G.Enum.InputDeviceInterfaceType.Gamepad or 1
+	return inputStyle.GetCurrentStyle() == padType
 end
 
 ---@return boolean

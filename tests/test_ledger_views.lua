@@ -68,13 +68,28 @@ spage.list:RowForIndex(1):Click()
 check("selection restored to first row for inspector", sv.selectedTarget == pickedTarget)
 insp.ipUp:Click()
 check(
-	"inspector +IP arms inline confirmation without leaving standings and focuses amount holder",
+	"inspector +IP arms inline confirmation without leaving standings and keeps MKB focus dormant",
 	tool.active == "standings"
 		and ns.standingsConfirm.wrap:IsShown()
 		and ns.standingsConfirm.pending.target == pickedTarget
 		and ns.standingsConfirm.pending.delta == 1
-		and ns.toolfocus.fm:Current() == insp.amount.holder
+		and ns.toolfocus.fm:Current() == nil
+		and not ns.toolfocus.fm.ring:IsShown()
 )
+do
+	S.padDevice = 1
+	S.inputStyle = 1
+	ns.toolfocus.fm:SetListening(true)
+	ns.standingsConfirm.cancel(true)
+	insp.ipUp:Click()
+	check(
+		"inspector +IP focuses amount holder and lights ring when Gamepad UI is active",
+		ns.toolfocus.fm:Current() == insp.amount.holder and ns.toolfocus.fm.ring:IsShown()
+	)
+	ns.toolfocus.fm:SetListening(false)
+	S.padDevice = -1
+	S.inputStyle = nil
+end
 check(
 	"standings header title and inspector title wear titleYellow (not white fallback)",
 	spage.header.title.colour[1] == ns.UIStyle.T.titleYellow[1]
