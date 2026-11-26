@@ -9,7 +9,7 @@ status: stable
 
 # Critique
 
-Design review and hardening of Hoardmark's migration onto the canonical 6-module **FlareUI** design system (`Heavy Bronze` Left-Nav 3-Column `HoardmarkTool`, dark chamfered bronze `HoardmarkVoteCard` and `HoardmarkRecovery` overlays, `RingIcon` `HoardmarkBeacon`, fixed high-contrast Bronze/Gold/Charcoal palette, and spatial `PadNav` navigation), verified via LuaJIT suites, `wow-ui-compiler --uistyle`, `wow-forever-ui-craft` static scripts, and real-art `wow-ui-sim` scenarios across `1280x720`, `1920x1080`, `2560x1440`, and `black`/`grey`/`white` backdrops (see [Verification](Verification.md)).
+Design review and hardening of Hoardmark's migration onto the canonical 6-module **FlareUI** design system (`Heavy Bronze` Left-Nav 3-Column `HoardmarkTool`, dark chamfered bronze `HoardmarkVoteCard` and `HoardmarkRecovery` overlays, `RingIcon` `HoardmarkMinimapButton` on `Minimap`, fixed high-contrast Bronze/Gold/Charcoal palette, and spatial `PadNav` navigation), verified via LuaJIT suites, `wow-ui-compiler --uistyle`, `wow-forever-ui-craft` static scripts, and real-art `wow-ui-sim` scenarios across `1280x720`, `1920x1080`, `2560x1440`, and `black`/`grey`/`white` backdrops (see [Verification](Verification.md)).
 
 ## Compiler Layout Prototyping & Multi-Viewport Brief (`wow-ui-compiler`)
 

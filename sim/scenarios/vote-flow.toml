@@ -183,12 +183,29 @@ backdrops = ["black", "grey", "white"]
 [[steps]]
 action = "hover"
 client = "Host"
-path = "HoardmarkBeacon"
+path = "HoardmarkMinimapButton"
 
 [[steps]]
 action = "snapshot"
 client = "Host"
 name = "minimap-tooltip"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "minimap-orbit"
+frame = "Minimap"
+zoom = 2
+annotate = true
+backdrops = ["black", "grey", "white"]
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "minimap-orbit-clean"
+frame = "Minimap"
+zoom = 2
+annotate = false
 
 # Votes: Bob (a Mage) takes Need, Cat takes Roll by controller focus plus confirm, the host takes Roll.
 # Unanimity auto-seals at once: no lock screen, no Validate button.

@@ -122,7 +122,7 @@ function settings.resetPlacements()
 		{
 			name = "minimap",
 			frame = ns.minimapButton and ns.minimapButton.frame,
-			default = ns.minimapButton and ns.minimapButton.DEFAULT_POS,
+			default = ns.minimapButton and { angle = ns.minimapButton.DEFAULT_ANGLE },
 		},
 	}
 	for _, entry in ipairs(targets) do
@@ -130,7 +130,7 @@ function settings.resetPlacements()
 		if entry.frame and UIStyle and UIStyle.ResetPlacement then
 			UIStyle.ResetPlacement(entry.frame, save, entry.default)
 		else
-			save.point, save.x, save.y = nil, nil, nil
+			save.point, save.x, save.y, save.w, save.h, save.angle = nil, nil, nil, nil, nil, nil
 		end
 	end
 	return true

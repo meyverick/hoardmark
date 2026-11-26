@@ -781,6 +781,9 @@ combatWatch:RegisterEvent("PLAYER_REGEN_ENABLED")
 combatWatch:SetScript("OnEvent", function(_, event)
 	local inCombat = event == "PLAYER_REGEN_DISABLED"
 	for frame, isFightTool in pairs(watched) do
+		if inCombat and frame.CancelDrag then
+			frame:CancelDrag()
+		end
 		if not isFightTool and frame.SetAlpha then
 			frame:SetAlpha(inCombat and 0.25 or 1)
 		end
@@ -870,4 +873,247 @@ function UIStyle.BindTooltip(frame, render, anchor)
 			hideTip(frame)
 		end)
 	end
+end
+
+-- Create a real Minimap-child rim-orbiting button (collector-safe, combat-locked drag, Bronze/Gold ring).
+---@param name string
+---@param opts? { icon?: string|number, size?: number, iconSize?: number, defaultAngle?: number, offset?: number, save?: table, parent?: table, tint?: string, hoverTint?: string, strata?: string, frameLevel?: number, watch?: boolean, combat?: boolean, onClick?: fun(self: table, buttonName: string), onEnter?: fun(self: table), onLeave?: fun(self: table), onAngle?: fun(angle: number), tooltip?: fun(tip: table, owner: table), tooltipAnchor?: string }
+---@return table button
+function UIStyle.CreateMinimapButton(name, opts)
+	opts = opts or {}
+	local host = opts.parent or _G.Minimap or _G.UIParent
+	local size = opts.size or 32
+	local iconSize = opts.iconSize or math.max(18, size - 8)
+	local defaultAngle = (opts.defaultAngle or 225) % 360
+	local offset = opts.offset or 5
+	local restTint = opts.tint or "bronze4"
+	local hotTint = opts.hoverTint or "goldHighlight"
+	local save = type(opts.save) == "table" and opts.save or nil
+
+	local btn = CreateFrame("Button", name, host)
+	btn.isMinimapButton = true
+	btn:SetSize(size, size)
+	btn:SetFrameStrata(opts.strata or "MEDIUM")
+	btn:SetFrameLevel(opts.frameLevel or 8)
+	if btn.SetClampedToScreen then
+		btn:SetClampedToScreen(true)
+	end
+	if btn.EnableMouse then
+		btn:EnableMouse(true)
+	end
+	if btn.RegisterForClicks then
+		btn:RegisterForClicks("AnyUp")
+	end
+	if btn.RegisterForDrag then
+		btn:RegisterForDrag("LeftButton")
+	end
+
+	local icon = btn:CreateTexture(nil, "ARTWORK")
+	icon:SetSize(iconSize, iconSize)
+	icon:SetPoint("CENTER", btn, "CENTER", 0, 0)
+	if opts.icon then
+		icon:SetTexture(opts.icon)
+	end
+	UIStyle.RingIcon(icon, btn, { tint = restTint })
+	btn.icon = icon
+	btn.ring = icon.ftRing
+
+	local currentAngle = (save and type(save.angle) == "number" and (save.angle % 360)) or defaultAngle
+	local dragging, preDragAngle = false, currentAngle
+
+	local function orbitRadius()
+		local rawW = host and host.GetWidth and host:GetWidth()
+		local width = (UIStyle.CanAccess(rawW) and type(rawW) == "number" and rawW > 0) and rawW or 140
+		return width / 2 + offset
+	end
+
+	local function applyAngle(deg)
+		currentAngle = deg % 360
+		-- Yield placement whenever a collector (e.g. FlareUI MinimapBag) reparents the button.
+		if not host or (btn.GetParent and btn:GetParent() ~= host) then
+			return
+		end
+		local rad = math.rad(currentAngle)
+		local radius = orbitRadius()
+		btn:ClearAllPoints()
+		btn:SetPoint("CENTER", host, "CENTER", math.cos(rad) * radius, math.sin(rad) * radius)
+	end
+
+	local function cursorAngle()
+		if not (host and host.GetCenter and host.GetEffectiveScale and _G.GetCursorPosition) then
+			return nil
+		end
+		local mx, my = host:GetCenter()
+		local scale = host:GetEffectiveScale()
+		local cx, cy = _G.GetCursorPosition()
+		if not (UIStyle.CanAccess(mx, my, scale, cx, cy) and type(scale) == "number" and scale > 0) then
+			return nil
+		end
+		if type(mx) ~= "number" or type(my) ~= "number" or type(cx) ~= "number" or type(cy) ~= "number" then
+			return nil
+		end
+		return math.deg(math.atan2(cy / scale - my, cx / scale - mx)) % 360
+	end
+
+	local function stopDrag(commit)
+		if not dragging then
+			btn:SetScript("OnUpdate", nil)
+			return
+		end
+		dragging = false
+		btn:SetScript("OnUpdate", nil)
+		if not commit then
+			applyAngle(preDragAngle)
+			return
+		end
+		if save then
+			save.angle = currentAngle
+			save.point, save.x, save.y = nil, nil, nil
+		end
+		if opts.onAngle then
+			opts.onAngle(currentAngle)
+		end
+	end
+
+	function btn:GetAngle()
+		return currentAngle
+	end
+
+	function btn:SetAngle(deg, persist)
+		if type(deg) ~= "number" then
+			return
+		end
+		applyAngle(deg)
+		if persist and save then
+			save.angle = currentAngle
+			save.point, save.x, save.y = nil, nil, nil
+		end
+	end
+
+	function btn:Place()
+		local deg = (save and type(save.angle) == "number" and save.angle) or defaultAngle
+		applyAngle(deg)
+	end
+
+	function btn:ResetAngle()
+		if save then
+			save.angle, save.point, save.x, save.y = nil, nil, nil, nil
+		end
+		applyAngle(defaultAngle)
+	end
+
+	function btn:CancelDrag()
+		stopDrag(false)
+	end
+
+	if type(opts.tooltip) == "function" then
+		local renderTip = opts.tooltip
+		local tipAnchor = opts.tooltipAnchor or "ANCHOR_BOTTOMLEFT"
+		btn.onHot = function(self, hot)
+			if hot then
+				local tip = UIStyle.OwnGameTooltip(self, tipAnchor)
+				if not tip then
+					return
+				end
+				renderTip(tip, self)
+				if tip.Show then
+					tip:Show()
+				end
+			else
+				local tip = _G.GameTooltip
+				if not tip then
+					return
+				end
+				local owned = (tip.IsOwned and tip:IsOwned(self))
+					or (tip.GetOwner and tip:GetOwner() == self)
+					or (tip.IsOwned == nil and tip.GetOwner == nil)
+				if owned and tip.Hide then
+					tip:Hide()
+				end
+			end
+		end
+	end
+
+	btn:SetScript("OnEnter", function(self)
+		self.isHot = true
+		if self.ring and self.ring.SetVertexColor then
+			self.ring:SetVertexColor(UIStyle.Color(hotTint))
+		end
+		if opts.onEnter then
+			opts.onEnter(self)
+		end
+		if self.onHot then
+			self:onHot(true)
+		end
+	end)
+	btn:SetScript("OnLeave", function(self)
+		self.isHot = false
+		if self.ring and self.ring.SetVertexColor then
+			self.ring:SetVertexColor(UIStyle.Color(restTint))
+		end
+		if opts.onLeave then
+			opts.onLeave(self)
+		end
+		if self.onHot then
+			self:onHot(false)
+		end
+	end)
+	btn:SetScript("OnMouseDown", function()
+		if icon.ClearAllPoints then
+			icon:ClearAllPoints()
+			icon:SetPoint("CENTER", btn, "CENTER", 1, -1)
+		end
+	end)
+	btn:SetScript("OnMouseUp", function()
+		if icon.ClearAllPoints then
+			icon:ClearAllPoints()
+			icon:SetPoint("CENTER", btn, "CENTER", 0, 0)
+		end
+	end)
+	btn:SetScript("OnHide", function(self)
+		stopDrag(false)
+		self.isHot = false
+		if icon.ClearAllPoints then
+			icon:ClearAllPoints()
+			icon:SetPoint("CENTER", btn, "CENTER", 0, 0)
+		end
+		if self.ring and self.ring.SetVertexColor then
+			self.ring:SetVertexColor(UIStyle.Color(restTint))
+		end
+		if self.onHot then
+			self:onHot(false)
+		end
+	end)
+	btn:SetScript("OnDragStart", function()
+		if UIStyle.Locked() or (btn.GetParent and btn:GetParent() ~= host) then
+			return
+		end
+		preDragAngle = currentAngle
+		dragging = true
+		btn:SetScript("OnUpdate", function()
+			if UIStyle.InCombat() then
+				stopDrag(false)
+				return
+			end
+			local deg = cursorAngle()
+			if deg then
+				applyAngle(deg)
+			end
+		end)
+	end)
+	btn:SetScript("OnDragStop", function()
+		stopDrag(not UIStyle.InCombat())
+	end)
+	if opts.onClick then
+		local handleClick = opts.onClick
+		btn:SetScript("OnClick", function(self, buttonName)
+			handleClick(self, buttonName)
+		end)
+	end
+
+	if opts.watch ~= false then
+		UIStyle.Watch(btn, opts.combat == true)
+	end
+	btn:Place()
+	return btn
 end

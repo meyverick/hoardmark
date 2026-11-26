@@ -127,14 +127,18 @@ return function(S, newFrame)
 	UIParent = newFrame()
 	UIParent:SetSize(1920, 1080)
 	Minimap = newFrame()
-	Minimap.width = 140
-	Minimap.GetCenter = function()
-		return 500, 500
-	end
-	Minimap.GetEffectiveScale = function()
-		return 1
-	end
+	Minimap.kind, Minimap.name = "Minimap", "Minimap"
+	Minimap:SetSize(140, 140)
+	Minimap:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -20, -30)
+	GameTooltipStatusBar = newFrame()
+	GameTooltipStatusBar.kind = "StatusBar"
 	GameTooltip = { lines = {} }
+	GameTooltip.IsOwned = function(self, owner)
+		return self.owner == owner
+	end
+	GameTooltip.GetOwner = function(self)
+		return self.owner
+	end
 	GameTooltip.SetOwner = function(_, owner, anchor)
 		GameTooltip.owner, GameTooltip.anchor, GameTooltip.points = owner, anchor, {}
 	end

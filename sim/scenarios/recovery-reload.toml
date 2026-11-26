@@ -135,7 +135,7 @@ name = "item-requeued"
 [[steps]]
 action = "hover"
 client = "Host"
-path = "HoardmarkBeacon"
+path = "HoardmarkMinimapButton"
 
 [[steps]]
 action = "advance"
@@ -145,6 +145,23 @@ seconds = 0.2
 action = "snapshot"
 client = "Host"
 name = "beacon-hover"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "minimap-orbit"
+frame = "Minimap"
+zoom = 2
+annotate = true
+backdrops = ["black", "grey", "white"]
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "minimap-orbit-clean"
+frame = "Minimap"
+zoom = 2
+annotate = false
 
 [[steps]]
 action = "slash"

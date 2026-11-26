@@ -4,7 +4,7 @@
 local DIR = (arg and arg[1] and not arg[1]:match("%.lua$")) and arg[1] or "."
 local SAVED_KEYS, saved = {}, {}
 for k in
-	("CreateFrame GetCursorPosition InCombatLockdown UnitAffectingCombat UIParent UISpecialFrames UIErrorsFrame GameTooltip GameTooltipStatusBar C_Sound SOUNDKIT C_Texture C_Item C_GamePad C_InputInterfaceStyle CreateColor Enum GameFontNormalSmall GetPhysicalScreenSize IsGamePadCursorControlEnabled SmartNavigation_MarkFrameIgnored GetBindingText GetTime canaccessallvalues hooksecurefunc strtrim"):gmatch(
+	("CreateFrame GetCursorPosition Minimap InCombatLockdown UnitAffectingCombat UIParent UISpecialFrames UIErrorsFrame GameTooltip GameTooltipStatusBar C_Sound SOUNDKIT C_Texture C_Item C_GamePad C_InputInterfaceStyle CreateColor Enum GameFontNormalSmall GetPhysicalScreenSize IsGamePadCursorControlEnabled SmartNavigation_MarkFrameIgnored GetBindingText GetTime canaccessallvalues hooksecurefunc strtrim"):gmatch(
 		"%S+"
 	)
 do
@@ -12,7 +12,14 @@ do
 end
 
 local combat, pad, played = false, false, {}
-local secret = {}
+local secret, eventFrames = {}, {}
+local function fireEvent(ev, ...)
+	for frame in pairs(eventFrames) do
+		if frame._events and frame._events[ev] and frame.OnEvent then
+			frame.OnEvent(frame, ev, ...)
+		end
+	end
+end
 local function run(self, event, ...)
 	if self[event] then
 		self[event](self, ...)
@@ -286,6 +293,40 @@ frame_mt = {
 			return function(s, ...)
 				s._clamp = { ... }
 			end
+		elseif name == "SetParent" then
+			return function(s, p)
+				s.parent = p
+			end
+		elseif name == "GetParent" then
+			return function(s)
+				return s.parent
+			end
+		elseif name == "SetFrameStrata" then
+			return function(s, st)
+				s._strata = st
+			end
+		elseif name == "GetFrameStrata" then
+			return function(s)
+				return s._strata or "MEDIUM"
+			end
+		elseif name == "SetAlpha" then
+			return function(s, a)
+				s._alpha = a
+			end
+		elseif name == "GetAlpha" then
+			return function(s)
+				return s._alpha == nil and 1 or s._alpha
+			end
+		elseif name == "SetVertexColor" then
+			return function(s, r, g, b, a)
+				s._vc = { r, g, b, a }
+			end
+		elseif name == "RegisterEvent" then
+			return function(s, ev)
+				s._events = s._events or {}
+				s._events[ev] = true
+				eventFrames[s] = true
+			end
 		elseif name == "GetFontString" then
 			return function(s)
 				return s.Text
@@ -295,9 +336,9 @@ frame_mt = {
 				return newFrame(name:sub(7), nil, s)
 			end
 		elseif name == "Click" then
-			return function(s)
+			return function(s, btnName)
 				if s:IsEnabled() then
-					run(s, "OnClick")
+					run(s, "OnClick", btnName)
 				end
 			end
 		end
@@ -308,6 +349,11 @@ frame_mt = {
 _G.CreateFrame = newFrame
 _G.UIParent = newFrame("Frame", "UIParent")
 _G.UIParent:SetSize(1920, 1080)
+_G.Minimap = newFrame("Minimap", "Minimap", _G.UIParent)
+_G.Minimap:SetSize(140, 140)
+_G.Minimap.GetCenter = function()
+	return 1830, 980
+end
 _G.UISpecialFrames = {}
 _G.UIErrorsFrame = { AddMessage = function() end }
 local tipBar = newFrame("StatusBar", "GameTooltipStatusBar")
@@ -346,8 +392,9 @@ _G.UnitAffectingCombat = _G.InCombatLockdown
 _G.GetTime = function()
 	return 1
 end
+local cursorX, cursorY = 0, 0
 _G.GetCursorPosition = function()
-	return 0, 0
+	return cursorX, cursorY
 end
 _G.C_Sound = {
 	PlaySound = function(id)
@@ -663,6 +710,109 @@ U.reduceMotion = false
 local card = U.CreateStyleCard(win.content, 140, 92, "FlareUI")
 card:SetSelected(true)
 assert(card.selected and card.tick:IsShown(), "StyleCard paints selected border and checkmark")
+
+-- CreateMinimapButton: Minimap-parented orbit, combat-locked drag, legacy save ignore, collector safety, hover & 0.25 combat mute.
+local miniSave = { point = "TOPRIGHT", x = -212, y = -28 }
+local miniClicks, miniAngle = 0, nil
+local miniBtn = U.CreateMinimapButton("TestMiniBtn", {
+	icon = "Interface\\Icons\\INV_Misc_Coin_01",
+	save = miniSave,
+	onClick = function()
+		miniClicks = miniClicks + 1
+	end,
+	onAngle = function(deg)
+		miniAngle = deg
+	end,
+	tooltip = function(tip)
+		tip:AddLine("Mini Tip")
+	end,
+})
+assert(
+	miniBtn:GetParent() == _G.Minimap
+		and miniBtn:GetWidth() == 32
+		and miniBtn:GetHeight() == 32
+		and miniBtn:GetFrameStrata() == "MEDIUM"
+		and miniBtn:GetFrameLevel() == 8
+		and miniBtn.ring ~= nil
+		and miniBtn.veil == nil,
+	"CreateMinimapButton builds Minimap-parented 32x32 button with RingIcon and zero veil"
+)
+assert(
+	math.abs(miniBtn:GetAngle() - 225) < 1e-4
+		and miniBtn.lastPoint[1] == "CENTER"
+		and miniBtn.lastPoint[2] == _G.Minimap
+		and math.abs(miniBtn.lastPoint[4] - math.cos(math.rad(225)) * 75) < 1e-3
+		and math.abs(miniBtn.lastPoint[5] - math.sin(math.rad(225)) * 75) < 1e-3,
+	"CreateMinimapButton ignores legacy screen coords and orbits Minimap at 225 deg"
+)
+run(miniBtn, "OnMouseDown")
+assert(miniBtn.icon.lastPoint[4] == 1 and miniBtn.icon.lastPoint[5] == -1, "Minimap button nudges icon 1px on press")
+run(miniBtn, "OnMouseUp")
+assert(miniBtn.icon.lastPoint[4] == 0 and miniBtn.icon.lastPoint[5] == 0, "Minimap button restores icon on release")
+run(miniBtn, "OnEnter")
+local ghR = U.Color("goldHighlight")
+assert(
+	miniBtn.isHot
+		and math.abs(miniBtn.ring._vc[1] - ghR) < 1e-4
+		and _G.GameTooltip.shown
+		and _G.GameTooltip.owner == miniBtn
+		and _G.GameTooltip.anchor == "ANCHOR_BOTTOMLEFT"
+		and tipLines[1] == "Mini Tip",
+	"Minimap button hover tints ring goldHighlight and shows ANCHOR_BOTTOMLEFT tooltip"
+)
+run(miniBtn, "OnLeave")
+assert(not miniBtn.isHot and not _G.GameTooltip.shown, "Minimap button leave restores state and hides tooltip")
+miniBtn:Click("LeftButton")
+assert(miniClicks == 1, "Minimap button forwards click handler")
+
+cursorX, cursorY = 1900, 980
+run(miniBtn, "OnDragStart")
+run(miniBtn, "OnUpdate", 0.016)
+run(miniBtn, "OnDragStop")
+assert(
+	math.abs(miniBtn:GetAngle()) < 1e-3
+		and math.abs(miniSave.angle) < 1e-3
+		and math.abs(miniAngle) < 1e-3
+		and miniSave.point == nil
+		and miniSave.x == nil
+		and miniSave.y == nil,
+	"Minimap rim drag updates angle, persists save.angle, and scrubs legacy screen keys"
+)
+
+combat = true
+run(miniBtn, "OnDragStart")
+cursorX, cursorY = 1830, 1050
+run(miniBtn, "OnUpdate", 0.016)
+assert(math.abs(miniBtn:GetAngle()) < 1e-3, "Combat lockdown refuses minimap rim drag")
+combat = false
+run(miniBtn, "OnDragStart")
+cursorX, cursorY = 1830, 1050
+run(miniBtn, "OnUpdate", 0.016)
+assert(math.abs(miniBtn:GetAngle() - 90) < 1e-3, "Minimap rim drag tracks cursor angle out of combat")
+combat = true
+fireEvent("PLAYER_REGEN_DISABLED")
+assert(
+	math.abs(miniBtn:GetAngle()) < 1e-3
+		and math.abs(miniSave.angle) < 1e-3
+		and math.abs(miniBtn:GetAlpha() - 0.25) < 1e-4,
+	"Combat start aborts active rim drag cleanly and mutes button to 0.25 alpha"
+)
+combat = false
+fireEvent("PLAYER_REGEN_ENABLED")
+assert(miniBtn:GetAlpha() == 1, "Leaving combat restores minimap button full alpha")
+
+local bagSlot = newFrame("Frame")
+miniBtn:SetParent(bagSlot)
+miniBtn.lastPoint = { "CENTER", bagSlot, "CENTER", 0, 0 }
+miniBtn:SetAngle(45, false)
+miniBtn:Place()
+assert(miniBtn.lastPoint[2] == bagSlot, "Collector reparent yields placement to collector")
+miniBtn:SetParent(_G.Minimap)
+miniBtn:ResetAngle()
+assert(
+	miniSave.angle == nil and math.abs(miniBtn:GetAngle() - 225) < 1e-4 and miniBtn.lastPoint[2] == _G.Minimap,
+	"ResetAngle clears save.angle and restores default rim orbit"
+)
 
 for _, k in ipairs(SAVED_KEYS) do
 	_G[k] = saved[k]

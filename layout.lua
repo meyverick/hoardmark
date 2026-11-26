@@ -242,7 +242,11 @@ function UIStyle.ResetPlacement(frame, save, default)
 	if UIStyle.Locked() then
 		return false
 	end
-	save.point, save.x, save.y, save.w, save.h = nil, nil, nil, nil, nil
+	save.point, save.x, save.y, save.w, save.h, save.angle = nil, nil, nil, nil, nil, nil
+	if frame and frame.isMinimapButton and type(frame.ResetAngle) == "function" then
+		frame:ResetAngle()
+		return true
+	end
 	local defaultW = (default and default.w) or frame.defaultW
 	local defaultH = (default and default.h) or frame.defaultH
 	if defaultW and defaultH and frame.SetSize then

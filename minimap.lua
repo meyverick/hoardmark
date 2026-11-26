@@ -1,5 +1,6 @@
--- minimap.lua -- movable Blizzard 1.60.1 Minimap beacon (HoardmarkBeacon): FlareUI RingIcon
--- chrome, masked icon, single UIStyle.Flash pulse on collapsed draw, 0.25 combat mute, and frame.onHot tooltips.
+-- minimap.lua -- real Blizzard 1.60.1 Minimap button (HoardmarkMinimapButton) & Addon
+-- Compartment callbacks: Minimap rim orbit, combat-locked drag, FlareUI RingIcon chrome,
+-- UI-HUD-Minimap-Frame-Cycle collapsed glow + UIStyle.Flash, 0.25 combat mute, and tooltips.
 
 local ns = _G.Hoardmark
 local UIStyle = ns.UIStyle
@@ -7,11 +8,12 @@ local UIStyle = ns.UIStyle
 local button = {
 	frame = nil,
 	collapsed = false,
-	DEFAULT_POS = { point = "TOPRIGHT", x = -212, y = -28 },
+	DEFAULT_ANGLE = 225,
 }
 ns.minimapButton = button
 
-local SIZE = 34
+local SIZE = 32
+local ICON_SIZE = 22
 
 function button.tooltipLines()
 	local shown = ns.tool.window and ns.tool.window:IsShown() and not ns.tool.window.dismissing
@@ -23,6 +25,13 @@ function button.tooltipLines()
 		lines[#lines + 1] = "Standings and logs only (not the Master Looter)"
 	end
 	return lines
+end
+
+local function renderTooltip(tip)
+	tip:SetText("Hoardmark")
+	for _, line in ipairs(button.tooltipLines()) do
+		tip:AddLine(line)
+	end
 end
 
 function button.setCollapsed(value)
@@ -45,81 +54,73 @@ function button.setCollapsed(value)
 end
 
 function button.place()
-	if not button.frame then
-		return
+	if button.frame and button.frame.Place then
+		button.frame:Place()
 	end
-	local save = ns.settings.windowSave("minimap")
-	local pos = (save and save.point and save) or button.DEFAULT_POS
-	button.frame:ClearAllPoints()
-	button.frame:SetPoint(pos.point or "TOPRIGHT", UIParent, pos.point or "TOPRIGHT", pos.x or -212, pos.y or -28)
 end
 
 function button.init()
 	if button.frame then
 		return
 	end
-	local frame = CreateFrame("Button", "HoardmarkBeacon", UIParent)
-	frame:SetSize(SIZE, SIZE)
-	frame:SetFrameStrata("MEDIUM")
-
-	local icon = frame:CreateTexture(nil, "ARTWORK")
-	icon:SetSize(22, 22)
-	icon:SetPoint("CENTER", frame, "CENTER", 0, 0)
-	icon:SetTexture("Interface\\AddOns\\Hoardmark\\media\\icon.tga")
-	icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-	UIStyle.RingIcon(icon, frame, { tint = "bronze4" })
-	frame.icon = icon
-	frame.ring = icon.ftRing
+	local frame = UIStyle.CreateMinimapButton("HoardmarkMinimapButton", {
+		icon = "Interface\\AddOns\\Hoardmark\\media\\icon.tga",
+		size = SIZE,
+		iconSize = ICON_SIZE,
+		defaultAngle = button.DEFAULT_ANGLE,
+		save = ns.settings.windowSave("minimap"),
+		onClick = function()
+			ns.tool.toggle()
+			button.setCollapsed(false)
+			local selfFrame = button.frame
+			if selfFrame and selfFrame.isHot and selfFrame.onHot then
+				selfFrame:onHot(true)
+			end
+		end,
+		tooltip = renderTooltip,
+		tooltipAnchor = "ANCHOR_BOTTOMLEFT",
+	})
 
 	local glow = frame:CreateTexture(nil, "OVERLAY", nil, 3)
-	glow:SetSize(SIZE + 8, SIZE + 8)
-	glow:SetPoint("CENTER", frame, "CENTER", 0, 0)
+	glow:SetAllPoints(frame)
 	glow:SetAtlas("UI-HUD-Minimap-Frame-Cycle", false)
 	glow:SetVertexColor(UIStyle.Color("goldHighlight"))
 	glow:SetBlendMode("ADD")
 	glow:Hide()
 	frame.glow = glow
 
-	frame:SetScript("OnEnter", function(self)
-		self.isHot = true
-		if self.ring and self.ring.SetVertexColor then
-			self.ring:SetVertexColor(UIStyle.Color("goldHighlight"))
-		end
-		if self.onHot then
-			self:onHot(true)
-		end
-	end)
-	frame:SetScript("OnLeave", function(self)
-		self.isHot = false
-		if self.ring and self.ring.SetVertexColor then
-			self.ring:SetVertexColor(UIStyle.Color("bronze4"))
-		end
-		if self.onHot then
-			self:onHot(false)
-		end
-	end)
-	ns.tooltips.bind(frame, function(self)
-		ns.tooltips.beacon(self, button.tooltipLines())
-	end)
-	frame:HookScript("OnHide", function(self)
-		self.isHot = false
-		if self.onHot then
-			self:onHot(false)
-		end
-	end)
-	frame:SetScript("OnClick", function()
-		ns.tool.toggle()
-		button.setCollapsed(false)
-		if frame.isHot and frame.onHot then
-			frame:onHot(true)
-		end
-	end)
-	local save = ns.settings.windowSave("minimap")
-	UIStyle.FitToScreen(frame, SIZE, SIZE, save)
-	UIStyle.MakeMovable(frame, frame, save, button.DEFAULT_POS)
-	UIStyle.Watch(frame, false)
 	button.frame = frame
-	button.place()
+end
+
+-- Blizzard Addon Compartment entry points (## AddonCompartmentFunc* in Hoardmark.toc).
+_G.Hoardmark_OnAddonCompartmentClick = function()
+	ns.tool.toggle()
+	button.setCollapsed(false)
+end
+
+_G.Hoardmark_OnAddonCompartmentEnter = function(_, menuButtonFrame)
+	local tip = UIStyle.OwnGameTooltip(menuButtonFrame, "ANCHOR_LEFT")
+	if not tip then
+		return
+	end
+	renderTooltip(tip)
+	if tip.Show then
+		tip:Show()
+	end
+end
+
+_G.Hoardmark_OnAddonCompartmentLeave = function(_, menuButtonFrame)
+	local tip = _G.GameTooltip
+	if not tip then
+		return
+	end
+	local owned = not menuButtonFrame
+		or (tip.IsOwned and tip:IsOwned(menuButtonFrame))
+		or (tip.GetOwner and tip:GetOwner() == menuButtonFrame)
+		or (tip.IsOwned == nil and tip.GetOwner == nil)
+	if owned and tip.Hide then
+		tip:Hide()
+	end
 end
 
 ns.on("PLAYER_LOGIN", button.init)

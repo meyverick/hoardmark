@@ -189,6 +189,28 @@ local explicitSave = { point = "RIGHT", x = -10, y = 5, w = 400, h = 300 }
 U.ResetPlacement(explicitWin, explicitSave, { point = "CENTER", x = 0, y = 0, w = 640, h = 480 })
 assert(explicitWin:GetWidth() == 640 and explicitWin:GetHeight() == 480, "ResetPlacement honors explicit default w/h")
 
+local miniReset = false
+local miniSave = { point = "TOPRIGHT", x = -212, y = -28, angle = 45 }
+local miniBtn = {
+	isMinimapButton = true,
+	ResetAngle = function()
+		miniReset = true
+	end,
+}
+assert(
+	U.ResetPlacement(miniBtn, miniSave)
+		and miniReset
+		and miniSave.angle == nil
+		and miniSave.point == nil
+		and miniSave.x == nil
+		and miniSave.y == nil,
+	"ResetPlacement clears minimap angle and delegates to ResetAngle"
+)
+combat = true
+miniReset = false
+assert(not U.ResetPlacement(miniBtn, miniSave) and not miniReset, "ResetPlacement locks in combat")
+combat = false
+
 -- ClampInsets & PinTopLeft.
 local clampWin = newFrame("Frame")
 U.ClampInsets(clampWin, -9, 9, 15, -15)

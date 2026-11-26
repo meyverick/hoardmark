@@ -326,9 +326,10 @@ check("icon rim resets to zero", hostFrame.iconRim:GetAlpha() == 0)
 
 bob = world.as("Bob")
 bob.minimapButton.init()
+check("minimap button parents to Minimap", bob.minimapButton.frame:GetParent() == Minimap)
 S.cursorX, S.cursorY = (S.cursorX or 0) + 10, (S.cursorY or 0) + 10
 bob.minimapButton.frame.scripts.OnEnter(bob.minimapButton.frame)
-check("beacon tooltip anchors below top edge", GameTooltip.anchor == "ANCHOR_BOTTOMLEFT")
+check("minimap button tooltip anchors below top edge", GameTooltip.anchor == "ANCHOR_BOTTOMLEFT")
 bob.minimapButton.frame.scripts.OnLeave(bob.minimapButton.frame)
 
 print = S.realPrint

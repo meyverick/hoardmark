@@ -107,12 +107,18 @@ check(
 )
 ns.tool.window:Hide()
 
--- Beacon: glow swell, click opens tool, hover tooltip, leave hides tooltip.
+-- Minimap button: orbits Minimap rim, glow swell, click opens tool, hover tooltip, rim drag + reset, Addon Compartment.
 local map = ns.minimapButton
 map.init()
 check(
-	"beacon starts at top-right default placement with no veil disc",
-	map.frame:GetPoint() == "TOPRIGHT" and map.frame.ring ~= nil and map.frame.veil == nil
+	"minimap button parents to Minimap on rim with no veil disc",
+	map.frame == _G.HoardmarkMinimapButton
+		and map.frame:GetParent() == _G.Minimap
+		and map.frame:GetPoint() == "CENTER"
+		and select(2, map.frame:GetPoint()) == _G.Minimap
+		and math.abs(map.frame:GetAngle() - 225) < 1e-4
+		and map.frame.ring ~= nil
+		and map.frame.veil == nil
 )
 check("tooltip lines name the next press", map.tooltipLines()[1]:find("Open", 1, true) ~= nil)
 check(
@@ -128,11 +134,12 @@ check(
 	end)()
 )
 check(
-	"beacon uses distinct FlareUI RingIcon ftRing and glow atlas",
+	"minimap button uses distinct FlareUI RingIcon ftRing and bounded glow atlas",
 	map.frame.ring ~= nil
 		and map.frame.ring ~= map.frame.icon
 		and map.frame.ring == map.frame.icon.ftRing
 		and map.frame.glow ~= nil
+		and map.frame.glow.allPoints == map.frame
 		and map.frame.glow.atlas == "UI-HUD-Minimap-Frame-Cycle"
 )
 map.frame.scripts.OnClick()
@@ -140,16 +147,19 @@ check("click opens the tool", ns.tool.window:IsShown())
 S.cursorX, S.cursorY = (S.cursorX or 0) + 10, (S.cursorY or 0) + 10
 map.frame.scripts.OnEnter(map.frame)
 check(
-	"hover shows beacon tooltip and highlights ftRing gold (not white fallback)",
+	"hover shows minimap button tooltip and highlights ftRing gold (not white fallback)",
 	map.frame.isHot == true
 		and GameTooltip.visible == true
 		and map.frame.ring.vr == ns.UIStyle.T.goldHighlight[1]
 		and map.frame.ring.vb == ns.UIStyle.T.goldHighlight[3]
 )
-check("open beacon tooltip shows Hide", GameTooltip.lines[2] and GameTooltip.lines[2]:find("Hide", 1, true) ~= nil)
+check(
+	"open minimap button tooltip shows Hide",
+	GameTooltip.lines[2] and GameTooltip.lines[2]:find("Hide", 1, true) ~= nil
+)
 map.frame.scripts.OnClick()
 check(
-	"toggling tool refreshes live beacon tooltip",
+	"toggling tool refreshes live minimap button tooltip",
 	not ns.tool.window:IsShown() and GameTooltip.lines[2] and GameTooltip.lines[2]:find("Open", 1, true) ~= nil
 )
 map.frame.scripts.OnLeave(map.frame)
@@ -160,6 +170,38 @@ check(
 		and map.frame.ring.vr == ns.UIStyle.T.bronze4[1]
 		and map.frame.icon.vr == nil
 )
+
+S.cursorX, S.cursorY = 1900, 980
+map.frame.scripts.OnDragStart(map.frame)
+S.advance(0.016)
+map.frame.scripts.OnDragStop(map.frame)
+check(
+	"minimap rim drag updates persisted angle around Minimap",
+	math.abs(map.frame:GetAngle()) < 1e-3 and math.abs(ns.settings.windowSave("minimap").angle) < 1e-3
+)
+S.combat = true
+map.frame.scripts.OnDragStart(map.frame)
+S.cursorX, S.cursorY = 1830, 1050
+S.advance(0.016)
+check("combat lockdown refuses minimap rim drag", math.abs(map.frame:GetAngle()) < 1e-3)
+S.combat = false
+ns.settings.resetPlacements()
+check(
+	"resetPlacements clears saved minimap angle and restores default orbit",
+	ns.settings.windowSave("minimap").angle == nil and math.abs(map.frame:GetAngle() - 225) < 1e-4
+)
+
+_G.Hoardmark_OnAddonCompartmentEnter("Hoardmark", map.frame)
+check(
+	"Addon Compartment hover anchors GameTooltip left of entry",
+	GameTooltip.visible == true and GameTooltip.anchor == "ANCHOR_LEFT" and GameTooltip.lines[1] == "Hoardmark"
+)
+_G.Hoardmark_OnAddonCompartmentLeave("Hoardmark", map.frame)
+check("Addon Compartment leave hides tooltip", GameTooltip.visible == false)
+_G.Hoardmark_OnAddonCompartmentClick("Hoardmark", "LeftButton")
+check("Addon Compartment click toggles tool window open", ns.tool.window:IsShown())
+_G.Hoardmark_OnAddonCompartmentClick("Hoardmark", "LeftButton")
+check("second Addon Compartment click hides tool window", not ns.tool.window:IsShown())
 
 -- Recovery prompt overlay.
 local prompt = ns.recoveryPrompt
@@ -201,7 +243,12 @@ check(
 	"tool DEFAULT_POS uses keyed placement",
 	ns.tool.DEFAULT_POS.point == "LEFT" and ns.tool.DEFAULT_POS.x == 32 and ns.tool.DEFAULT_POS.y == 0
 )
-ns = client(true, {})
+ns = client(true, { settings = { positions = { minimap = { point = "TOPRIGHT", x = -212, y = -28 } } } })
+check(
+	"legacy minimap screen coords are ignored in favor of Minimap rim orbit",
+	select(2, ns.minimapButton.frame:GetPoint()) == _G.Minimap
+		and math.abs(ns.minimapButton.frame:GetAngle() - 225) < 1e-4
+)
 local cardPos = ns.settings.windowSave("card")
 cardPos.point, cardPos.x, cardPos.y = "CENTER", 111, 222
 ns.cardView.build()
