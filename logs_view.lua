@@ -191,7 +191,7 @@ function view.build(page)
 			view.refresh()
 		end,
 	})
-	page.filterBtn = UIStyle.CreateButton(pane, "Filter: All", 120, view.cycleFilter)
+	page.filterBtn = UIStyle.CreateButton(pane, "Filter: All", 120, view.cycleFilter, { height = 28 })
 	page.archive:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -10, -8)
 	page.live:SetPoint("RIGHT", page.archive, "LEFT", -4, 0)
 	page.filterBtn:SetPoint("RIGHT", page.live, "LEFT", -6, 0)

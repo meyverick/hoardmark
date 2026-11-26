@@ -221,12 +221,28 @@ lrow1:onHot(true)
 check("log row onHot renders full text tooltip", GameTooltip.visible == true and GameTooltip.lines[1] ~= nil)
 lrow1:onHot(false)
 check(
-	"filter button cycles categories and filters rows",
+	"logs toolbar controls share 28u height",
+	lpage.filterBtn:GetHeight() == 28
+		and lpage.filterBtn:GetHeight() == lpage.live:GetHeight()
+		and lpage.live:GetHeight() == lpage.archive:GetHeight()
+)
+check(
+	"filter button cycles categories including longest Filter: Sessions label",
 	(function()
-		local seen = lv.cycleFilter()
-		return seen == "award"
-			and lpage.count.text == "0 Entries"
-			and lv.cycleFilter() == "adjust"
+		local seen1 = lv.cycleFilter()
+		local count1 = lpage.count.text
+		local seen2 = lv.cycleFilter()
+		local count2 = lpage.count.text
+		local seen3 = lv.cycleFilter()
+		local sessionLabel = lpage.filterBtn:GetText()
+		local seen4 = lv.cycleFilter()
+		return seen1 == "award"
+			and count1 == "0 Entries"
+			and seen2 == "adjust"
+			and count2 == "1 Entry"
+			and seen3 == "session"
+			and sessionLabel == "Filter: Sessions"
+			and seen4 == "all"
 			and lpage.count.text == "1 Entry"
 	end)()
 )
