@@ -42,16 +42,21 @@ for _, tier in ipairs(card.TIERS) do
 	check(tier.key .. " is a 28 unit icon", button.width == 28 and button.height == 28)
 	check(tier.key .. " has no text label", button.label == nil and button.text == "")
 	if tier.key == "N" then
-		check("Need art is the round ticket", button.art and button.art.icon and button.art.ring)
-		check("Need ticket is a 20-unit disc", button.art.icon:GetWidth() == 20)
-		check("Need ring is 28 units", button.art.ring:GetWidth() == 28)
-		check("Need accent stays inside 28 units", button.art.accent:GetWidth() == 28)
+		check(
+			"Need art is the round ticket with distinct ftRing",
+			button.art and button.ring and button.ring ~= button.art and button.ring == button.art.ftRing
+		)
+		check("Need ticket is a 20-unit disc", button.art:GetWidth() == 20)
 		check("Need has no native highlight", button.highlight == nil)
 	else
 		check(tier.key .. " has art, highlight and checkmark", button.art and button.highlight and button.check)
 		check(tier.key .. " has no mask or ring", button.mask == nil and button.ring == nil)
 		check(tier.key .. " art keeps the full footprint", button.art.width == 28 and button.art.height == 28)
 	end
+	check(
+		tier.key .. " opts into PadNav disabled focus and activate reason",
+		button.padFocusDisabled == true and type(button.padActivate) == "function"
+	)
 end
 check(
 	"field names for the scenarios",
@@ -65,13 +70,12 @@ do
 	)
 end
 
--- Paint: no draw disables and dims everything; a declaration shows exactly one checkmark.
 -- Paint: no draw disables and dims everything, as one icon plus ring for Need.
 local function needAlpha(button)
-	return button.art.icon.alpha, button.art.ring.alpha
+	return button.art.alpha, button.ring.alpha
 end
 tiers.paint(buttons, card.tierState(nil))
-check("no draw dims every icon", (function()
+check("no draw dims both icon and ftRing", (function()
 	local iconAlpha, ringAlpha = needAlpha(buttons.N)
 	return iconAlpha == 0.4 and ringAlpha == 0.4
 end)() and buttons.N.enabled == false and not buttons.N.check:IsShown())
@@ -85,13 +89,29 @@ check(
 	"chosen Roll shows the checkmark at full strength",
 	buttons.R.check:IsShown() and buttons.R.art.alpha == 1 and buttons.R.selected
 )
-check("unchosen tiers dim and lock", (function()
-	local iconAlpha = needAlpha(buttons.N)
-	return iconAlpha == 0.4
+check("unchosen tiers dim and lock both icon and ftRing", (function()
+	local iconAlpha, ringAlpha = needAlpha(buttons.N)
+	return iconAlpha == 0.4 and ringAlpha == 0.4
 end)() and buttons.N.enabled == false and not buttons.N.check:IsShown())
 d.myTier = nil
 tiers.paint(buttons, card.tierState(d))
-check("open undeclared enables Need at full strength", buttons.N.enabled and needAlpha(buttons.N) == 1)
+check(
+	"open undeclared enables Need at full strength",
+	(function()
+		local iconAlpha, ringAlpha = needAlpha(buttons.N)
+		return buttons.N.enabled and iconAlpha == 1 and ringAlpha == 1
+	end)()
+)
+buttons.N:GetScript("OnEnter")(buttons.N)
+check(
+	"hovering enabled Need tints ftRing to goldHighlight (not white)",
+	buttons.N.ring.vr == ns.UIStyle.T.goldHighlight[1] and buttons.N.ring.vb == ns.UIStyle.T.goldHighlight[3]
+)
+buttons.N:GetScript("OnLeave")(buttons.N)
+check(
+	"leaving enabled Need restores ftRing to bronze4",
+	buttons.N.ring.vr == ns.UIStyle.T.bronze4[1] and buttons.N.ring.vb == ns.UIStyle.T.bronze4[3]
+)
 check(
 	"an unrestricted item disables Greed with the Roll pointer",
 	buttons.G.enabled == false and buttons.G.reason:find("use Roll", 1, true) ~= nil and buttons.G.art.alpha == 0.4
@@ -106,13 +126,15 @@ check(
 )
 check("Roll and Pass stay open then", buttons.R.enabled and buttons.X.enabled)
 
--- Tooltip placement clears the legend plate.
+-- Tooltip placement clears the vote overlay.
 local tipStrip = CreateFrame("Frame", nil, UIParent)
-tipStrip.legendPlate = CreateFrame("Frame", nil, tipStrip)
+tipStrip.GetCenter = function()
+	return 960, 900
+end
 local tip = tiers.tipPlacement(tipStrip)
 check(
-	"tooltip placement clears the legend plate",
-	tip.point == "TOP" and tip.relativePoint == "BOTTOM" and tip.y == -(ns.cardShell.legendDepth() + 10)
+	"tooltip placement clears the vote overlay",
+	tip.point == "TOP" and tip.relativePoint == "BOTTOM" and tip.y == -10
 )
 
 -- Every tier names itself in its tooltip.

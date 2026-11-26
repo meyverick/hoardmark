@@ -48,10 +48,10 @@ local function refreshHeader()
 end
 
 local function addText(parent, variant, color, y, text)
-	local fs = UIStyle.Text(parent, variant, color)
+	local fs = UIStyle.Text(parent, variant, "LEFT")
+	fs:SetTextColor(UIStyle.Color(color))
 	fs:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, y)
 	fs:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, y)
-	fs:SetJustifyH("LEFT")
 	if text then
 		fs:SetText(text)
 	end
@@ -90,7 +90,7 @@ function insp.layout()
 	local halfW = math.floor((w - GAP) / 2)
 	place(insp.ipDown, halfW, insp.pane, PAD, -48)
 	place(insp.ipUp, halfW, insp.pane, PAD + halfW + GAP, -48)
-	insp.stepRow:SetWidth(w)
+	insp.stepRow:SetWidth(math.max(180, w - 44))
 	place(insp.newSession, w, insp.idleWrap, 0, -78)
 	place(insp.import, halfW, insp.idleWrap, 0, -138)
 	place(insp.export, halfW, insp.idleWrap, halfW + GAP, -138)
@@ -110,7 +110,7 @@ function insp.sync(opts)
 	insp.ipDown:SetEnabled(canEdit and target ~= nil)
 	insp.ipUp:SetEnabled(canEdit and target ~= nil)
 	insp.stepRow:SetEnabled(canEdit)
-	insp.stepRow.value:SetText(tostring(ns.mut.getStep()))
+	insp.stepRow:Refresh()
 	local loading = ns.session and ns.session.loading == true
 	insp.newSession:SetEnabled(canEdit)
 	insp.import:SetEnabled(host and not loading)
@@ -126,19 +126,6 @@ function insp.sync(opts)
 	if C().pending then
 		C().syncButton()
 	end
-end
-
-function insp.zones()
-	local z = {
-		{ name = "adjust", controls = { insp.ipDown, insp.ipUp }, columns = 2 },
-		{ name = "step", controls = { insp.stepRow }, columns = 1 },
-	}
-	if C().pending then
-		return C().zones(z)
-	end
-	z[#z + 1] = { name = "session", controls = { insp.newSession }, columns = 1 }
-	z[#z + 1] = { name = "io", controls = { insp.import, insp.export }, columns = 2 }
-	return z
 end
 
 local IDLE_ACTIONS = {
@@ -170,14 +157,14 @@ end
 
 function insp.build(pane, page, opts)
 	insp.pane, insp.page = pane, page
-	insp.title = UIStyle.Text(pane, "body", "voice")
+	insp.title = UIStyle.Text(pane, "body", "LEFT")
+	insp.title:SetTextColor(UIStyle.Color("titleYellow"))
 	insp.title:SetPoint("TOPLEFT", pane, "TOPLEFT", PAD, -PAD)
 	insp.title:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -PAD, -PAD)
-	insp.title:SetJustifyH("LEFT")
-	insp.summary = UIStyle.Text(pane, "small", "dim")
+	insp.summary = UIStyle.Text(pane, "small", "LEFT")
+	insp.summary:SetTextColor(UIStyle.Color("dim"))
 	insp.summary:SetPoint("TOPLEFT", pane, "TOPLEFT", PAD, -28)
 	insp.summary:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -PAD, -28)
-	insp.summary:SetJustifyH("LEFT")
 	for _, s in ipairs({
 		{ "ipDown", "-IP", -1 },
 		{ "ipUp", "+IP", 1 },
@@ -190,15 +177,24 @@ function insp.build(pane, page, opts)
 			})
 		end)
 	end
-	insp.stepRow = UIStyle.CreateValueRow(pane, "Step", {
-		min = 1,
+	insp.stepLabel = UIStyle.Text(pane, "goldSmall", "LEFT")
+	insp.stepLabel:SetText("Step")
+	insp.stepLabel:SetPoint("TOPLEFT", pane, "TOPLEFT", PAD, -86)
+	insp.stepRow = UIStyle.CreateSlider(pane, {
+		min = 0,
 		max = ns.mut.STEP_MAX,
 		step = 10,
 		big = 50,
+		half = true,
+		format = function(v)
+			return tostring(math.max(1, v))
+		end,
 		get = ns.mut.getStep,
-		set = ns.mut.setStep,
+		set = function(value)
+			ns.mut.setStep(math.max(1, value))
+		end,
 	})
-	insp.stepRow:SetPoint("TOPLEFT", pane, "TOPLEFT", PAD, -82)
+	insp.stepRow:SetPoint("TOPLEFT", pane, "TOPLEFT", PAD + 44, -82)
 	buildIdleWrap(pane)
 	local c = C().build(pane, {
 		onMode = onMode,

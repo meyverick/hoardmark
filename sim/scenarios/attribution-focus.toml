@@ -35,7 +35,7 @@ text = "/hoardmark"
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.rail.settings"
+path = "HoardmarkTool.body.leftBox.nav.settings"
 
 [[steps]]
 action = "advance"

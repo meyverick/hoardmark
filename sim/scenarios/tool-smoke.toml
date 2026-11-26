@@ -40,7 +40,7 @@ name = "standings"
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.rail.logs"
+path = "HoardmarkTool.body.leftBox.nav.logs"
 
 [[steps]]
 action = "advance"
@@ -54,7 +54,7 @@ name = "logs"
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.rail.create"
+path = "HoardmarkTool.body.leftBox.nav.create"
 
 [[steps]]
 action = "advance"
@@ -68,7 +68,7 @@ name = "create"
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.rail.config"
+path = "HoardmarkTool.body.leftBox.nav.config"
 
 [[steps]]
 action = "advance"
@@ -82,7 +82,7 @@ name = "config"
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.rail.settings"
+path = "HoardmarkTool.body.leftBox.nav.settings"
 
 [[steps]]
 action = "advance"

@@ -12,7 +12,6 @@ local confirm = {
 	amountValue = ns.mut.STEP_DEFAULT,
 	wrap = nil,
 	pane = nil,
-	backFn = nil,
 	onMode = nil,
 	onCommit = nil,
 	onCancel = nil,
@@ -27,31 +26,6 @@ local function trim(text)
 	return (text or ""):match("^%s*(.-)%s*$")
 end
 
-local function clearBackStep()
-	local fm, fn = ns.toolfocus and ns.toolfocus.fm, confirm.backFn
-	confirm.backFn = nil
-	if not (fm and fn and fm.backs) then
-		return
-	end
-	for i = #fm.backs, 1, -1 do
-		if fm.backs[i] == fn then
-			table.remove(fm.backs, i)
-		end
-	end
-end
-
-local function pushBackStep()
-	local fm = ns.toolfocus and ns.toolfocus.fm
-	if not (fm and fm.PushBack) or confirm.backFn then
-		return
-	end
-	local fn = function()
-		confirm.cancel()
-	end
-	confirm.backFn = fn
-	fm:PushBack(fn)
-end
-
 local function place(frame, width, anchor, x, y)
 	frame:SetWidth(width)
 	frame:ClearAllPoints()
@@ -63,7 +37,7 @@ function confirm.syncButton()
 		return
 	end
 	local text = confirm.reason:GetText() or ""
-	local locked = ns.mut.drawOpen() or (UIStyle.Locked and UIStyle.Locked())
+	local locked = ns.mut.drawOpen() or (UIStyle.InCombat and UIStyle.InCombat())
 	confirm.apply:SetEnabled(ns.mut.validReason(text) ~= nil and not locked)
 	confirm.err:SetText(#text > ns.mut.REASON_MAX and "Max 80 characters" or "")
 end
@@ -76,15 +50,18 @@ function confirm.layout()
 	local halfW, w3 = math.floor((w - GAP) / 2), math.floor((w - (GAP * 2)) / 3)
 	local showAmt = hasAmount(confirm.pending)
 	local reasonY = showAmt and -34 or 0
-	confirm.amountRow:SetWidth(w)
+	confirm.amountLabel:SetShown(showAmt)
+	confirm.amountRow:SetWidth(math.max(180, w - 58))
 	confirm.amountRow:SetShown(showAmt)
 	place(confirm.reason, w, confirm.wrap, 0, reasonY)
 	for i = 1, #ns.mut.PRESETS do
 		place(confirm["preset" .. i], w3, confirm.wrap, (i - 1) * (w3 + GAP), reasonY - 34)
 	end
 	place(confirm.err, w, confirm.wrap, 0, reasonY - 68)
-	place(confirm.back, halfW, confirm.wrap, 0, reasonY - 88)
+	confirm.apply:SetWidth(halfW)
+	confirm.back:SetWidth(halfW)
 	place(confirm.apply, halfW, confirm.wrap, halfW + GAP, reasonY - 88)
+	ns.tool.alignActions(confirm.apply, confirm.back, GAP)
 end
 
 function confirm.headerLines()
@@ -116,7 +93,7 @@ function confirm.arm(spec)
 	confirm.pending = spec
 	confirm.amountValue = ns.mut.getStep()
 	if confirm.wrap then
-		confirm.amountRow.value:SetText(tostring(confirm.amountValue))
+		confirm.amountRow:Refresh()
 		confirm.reason:SetText(spec.reason or "")
 		confirm.err:SetText("")
 		confirm.layout()
@@ -125,13 +102,12 @@ function confirm.arm(spec)
 	if confirm.onMode then
 		confirm.onMode(true)
 	end
-	pushBackStep()
 	if ns.sound then
 		ns.sound.play("latch")
 	end
 	if ns.toolfocus and ns.tool and ns.tool.active == "standings" then
 		ns.toolfocus.rebuild("standings", false)
-		local target = hasAmount(spec) and confirm.amountRow or confirm.preset1
+		local target = hasAmount(spec) and (confirm.amountRow and confirm.amountRow.holder) or confirm.preset1
 		if target and ns.toolfocus.fm then
 			ns.toolfocus.fm:Focus(target)
 		end
@@ -143,7 +119,6 @@ function confirm.cancel(silent)
 	if not confirm.pending then
 		return false
 	end
-	clearBackStep()
 	confirm.pending = nil
 	if confirm.wrap then
 		confirm.reason:SetText("")
@@ -179,7 +154,6 @@ function confirm.applyPending()
 		end
 		return false, why
 	end
-	clearBackStep()
 	confirm.pending = nil
 	if confirm.wrap then
 		confirm.reason:SetText("")
@@ -206,20 +180,6 @@ function confirm.pickPreset(preset)
 	end
 end
 
-function confirm.zones(z)
-	if hasAmount(confirm.pending) then
-		z[#z + 1] = { name = "amount", controls = { confirm.amountRow }, columns = 1 }
-	end
-	z[#z + 1] = { name = "reason", controls = { confirm.reason }, columns = 1 }
-	local presets = {}
-	for i = 1, #ns.mut.PRESETS do
-		presets[#presets + 1] = confirm["preset" .. i]
-	end
-	z[#z + 1] = { name = "presets", controls = presets, columns = #presets }
-	z[#z + 1] = { name = "confirm", controls = { confirm.back, confirm.apply }, columns = 2 }
-	return z
-end
-
 function confirm.build(pane, opts)
 	confirm.pane = pane
 	confirm.onMode = opts and opts.onMode
@@ -230,19 +190,26 @@ function confirm.build(pane, opts)
 	wrap:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", -PAD, PAD)
 	wrap:Hide()
 	confirm.wrap = wrap
-	confirm.amountRow = UIStyle.CreateValueRow(wrap, "Amount", {
-		min = 1,
+	confirm.amountLabel = UIStyle.Text(wrap, "goldSmall", "LEFT")
+	confirm.amountLabel:SetText("Amount")
+	confirm.amountLabel:SetPoint("TOPLEFT", wrap, "TOPLEFT", 0, -4)
+	confirm.amountRow = UIStyle.CreateSlider(wrap, {
+		min = 0,
 		max = ns.mut.AMOUNT_MAX,
 		step = 10,
 		big = 50,
+		half = true,
+		format = function(v)
+			return tostring(math.max(1, v))
+		end,
 		get = function()
 			return confirm.amountValue
 		end,
 		set = function(value)
-			confirm.amountValue = value
+			confirm.amountValue = math.max(1, value)
 		end,
 	})
-	confirm.amountRow:SetPoint("TOPLEFT", wrap, "TOPLEFT", 0, 0)
+	confirm.amountRow:SetPoint("TOPLEFT", wrap, "TOPLEFT", 58, 0)
 	-- keyboard-task: mandatory ledger adjustment reason (all presets work by controller alone)
 	confirm.reason = UIStyle.CreateTextField(wrap, 280, {
 		placeholder = "Reason (1-80 characters)",
@@ -254,8 +221,8 @@ function confirm.build(pane, opts)
 			confirm.pickPreset(preset)
 		end)
 	end
-	confirm.err = UIStyle.Text(wrap, "small", "bad")
-	confirm.err:SetJustifyH("LEFT")
+	confirm.err = UIStyle.Text(wrap, "small", "LEFT")
+	confirm.err:SetTextColor(UIStyle.Color("bad"))
 	confirm.back = UIStyle.CreateButton(wrap, "Cancel", 120, function()
 		confirm.cancel()
 	end)

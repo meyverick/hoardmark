@@ -19,7 +19,7 @@ The addon loads on World of Warcraft: Forever only.
 
 1. Make yourself Master Looter (the group's loot method must be Master Loot).
 2. Type `/hoardmark` or click the **Hoardmark Beacon**. The tool window opens on **Standings** (host split view with sortable table on the left and the **Inspector** on the right).
-3. Open **Settings** if you want to pin a circadian palette (`Auto`, `Dawn`, `Day`, `Dusk`, or `Night`), adjust **HUD Scale** (`70%..150%`, `150%` controller default / `9px` floor), or set a **TV Safe Margin**.
+3. Open **Settings** if you want to adjust **HUD Scale (%)** (`70%..150%`, `9px` readable text floor) or set a **TV Safe Margin** (`Off`, `Action 3.5%`, `Title 5%`).
 4. Open a loot window, switch to the **Create** tab, and click a row in the loot list to socket an item.
 5. Optionally edit the item filter that says who can use it: class chips (and spec chips when the client lists specs), profession chips, a collectible choice, a recipe switch for recipe items, and a 42-character note. Every item starts from a shipped default; your edits become an override that replaces it whole, and **Forget** on the Config tab restores the default. An item with no rule is open to everyone: Need stays open and Greed is off.
 6. Press **Start**, or **Queue Roll** several items and press **Start Queue**. `Start` stays locked with a named reason unless the queue is non-empty and every member is out of combat and connected.
@@ -27,7 +27,7 @@ The addon loads on World of Warcraft: Forever only.
 
 ## Your first vote (everyone else)
 
-A compact vote strip appears at the top-right when the Master Looter starts a draw. Click a tier icon: the ticket in the ring is **Need**, the coin is **Greed**, the dice is **Roll**, and the red circle is **Pass**; hover any icon for its name and, when it is dimmed, the test you failed. Your vote is sent privately to the Master Looter and locks once acknowledged. On a controller, step in from the legend below the strip, walk the two-by-two icon grid with the stick or D-pad, and press the bottom face button (`PAD1`) to vote. `PAD2` or `Escape` only releases focus while the strip stays up for mouse voting. Seals are automatic and final.
+A compact dark chamfered bronze vote overlay appears at the top-right when the Master Looter starts a draw. Click a tier icon: the ticket in the bronze ring is **Need**, the coin is **Greed**, the dice is **Roll**, and the red circle is **Pass**; hover or focus any icon for its name and, when it is dimmed, the test you failed. Your vote is sent privately to the Master Looter and locks once acknowledged. On a controller, step into the overlay, walk the two-by-two icon grid with the D-pad (`PadNav` shows top-left glyph hints in Gamepad UI), and press `PAD1` to vote (or read a disabled tier's reason). `PAD2` or `Escape` only releases focus while the overlay stays up for mouse voting. Seals are automatic and final.
 
 | Tier | Meaning |
 | --- | --- |

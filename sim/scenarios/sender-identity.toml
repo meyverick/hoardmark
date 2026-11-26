@@ -54,7 +54,7 @@ text = "/hoardmark"
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.rail.create"
+path = "HoardmarkTool.body.leftBox.nav.create"
 
 [[steps]]
 action = "slash"
@@ -130,7 +130,7 @@ text = "/hoardmark"
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.rail.logs"
+path = "HoardmarkTool.body.leftBox.nav.logs"
 
 [[steps]]
 action = "advance"

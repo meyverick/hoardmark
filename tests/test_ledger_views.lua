@@ -39,28 +39,24 @@ check(
 		and spage.colHittickets ~= nil
 		and spage.colHitilvl ~= nil
 )
-spage.colHitip:SetHot(true)
+spage.colHitip:GetScript("OnEnter")(spage.colHitip)
 check(
 	"IP header explains competition charge on focus",
 	GameTooltip.lines[1] == "Item Points" and (GameTooltip.lines[2] or ""):find("competition", 1, true) ~= nil
 )
-spage.colHitip:SetHot(false)
-spage.colHittickets:SetHot(true)
+spage.colHitip:GetScript("OnLeave")(spage.colHitip)
+spage.colHittickets:GetScript("OnEnter")(spage.colHittickets)
 check(
 	"Tickets header explains halving rule on focus",
 	GameTooltip.lines[1] == "Need Tickets" and (GameTooltip.lines[2] or ""):find("50 IP halves", 1, true) ~= nil
 )
-spage.colHittickets:SetHot(false)
+spage.colHittickets:GetScript("OnLeave")(spage.colHittickets)
 local srow1 = spage.list:RowForIndex(1)
 local pickedTarget = srow1.target
 srow1:Click()
 check("row click selects the focused raider", sv.selectedTarget == pickedTarget)
 local pickedRow = spage.list:RowForIndex(1)
-check("selected standings row shows yellow wash", pickedRow.sel ~= nil and pickedRow.sel:IsShown())
-check(
-	"selected standings wash is Forever yellow atlas",
-	pickedRow.sel.atlas == "groupfinder-highlightbar-yellow" and pickedRow.sel:GetBlendMode() == "ADD"
-)
+check("selected standings row shows highlight", pickedRow.sel ~= nil and pickedRow.sel:IsShown())
 check("selected standings row shows mark", pickedRow.mark ~= nil and pickedRow.mark:IsShown())
 local srow2 = spage.list:RowForIndex(2)
 srow2:Click()
@@ -72,12 +68,34 @@ spage.list:RowForIndex(1):Click()
 check("selection restored to first row for inspector", sv.selectedTarget == pickedTarget)
 insp.ipUp:Click()
 check(
-	"inspector +IP arms inline confirmation without leaving standings",
+	"inspector +IP arms inline confirmation without leaving standings and focuses amount holder",
 	tool.active == "standings"
 		and ns.standingsConfirm.wrap:IsShown()
 		and ns.standingsConfirm.pending.target == pickedTarget
 		and ns.standingsConfirm.pending.delta == 1
+		and ns.toolfocus.fm:Current() == insp.amount.holder
 )
+check(
+	"standings header title and inspector title wear titleYellow (not white fallback)",
+	spage.header.title.colour[1] == ns.UIStyle.T.titleYellow[1]
+		and spage.header.title.colour[3] == ns.UIStyle.T.titleYellow[3]
+		and insp.title.colour[1] == ns.UIStyle.T.titleYellow[1]
+		and insp.title.colour[3] == ns.UIStyle.T.titleYellow[3]
+)
+do
+	local errs = 0
+	local oldErr = _G.UIErrorsFrame
+	_G.UIErrorsFrame = {
+		AddMessage = function()
+			errs = errs + 1
+		end,
+	}
+	S.combat = true
+	ns.standingsConfirm.syncButton()
+	S.combat = false
+	_G.UIErrorsFrame = oldErr
+	check("standingsConfirm.syncButton in combat never spams UIErrorsFrame", errs == 0)
+end
 insp.preset1:Click()
 insp.confirm:Click()
 check(
@@ -99,8 +117,13 @@ check(
 	"new session zeroes balances and updates session start",
 	ns.session.row(pickedTarget).ip == 0 and ns.session.sessionStart() == 7200
 )
-insp.stepRow:Step(1)
+insp.stepRow.inc:Click()
 check("step stepper", ns.mut.getStep() == 110)
+insp.stepRow.slider:SetValue(0)
+check(
+	"step slider at minimum displays 1 (not 0) and stores 1",
+	insp.stepRow.valueText.text == "1" and ns.mut.getStep() == 1
+)
 ns.mut.setStep(100)
 insp.export:Click()
 check("export opens the inline envelope sub-page", tool.active == "envelope" and ns.iowindow.window:IsShown())
@@ -112,33 +135,14 @@ check(
 	insp.lock.text:find("locked", 1, true) ~= nil and insp.newSession.enabled == false and insp.ipUp.enabled == false
 )
 ns.draw.clear()
-check(
-	"standings zones: sort dropdowns, header tips, scroll rows, adjust, step, session, io",
-	(function()
-		local zones = sv.zones()
-		return #zones == 7
-			and zones[1].columns == 4
-			and zones[2].columns == 3
-			and zones[3].columns == 1
-			and zones[4].columns == 2
-			and zones[5].columns == 1
-			and zones[6].columns == 1
-			and zones[7].columns == 2
-	end)()
-)
 S.lootMethod = { 2, 1, nil }
 sv.refresh()
 check(
-	"non-host collapses to 1-pane standings without inspector panes",
-	spage.leftPane.shown == false and spage.rightPane.shown == false and #sv.zones() == 3
+	"non-host expands left standings pane and hides right inspector pane",
+	spage.leftPane:IsShown() and not spage.rightPane:IsShown()
 )
-check("non-host legend is empty", #sv.legend() == 0)
 S.lootMethod = { 2, 0, nil }
 sv.refresh()
-check(
-	"host legend names stepping, scroll, and sync",
-	#sv.legend() == 2 and sv.legend()[2].verb == "Sync, Verify selected"
-)
 S.combat = true
 local sentBefore = #S.sent
 spage.syncBtn:Click()
@@ -161,13 +165,18 @@ check("empty log text", lpage.count.text == "0 Entries" and lpage.empty.text == 
 lpage.archive:Click()
 check(
 	"archive empty text",
-	lpage.empty.text:find("No archived history", 1, true) ~= nil and lpage.archive.enabled == false
+	lpage.empty.text:find("No archived history", 1, true) ~= nil and lpage.archive.isSelected == true
 )
 ns.logs.setHistory({
 	{ epoch = 1, seq = 1, category = "award", target = "Bob-Realm", delta = "+5 IP", reason = "x", actor = "Me-Realm" },
 })
 lv.refresh()
 check("archive rows show history", lpage.count.text == "1 Entry")
+local arow1 = lpage.list:RowForIndex(1)
+check(
+	"award log entry wears titleYellow (not white fallback)",
+	arow1.text.colour[1] == ns.UIStyle.T.titleYellow[1] and arow1.text.colour[3] == ns.UIStyle.T.titleYellow[3]
+)
 lpage.live:Click()
 ns.logs.append({
 	epoch = 1,
@@ -185,37 +194,17 @@ S.cursorX, S.cursorY = (S.cursorX or 0) + 10, (S.cursorY or 0) + 10
 local lrow1 = lpage.list:RowForIndex(1)
 lrow1.scripts.OnEnter(lrow1)
 check("log tooltip shows the detail", GameTooltip.lines[2]:find("1:1", 1, true) ~= nil)
-check("logs zones", #lv.zones() == 2 and lv.default() ~= nil)
+check("logs list populates rows", #lpage.list.items > 0 and lpage.list:RowForIndex(1) ~= nil)
 check("logs list is hover-only", lpage.list.selectable == false)
 local logCursor = lpage.list:GetSelectedIndex()
 lrow1:Click()
 check("log row click moves no cursor", lpage.list:GetSelectedIndex() == logCursor)
 lpage.list:SelectIndex(1)
 check("direct select is a no-op on logs", lpage.list:GetSelectedIndex() == logCursor)
-lpage.list.focusProxy:Click()
-check("log proxy activation keeps focus without selecting", lpage.list:GetSelectedIndex() == logCursor)
 check("log rows carry no selected overlay", lrow1.sel == nil and lrow1.mark == nil)
--- Logs Filter is controller-only so mouse mode never renders a blank key gap.
-local logFm = ns.toolfocus.managers.logs
-check("logs PAD3 Filter is padOnly", logFm.binds["PAD3"] ~= nil and logFm.binds["PAD3"].padOnly == true)
--- Focusing the non-selectable log list omits PAD1 Select from the footer legend.
-ns.toolfocus.rebuild("logs")
-local lfm = ns.toolfocus.fm
-lfm:Focus(lpage.list.focusProxy)
-local entries = ns.toolfocus.legendEntries()
-local hasSelect = false
-for _, e in ipairs(entries) do
-	if e.button == "PAD1" then
-		hasSelect = true
-	end
-end
-check("logs focus omits PAD1 Select", hasSelect == false)
-lrow1:SetHot(true)
-for _ = 1, 8 do
-	S.advance(0.05)
-end
-check("log hover wash still eases in", (lrow1.highlight.va or 0) > 0.5)
-lrow1:SetHot(false)
+lrow1:onHot(true)
+check("log row onHot renders full text tooltip", GameTooltip.visible == true and GameTooltip.lines[1] ~= nil)
+lrow1:onHot(false)
 check(
 	"filter button cycles categories and filters rows",
 	(function()
@@ -245,29 +234,6 @@ for index = 1, 40 do
 end
 lv.refresh()
 check("long list holds all 41 entries in ScrollList", #lpage.list.items == 41)
-local fm = ns.toolfocus.managers.logs
-ns.toolfocus.rebuild("logs")
-fm:Open()
-fm:Focus(lpage.list.focusProxy)
-fm:Move(0, -1)
-check("controller Down steps log ScrollList cursor", lpage.list:GetSelectedIndex() == 2)
-fm:Move(0, 1)
-check("controller Up steps log ScrollList cursor back", lpage.list:GetSelectedIndex() == 1)
--- Keyboard focus washes a log row like hover, with marker, and selects nothing.
-do
-	local kbfm = ns.toolfocus.managers.logs
-	local kbCursor = lpage.list:GetSelectedIndex()
-	kbfm.keyDriven = true
-	kbfm:Focus(lpage.list.focusProxy)
-	local kbRow = lpage.list:RowForIndex(lpage.list:GetSelectedIndex())
-	for _ = 1, 8 do
-		S.advance(0.05)
-	end
-	check(kbRow and kbRow.isHot == true, "keyboard focus hots a log row")
-	check(kbRow and (kbRow.highlight.va or 0) > 0.5, "keyboard focus washes a log row like hover")
-	check(kbfm.marker:IsShown(), "keyboard focus shows the marker on logs")
-	check(lpage.list:GetSelectedIndex() == kbCursor, "keyboard focus keeps logs unselected")
-end
 
 print = S.realPrint
 io.write("test_ledger_views ok\n")

@@ -1,6 +1,5 @@
--- minimap.lua -- movable Blizzard 1.60.1 Minimap beacon (HoardmarkBeacon): native
--- UI-HUD-Minimap-Frame-Cycle ring chrome (with ring.tga fallback), masked icon, 60ms tactile
--- press, single 300ms glow.tga swell on collapsed draw, 0.25 combat mute, and frame.onHot tooltips.
+-- minimap.lua -- movable Blizzard 1.60.1 Minimap beacon (HoardmarkBeacon): FlareUI RingIcon
+-- chrome, masked icon, single UIStyle.Flash pulse on collapsed draw, 0.25 combat mute, and frame.onHot tooltips.
 
 local ns = _G.Hoardmark
 local UIStyle = ns.UIStyle
@@ -12,7 +11,7 @@ local button = {
 }
 ns.minimapButton = button
 
-local SIZE, GLOW = 34, 50
+local SIZE = 34
 
 function button.tooltipLines()
 	local shown = ns.tool.window and ns.tool.window:IsShown() and not ns.tool.window.dismissing
@@ -26,29 +25,19 @@ function button.tooltipLines()
 	return lines
 end
 
--- Single eased 300ms glow swell on collapsed draw (zero looping BOUNCE pulse).
 function button.setCollapsed(value)
 	button.collapsed = value == true
 	local frame = button.frame
 	if not frame then
 		return
 	end
-	local glow = frame.glow
 	if button.collapsed then
-		glow:Show()
-		UIStyle.TweenValue(glow, "swell", 0, 1, 0.3, function(p)
-			local peak = p < 0.5 and (p * 2 * 0.9) or (0.9 - (p - 0.5) * 2 * 0.45)
-			glow:SetAlpha(peak)
-		end)
-	else
-		UIStyle.StopTween(glow, "swell")
-		UIStyle.TweenValue(glow, "swell", glow:GetAlpha() or 0, 0, UIStyle.MOTION.hoverOut, function(a)
-			glow:SetAlpha(a)
-		end, function()
-			if not button.collapsed then
-				glow:Hide()
-			end
-		end)
+		if frame.glow then
+			frame.glow:Show()
+		end
+		UIStyle.Flash(frame)
+	elseif frame.glow then
+		frame.glow:Hide()
 	end
 	if frame.isHot and frame.onHot then
 		frame:onHot(true)
@@ -59,7 +48,10 @@ function button.place()
 	if not button.frame then
 		return
 	end
-	UIStyle.Place(button.frame, ns.settings.windowSave("minimap"), button.DEFAULT_POS)
+	local save = ns.settings.windowSave("minimap")
+	local pos = (save and save.point and save) or button.DEFAULT_POS
+	button.frame:ClearAllPoints()
+	button.frame:SetPoint(pos.point or "TOPRIGHT", UIParent, pos.point or "TOPRIGHT", pos.x or -212, pos.y or -28)
 end
 
 function button.init()
@@ -70,44 +62,50 @@ function button.init()
 	frame:SetSize(SIZE, SIZE)
 	frame:SetFrameStrata("MEDIUM")
 
-	local round = UIStyle.RoundIcon(frame, {
-		texture = "Interface\\AddOns\\Hoardmark\\media\\icon.tga",
-		coords = { 0.08, 0.92, 0.08, 0.92 },
-		disc = 22,
-		ring = 44,
-		accent = 36,
-		tint = "accent",
-	})
-	frame.round = round
-	frame.icon = round.icon
-	frame.mask = round.mask
-	frame.ring = round.ring
-	frame.ringAccent = round.accent
-	frame.glow = UIStyle.Tex(frame, "glow.tga", "accent", 0, "OVERLAY", 3)
-	frame.glow:SetSize(GLOW, GLOW)
-	frame.glow:SetPoint("CENTER", frame, "CENTER", 0, 0)
-	frame.glow:Hide()
-	local hoverGlow = UIStyle.Tex(frame, "glow.tga", "focus", 0, "HIGHLIGHT")
-	hoverGlow:SetSize(SIZE + 10, SIZE + 10)
-	hoverGlow:SetPoint("CENTER", frame, "CENTER", 0, 0)
-	frame.hoverGlow = hoverGlow
+	local icon = frame:CreateTexture(nil, "ARTWORK")
+	icon:SetSize(22, 22)
+	icon:SetPoint("CENTER", frame, "CENTER", 0, 0)
+	icon:SetTexture("Interface\\AddOns\\Hoardmark\\media\\icon.tga")
+	icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	UIStyle.RingIcon(icon, frame, { tint = "bronze4" })
+	frame.icon = icon
+	frame.ring = icon.ftRing
 
-	UIStyle.Interactive(frame, function(self, hot)
-		round:SetHot(hot)
-		if not round.nativeRing then
-			local r1, g1, b1 = UIStyle.Color("edge")
-			local r2, g2, b2 = UIStyle.Color("accent")
-			self.ring:SetVertexColor(r1 + (r2 - r1) * hot, g1 + (g2 - g1) * hot, b1 + (b2 - b1) * hot, 0.9)
+	local glow = frame:CreateTexture(nil, "OVERLAY", nil, 3)
+	glow:SetSize(SIZE + 8, SIZE + 8)
+	glow:SetPoint("CENTER", frame, "CENTER", 0, 0)
+	glow:SetAtlas("UI-HUD-Minimap-Frame-Cycle", false)
+	glow:SetVertexColor(UIStyle.Color("goldHighlight"))
+	glow:SetBlendMode("ADD")
+	glow:Hide()
+	frame.glow = glow
+
+	frame:SetScript("OnEnter", function(self)
+		self.isHot = true
+		if self.ring and self.ring.SetVertexColor then
+			self.ring:SetVertexColor(UIStyle.Color("goldHighlight"))
 		end
-		-- snap-ok: driven by eased UIStyle.Interactive hot value
-		self.hoverGlow:SetAlpha(hot * 0.45)
+		if self.onHot then
+			self:onHot(true)
+		end
 	end)
-	UIStyle.Pressable(frame, round)
+	frame:SetScript("OnLeave", function(self)
+		self.isHot = false
+		if self.ring and self.ring.SetVertexColor then
+			self.ring:SetVertexColor(UIStyle.Color("bronze4"))
+		end
+		if self.onHot then
+			self:onHot(false)
+		end
+	end)
 	ns.tooltips.bind(frame, function(self)
 		ns.tooltips.beacon(self, button.tooltipLines())
 	end)
 	frame:HookScript("OnHide", function(self)
-		self:SetHot(false)
+		self.isHot = false
+		if self.onHot then
+			self:onHot(false)
+		end
 	end)
 	frame:SetScript("OnClick", function()
 		ns.tool.toggle()
@@ -117,10 +115,11 @@ function button.init()
 		end
 	end)
 	local save = ns.settings.windowSave("minimap")
-	UIStyle.Scalable(frame, save)
+	UIStyle.FitToScreen(frame, SIZE, SIZE, save)
 	UIStyle.MakeMovable(frame, frame, save, button.DEFAULT_POS)
 	UIStyle.Watch(frame, false)
 	button.frame = frame
+	button.place()
 end
 
 ns.on("PLAYER_LOGIN", button.init)

@@ -194,8 +194,11 @@ function rows.buildRow(row)
 	row.name:SetJustifyH("LEFT")
 	row.name:SetWordWrap(false)
 	for _, col in ipairs(rows.COLUMNS) do
-		row[col.key] = UIStyle.Number(row, col.width, col.key == "tickets" and "voice" or "text")
-		row[col.key]:SetPoint("RIGHT", row, "RIGHT", -col.offset, 0)
+		local num = UIStyle.Text(row, "number", "RIGHT")
+		num:SetWidth(col.width)
+		num:SetTextColor(UIStyle.Color(col.key == "tickets" and "titleYellow" or "text"))
+		num:SetPoint("RIGHT", row, "RIGHT", -col.offset, 0)
+		row[col.key] = num
 	end
 	row.waitMark = row:CreateTexture(nil, "OVERLAY")
 	row.waitMark:SetSize(16, 16)
@@ -269,25 +272,21 @@ function rows.bindRow(row, item, _selectedTarget, rowWidth)
 		row.roleIcon:Hide()
 	end
 	local UIStyle = ns.UIStyle
-	local room = rows.nameRoom(rowWidth or row:GetWidth() or 320)
+	local actualW = row.GetWidth and row:GetWidth()
+	local w = (actualW and actualW > 40) and math.min(rowWidth or actualW, actualW) or (rowWidth or 320)
+	local room = rows.nameRoom(w)
 	row.name:SetWidth(room)
 	clipName(row.name, rows.displayName(item.name), room)
 	row.name:SetTextColor(UIStyle.Class(class))
 	row.ip:SetText(tostring(item.ip))
 	row.tickets:SetText(tostring(item.tickets))
-	if row.ResultBG then
-		row.ResultBG:Show()
-	end
-	if row.Highlight then
-		row.Highlight:Show()
-	end
 end
 
 function rows.buildHeaderLabel(header, col)
-	local label = ns.UIStyle.Text(header, "small", "dim")
+	local label = ns.UIStyle.Text(header, "small", "CENTER")
+	label:SetTextColor(ns.UIStyle.Color("dim"))
 	label:SetWidth(col.width)
 	label:SetPoint("RIGHT", header, "RIGHT", -col.offset, 0)
-	label:SetJustifyH("CENTER")
 	label:SetText(col.label)
 	return label
 end

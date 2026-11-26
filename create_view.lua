@@ -1,6 +1,6 @@
--- create_view.lua -- Track B split Vote Creation tab: left InsetFrameTemplate pane holding
--- WowScrollBoxList Open Loot + Roll Queue + Clear Queue; right InsetFrameTemplate pane holding
--- rarity item socket, Class:Spec (with class icons) and Profession tagpanel, ForeverDB link, and
+-- create_view.lua -- FlareUI split Vote Creation tab: left dark bronze pane holding
+-- WowScrollBoxList Open Loot + Roll Queue + Clear Queue; right dark bronze pane holding
+-- rarity item socket, Class:Spec (with class icons) and Profession tagpanel, and
 -- Queue / Start controls.
 
 local ns = _G.Hoardmark
@@ -123,7 +123,6 @@ function view.build(page)
 
 	page.lootList, page.lootLabel, page.lootEmpty =
 		ns.createRows.makeList(left, "Open Loot", "Open loot or pick an item up.", {
-			blizzardRow = true,
 			buildRow = ns.createRows.buildLoot,
 			isSelected = function(entry)
 				return ns.createRows.isPicked(entry, view.socketed)
@@ -144,7 +143,6 @@ function view.build(page)
 
 	page.queueList, page.queueLabel, page.queueEmpty =
 		ns.createRows.makeList(left, "Roll queue (0 queued)", "The queue is empty.", {
-			blizzardRow = true,
 			isSelected = function(entry)
 				return ns.createRows.isPicked(entry, view.socketed)
 			end,
@@ -207,10 +205,10 @@ function view.build(page)
 		return self.tags:GetNote()
 	end
 
-	page.lock = UIStyle.Text(right, "small", "bad")
+	page.lock = UIStyle.Text(right, "small", "RIGHT")
+	page.lock:SetTextColor(UIStyle.Color("bad"))
 	page.lock:SetPoint("TOPLEFT", page.tags, "BOTTOMLEFT", 0, -6)
 	page.lock:SetPoint("TOPRIGHT", page.tags, "BOTTOMRIGHT", 0, -6)
-	page.lock:SetJustifyH("RIGHT")
 	page.lock:SetWordWrap(false)
 
 	page.start = UIStyle.CreateButton(right, "Start", START_MIN, function()
@@ -220,9 +218,14 @@ function view.build(page)
 	page.enqueue = UIStyle.CreateButton(right, "Queue Roll", 94, function()
 		say(select(2, view.queueRoll()))
 	end)
-	page.start:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -10, 8)
-	ns.tool.alignActions(page.start, page.enqueue)
-	UIStyle.FitButton(page.start, START_MIN, START_MAX)
+	UIStyle.ActionRow(right, page.start, page.enqueue, {
+		gap = UIStyle.Size("gap"),
+		right = -10,
+		bottom = 8,
+		height = UIStyle.Size("target"),
+		minWidth = START_MIN,
+		maxWidth = START_MAX,
+	})
 	layoutCreate(page)
 
 	ns.lootintake.onReady = function(item)
@@ -257,17 +260,8 @@ function view.refresh()
 	)
 
 	local queue = ns.queue.list()
-	local grew = #queue > (view.lastQueueCount or 0)
 	view.lastQueueCount = #queue
 	page.queueList:SetItems(queue, true)
-	if grew then
-		local newest = page.queueList:RowForIndex(#queue)
-		if newest then
-			UIStyle.TweenValue(newest, "enter", 0, 1, UIStyle.MOTION.open, function(a)
-				newest:SetAlpha(a)
-			end)
-		end
-	end
 	page.queueEmpty:SetShown(#queue == 0)
 	page.queueLabel:SetText("Roll queue (" .. #queue .. " queued)")
 

@@ -1,4 +1,5 @@
--- toolwindow_rail.lua -- Track B UI window registry, external LargeSideTabButtonTemplate rail, and dual-inset split helpers.
+-- toolwindow_rail.lua -- FlareUI window registry, split dark-bronze pane builders, and
+-- shared action-row alignment helpers for HoardmarkTool.
 
 local ns = _G.Hoardmark
 local UIStyle = ns.UIStyle
@@ -18,7 +19,7 @@ end
 function ns.ui.hideAll()
 	for _, frame in ipairs(ns.ui.windows) do
 		if frame:IsShown() then
-			UIStyle.Dismiss(frame)
+			frame:Hide()
 		end
 	end
 end
@@ -26,95 +27,27 @@ end
 local railMod = {}
 ns.toolrail = railMod
 
-function railMod.build(window, tabs, tabWidth, onSwitch)
-	local rail = CreateFrame("Frame", nil, window)
-	rail:SetSize(tabWidth, 1)
-	rail:SetPoint("TOPLEFT", window, "TOPRIGHT", -2, -56)
-	rail.buttons, rail.order = {}, {}
-	for _, tab in ipairs(tabs) do
-		local btn = CreateFrame("Frame", nil, rail, "LargeSideTabButtonTemplate")
-		btn.Icon:SetSize(30, 30)
-		btn:SetFillToInterior(true)
-		btn.Icon:SetTexture(tab.icon)
-		btn.Icon:SetTexCoord(0.03125, 0.96875, 0.03125, 0.96875)
-		btn.tooltipText = tab.label
-		btn:SetChecked(false)
-		btn:SetCustomOnMouseUpHandler(function(_, mouseBtn, upInside)
-			if mouseBtn == "LeftButton" and upInside and tab.key ~= rail.active then
-				UIStyle.Play("tab")
-				onSwitch(tab.key)
-			end
-		end)
-		rail[tab.key], rail.buttons[tab.key] = btn, btn
-	end
-	function rail:SetActive(key)
-		self.active = key
-		for k, btn in pairs(self.buttons) do
-			btn:SetChecked(k == key)
-		end
-	end
-	function rail:IndexOf(key)
-		for i, k in ipairs(self.order) do
-			if k == key then
-				return i
-			end
-		end
-		return 1
-	end
-	function rail:Step(dir)
-		local nextKey = self.order[math.max(1, math.min(#self.order, self:IndexOf(self.active) + dir))]
-		if nextKey and nextKey ~= self.active then
-			UIStyle.Play("tab")
-			onSwitch(nextKey)
-		end
-	end
-	return rail
-end
-
-function railMod.sync(window, tabs, isVisible, activeTab)
-	if not window or not window.rail then
-		return
-	end
-	local rail, prev, order = window.rail, nil, {}
-	for _, tab in ipairs(tabs) do
-		local visible, btn = isVisible(tab.key), rail.buttons[tab.key]
-		btn:SetShown(visible)
-		if visible then
-			btn:ClearAllPoints()
-			btn:SetPoint("TOPLEFT", prev or rail, prev and "BOTTOMLEFT" or "TOPLEFT", 0, prev and -2 or 0)
-			prev, order[#order + 1] = btn, tab.key
-		end
-	end
-	rail.order = order
-	rail:SetActive((activeTab and isVisible(activeTab)) and activeTab or order[1])
-end
-
-function railMod.createSplitPanes(page, window)
-	local shell = window and window.shell
-	local nsSlice = shell and type(shell.NineSlice) == "table" and shell.NineSlice or nil
-	local base = (nsSlice and nsSlice.GetFrameLevel and nsSlice:GetFrameLevel())
-		or (shell and shell:GetFrameLevel())
-		or (window and window:GetFrameLevel())
-		or 0
-	local lvl = math.max(base + 2, page:GetFrameLevel())
-	local left = CreateFrame("Frame", nil, page, "InsetFrameTemplate")
-	local right = CreateFrame("Frame", nil, page, "InsetFrameTemplate")
-	left:SetFrameLevel(lvl)
-	right:SetFrameLevel(lvl)
-	left:SetPoint("TOPLEFT", page, "TOPLEFT", -8, 8)
-	left:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", -8, -8)
-	right:SetPoint("TOPLEFT", left, "TOPRIGHT", 8, 0)
-	right:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", 8, -8)
-	return left, right
+function railMod.createSplitPanes(page, window, ratio)
+	return UIStyle.SplitPanes(page, window, {
+		ratio = ratio or 0.39,
+		minLeft = (ratio and ratio > 0.5) and 385 or 120,
+		gap = 8,
+		inset = 0,
+		alpha = UIStyle.DRAWN.middleBoxAlpha,
+		defaultWidth = 740,
+	})
 end
 
 function railMod.layoutSplit(left, right, page, ratio, defaultWidth)
-	local totalW = math.max(360, ((page and page:GetWidth()) or ((defaultWidth or 780) - 26)) + 16)
-	left:SetWidth(math.max(220, math.floor((totalW - 8) * (ratio or 0.39))))
+	local pw = page and page:GetWidth()
+	local totalW = (pw and pw > 40) and pw or ((defaultWidth or 940) - 200)
+	local gap = 8
+	local minL = (ratio and ratio > 0.5) and 385 or 220
+	left:SetWidth(math.max(minL, math.floor((totalW - gap) * (ratio or 0.39))))
 	if right then
 		right:ClearAllPoints()
-		right:SetPoint("TOPLEFT", left, "TOPRIGHT", 8, 0)
-		right:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", 8, -8)
+		right:SetPoint("TOPLEFT", left, "TOPRIGHT", gap, 0)
+		right:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", 0, 0)
 	end
 end
 
@@ -157,25 +90,29 @@ function railMod.attachHelpers(tool)
 	function tool.headerFor(key)
 		return HEADERS[key] or ""
 	end
-	function tool.syncInset(key)
-		local inset = tool.window and tool.window.insets and tool.window.insets[1]
-		if inset then
-			local view = tool.views[key or tool.active]
-			local split = view and ((view.isSplit and view.isSplit()) or view.split == true)
-			inset:SetShown(not split)
-		end
-	end
-	function tool.createSplitPanes(page, window)
-		return railMod.createSplitPanes(page, window)
+	function tool.createSplitPanes(page, window, ratio)
+		return railMod.createSplitPanes(page, window, ratio)
 	end
 	function tool.layoutSplit(left, right, page, ratio)
 		return railMod.layoutSplit(left, right, page, ratio, tool.WIDTH)
 	end
-	-- Shared right-anchored action pair: primary holds the corner anchor, secondary
-	-- sits LEFT of it with a uniform gap. Heights and label centres come from
-	-- UIStyle.CreateButton, so this only positions the secondary.
 	function tool.alignActions(primary, secondary, gap)
-		gap = gap or 6
+		gap = gap or UIStyle.Size("gap")
+		local h = (primary.GetHeight and primary:GetHeight()) or UIStyle.Size("target")
+		for _, btn in ipairs({ primary, secondary }) do
+			if btn.SetHeight then
+				btn:SetHeight(h)
+			end
+			local label = btn.Text or btn.label or (btn.GetFontString and btn:GetFontString())
+			if label and label.ClearAllPoints and label.SetPoint then
+				label:ClearAllPoints()
+				label:SetPoint("LEFT", btn, "LEFT", 8, 0)
+				label:SetPoint("RIGHT", btn, "RIGHT", -8, 0)
+				if label.SetJustifyH then
+					label:SetJustifyH("CENTER")
+				end
+			end
+		end
 		secondary:ClearAllPoints()
 		secondary:SetPoint("RIGHT", primary, "LEFT", -gap, 0)
 		return primary, secondary

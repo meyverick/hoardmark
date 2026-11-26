@@ -35,6 +35,41 @@ return function(S, newFrame)
 			return (S.padDevice or -1) >= 0 or S.padEnabled == true
 		end,
 	}
+	C_InputInterfaceStyle = {
+		GetCurrentStyle = function()
+			return (S.padDevice or -1) >= 0 and 1 or 0
+		end,
+	}
+	SmartNavigation_MarkFrameIgnored = function(f)
+		S.ignoredPadNav = S.ignoredPadNav or {}
+		S.ignoredPadNav[f] = true
+	end
+	Enum.StatusBarInterpolation = { Immediate = 0, ExponentialEaseOut = 1 }
+	Enum.UITextureSliceMode = { Stretched = 0, Tiled = 1 }
+	Enum.InputDeviceInterfaceType = { Gamepad = 1 }
+	CreateColor = function(r, g, b, a)
+		return {
+			r = r,
+			g = g,
+			b = b,
+			a = a or 1,
+			GetRGBA = function(s)
+				return s.r, s.g, s.b, s.a
+			end,
+		}
+	end
+	strtrim = function(s)
+		return (s or ""):match("^%s*(.-)%s*$")
+	end
+	GetBindingText = function(k)
+		return k
+	end
+	ExecuteFrameScript = function(f, script)
+		local fn = f.GetScript and f:GetScript(script)
+		if type(fn) == "function" then
+			fn(f)
+		end
+	end
 	IsGamePadCursorControlEnabled = function()
 		return S.padCursor == true
 	end
@@ -275,7 +310,47 @@ return function(S, newFrame)
 			end
 		elseif template == "WowScrollBoxList" then
 			setupScrollBox(frame)
-		elseif template == "WowStyle1DropdownTemplate" then
+		elseif template == "UIPanelButtonTemplate" then
+			frame.Text = CreateFrame("FontString", nil, frame)
+		elseif template == "MinimalSliderWithSteppersTemplate" then
+			frame.Slider = CreateFrame("Slider", nil, frame)
+			frame.Back = CreateFrame("Button", nil, frame)
+			frame.Forward = CreateFrame("Button", nil, frame)
+			frame.UpdateStepperStates = function() end
+			frame.Back:SetScript("OnClick", function()
+				local lo, hi = frame.Slider:GetMinMaxValues()
+				local step = frame.Slider:GetValueStep()
+				local cur = frame.Slider:GetValue()
+				frame.Slider:SetValue(math.max(lo, math.min(hi, cur - step)))
+			end)
+			frame.Forward:SetScript("OnClick", function()
+				local lo, hi = frame.Slider:GetMinMaxValues()
+				local step = frame.Slider:GetValueStep()
+				local cur = frame.Slider:GetValue()
+				frame.Slider:SetValue(math.max(lo, math.min(hi, cur + step)))
+			end)
+		elseif template == "SearchBoxTemplate" then
+			frame.Instructions = CreateFrame("FontString", nil, frame)
+		elseif template == "NewFeatureLabelNoAnimateTemplate" then
+			frame.Label = CreateFrame("FontString", nil, frame)
+			frame.BGLabel = CreateFrame("FontString", nil, frame)
+			frame.Glow = CreateFrame("Texture", nil, frame)
+		elseif template == "MinimalScrollBar" then
+			frame.RegisterCallback = function(s, _, cb)
+				s._onScroll = cb
+			end
+			frame.SetVisibleExtentPercentage = function(s, v)
+				s._vis = v
+			end
+			frame.SetPanExtentPercentage = function(s, v)
+				s._pan = v
+			end
+			frame.SetScrollPercentage = function(s, v)
+				s._pct = v
+			end
+		elseif template == "WowStyle1DropdownTemplate" or template == "WowStyle2DropdownTemplate" then
+			frame.Arrow = CreateFrame("Texture", nil, frame)
+			frame.Text = CreateFrame("FontString", nil, frame)
 			-- The menu API a DropdownButton adds to a plain button (focus opens it through these).
 			frame.SetMenuOpen = function(s, open)
 				s._menuOpen = open == true

@@ -33,38 +33,27 @@ do
 	check("no backup disables Last backup control", page.backup:IsEnabled() == false)
 	GameTooltip.visible = false
 	GameTooltip.lines = {}
-	page.backup:SetHot(true)
+	page.backup:GetScript("OnEnter")(page.backup)
 	check(
 		"disabled Last backup tooltip names the reason via onHot",
 		GameTooltip.visible == true
 			and GameTooltip.lines[2]
 			and GameTooltip.lines[2]:find("No backup yet", 1, true) ~= nil
 	)
-	page.backup:SetHot(false)
+	page.backup:GetScript("OnLeave")(page.backup)
 
-	-- Controller focus walk reaches Last backup in export and import actions zones, and legend names it.
-	local function zoneHasBackup(zones)
-		for _, z in ipairs(zones) do
-			if z.name == "actions" then
-				for _, c in ipairs(z.controls) do
-					if c == page.backup then
-						return true
-					end
-				end
+	-- PadNav discovers Last backup in both export and import modes (including disabled opt-in for tooltip).
+	local function navHasBackup(nav)
+		for _, c in ipairs(nav:Controls()) do
+			if c == page.backup then
+				return true
 			end
 		end
 		return false
 	end
-	check("export actions zone contains Last backup", zoneHasBackup(io_.zones()))
+	check("PadNav reaches Last backup in export mode", navHasBackup(ns.tool.window.padNav))
 	io_.open("import")
-	check("import actions zone contains Last backup", zoneHasBackup(io_.zones()))
-	local legendHasBackup = false
-	for _, entry in ipairs(ns.toolfocus.legendEntries()) do
-		if entry.button == "PAD1" and entry.verb:find("Last backup", 1, true) then
-			legendHasBackup = true
-		end
-	end
-	check("live legend lists Last backup on PAD1", legendHasBackup)
+	check("PadNav reaches Last backup in import mode", navHasBackup(ns.tool.window.padNav))
 end
 
 -- 2. Import keeps a backup of standings, templates and live logs from just before the swap.
@@ -128,13 +117,10 @@ do
 	check("Last backup inert in combat", io_.fieldText() == "")
 	S.combat = false
 
-	-- Activate via controller PAD1 on focused backup button.
-	local fm = reloaded.toolfocus.fm
-	fm:Open()
-	fm:Focus(page.backup)
-	fm:Handle("PAD1")
+	-- Activate Last backup button directly.
+	page.backup:Click()
 	check(
-		"PAD1 loads newest backup string and shows metadata in feedback",
+		"clicking Last backup loads newest backup string and shows metadata in feedback",
 		io_.fieldText():sub(1, 5) == "LVR1:"
 			and page.feedback.text:find("Raid night", 1, true) ~= nil
 			and page.apply:IsEnabled() == true

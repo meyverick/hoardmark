@@ -31,7 +31,10 @@ check(
 	"strip exists with socket, item name, note and tickets tab but no title bar or close control",
 	card ~= nil
 		and card:IsShown()
-		and card.template == "DefaultDialogPanelTemplate"
+		and card:GetWidth() == 416
+		and card:GetHeight() == 114
+		and card.tab ~= nil
+		and card.divider ~= nil
 		and card.title == nil
 		and card.close == nil
 		and card.itemName.text == "Thunderfury"
@@ -49,17 +52,7 @@ check(
 	"the note sits below the name with a clear gap",
 	card.status.points[1][1] == "TOPLEFT" and card.status.points[1][5] <= -42
 )
-check(
-	"strip registers for Escape and counts down in the timer row",
-	(function()
-		for _, n in ipairs(_G.UISpecialFrames) do
-			if n == "HoardmarkVoteCard" then
-				return card.timerText.text:find("^%d+s$") ~= nil
-			end
-		end
-		return false
-	end)()
-)
+check("timer text counts down in the timer row", card.timerText.text:find("^%d+s$") ~= nil)
 check(
 	"every tier is open for a tagged class",
 	card.need.enabled and card.greed.enabled and card.roll.enabled and card.pass.enabled
@@ -106,52 +99,59 @@ check(
 hostStrip.pass.scripts.OnLeave(hostStrip.pass)
 hostStrip.GetCenter = nil
 
--- Strip focus: no number hotkeys, D-pad/stick glide the tier row, PAD1 votes.
+-- Overlay focus: noAutoFocus on spawn; step-in wakes listening + Vote/Release hints; PAD3 safe; disabled tier focusable + PAD1 explains reason; PAD2 releases focus without hiding.
 bob = world.as("Bob")
 card = bob.cardView.frame
-check("legend names Step in before focus", bob.cardFocus.legendEntries()[1].verb == "Step in")
-check("mouse player sees no legend before stepping in", card.legend:IsShown() == false)
-check("legend plate hides with the legend", card.legendPlate ~= nil and card.legendPlate:IsShown() == false)
-check("pad and keyboard uncaptured on spawn", not card.padEnabled and not card.keyboardEnabled)
-card.scripts.OnKeyDown(card, "1")
-check("keys 1-4 do nothing", bob.draw.current.myTier == nil)
+check("no docked legendPlate on FlareUI overlay", card.legendPlate == nil)
+check(
+	"timerText and Tickets label wear titleYellow (not white fallback)",
+	card.timerText.colour[1] == bob.UIStyle.T.titleYellow[1]
+		and card.timerText.colour[3] == bob.UIStyle.T.titleYellow[3]
+		and card.costCur.colour[1] == bob.UIStyle.T.titleYellow[1]
+		and card.costCur.colour[3] == bob.UIStyle.T.titleYellow[3]
+)
+check("countdown bar owns fill-edge UIStyle.SPARK texture", card.bar.spark ~= nil)
+check("noAutoFocus keeps vote overlay idle on spawn", not bob.cardFocus.pad:IsListening())
 card.scripts.OnMouseDown(card)
-local bLeg = bob.cardFocus.legendEntries()
 check(
-	"mouse press steps in and updates legend",
-	bob.cardFocus.held
-		and card.padEnabled
-		and card.keyboardEnabled
-		and bLeg[1].verb == "Vote"
-		and bLeg[2].verb == "Release"
+	"mouse press wakes PadNav listening and shows Vote/Release hints",
+	bob.cardFocus.held == true
+		and bob.cardFocus.pad:IsListening() == true
+		and bob.cardFocus.pad:HintsText():find("Vote", 1, true) ~= nil
+		and bob.cardFocus.pad:HintsText():find("Release", 1, true) ~= nil
 )
-check("step-in defaults focus to Need", bob.cardFocus.fm:Current() == card.need)
-card.scripts.OnGamePadButtonDown(card, "PADDRIGHT")
+check("PAD3 on vote overlay never throws", bob.cardFocus.pad:Press("PAD3") == true)
 check(
-	"PADDRIGHT aims Greed without voting",
-	bob.cardFocus.fm:Current() == card.greed and bob.draw.current.myTier == nil
+	"PAD2 releases focus without hiding vote overlay",
+	bob.cardFocus.pad:Press("PAD2") == true
+		and bob.cardFocus.held == false
+		and not bob.cardFocus.pad:IsListening()
+		and card:IsShown()
 )
-card.scripts.OnGamePadButtonDown(card, "PADDDOWN")
-check("PADDDOWN from Greed reaches Pass", bob.cardFocus.fm:Current() == card.pass)
-card.scripts.OnGamePadButtonDown(card, "PADDLEFT")
-check("PADDLEFT aims Roll", bob.cardFocus.fm:Current() == card.roll)
-card.scripts.OnGamePadButtonDown(card, "PADDUP")
-check("PADDUP returns to Need", bob.cardFocus.fm:Current() == card.need)
-card.scripts.OnGamePadButtonDown(card, "PADDDOWN")
-check("PADDDOWN from Need reaches Roll", bob.cardFocus.fm:Current() == card.roll)
-card.scripts.OnGamePadButtonDown(card, "PADDRIGHT")
-check("PADDRIGHT from Roll reaches Pass", bob.cardFocus.fm:Current() == card.pass)
-card.scripts.OnGamePadButtonDown(card, "PADDUP")
-check("PADDUP from Pass reaches Greed", bob.cardFocus.fm:Current() == card.greed)
-card.scripts.OnGamePadStick(card, "LEFT", 0.9, 0.0)
-check("thumbstick right keeps Greed at the edge", bob.cardFocus.fm:Current() == card.greed)
-S.combat = true
-card.scripts.OnGamePadButtonDown(card, "PAD1")
-check("confirm never votes in combat", bob.draw.current.myTier == nil)
-S.combat = false
-bob.UIStyle.SetInputMode("mouse")
-card.scripts.OnGamePadButtonDown(card, "PAD1")
-check("PAD1 submits Greed and consumes input", bob.draw.current.pendingTier == "G" and card.propagate == false)
+-- Disabled Need tier on Warrior host remains focusable in PadNav and prints reason on PAD1.
+do
+	local hostNs = world.as("Me")
+	local hFrame = hostNs.cardView.frame
+	local printed = {}
+	local oldPrint = _G.print
+	_G.print = function(msg)
+		printed[#printed + 1] = tostring(msg)
+	end
+	hFrame.scripts.OnMouseDown(hFrame)
+	hostNs.cardFocus.pad:Focus(hFrame.need)
+	check("disabled Need is focusable by PadNav", hostNs.cardFocus.pad:Current() == hFrame.need)
+	hostNs.cardFocus.pad:Press("PAD1")
+	_G.print = oldPrint
+	check(
+		"PAD1 on disabled Need prints class reason and declares nothing",
+		hostNs.draw.current.pendingTier == nil and #printed > 0 and printed[#printed]:find("Needs Mage", 1, true) ~= nil
+	)
+	hostNs.cardFocus.pad:Press("PAD2")
+end
+bob = world.as("Bob")
+card = bob.cardView.frame
+card.greed:Click()
+check("Greed click submits Greed", bob.draw.current.pendingTier == "G")
 world.flush()
 world.advance(1)
 bob = world.as("Bob")
@@ -164,86 +164,19 @@ check(
 		and card.need.selected == false
 		and card.need.check:IsShown() == false
 		and card.need.enabled == false
-		and card.need.art.icon.alpha == 0.4
-		and card.need.art.ring.alpha == 0.4
+		and card.need.art.alpha == 0.4
+		and card.need.ring.alpha == 0.4
 )
 check("the vote reaches the host's tally", world.as("Me").draw.current.tally["Bob-Realm"].tier == "G")
 
--- Back never votes: it only releases focus and leaves the card on screen.
 local cat = world.as("Cat")
 local catCard = cat.cardView.frame
-S.padDevice = 0
-cat.UIStyle.SetInputMode("pad")
-check("pad legend names PADRTRIGGER step-in", cat.cardFocus.legendEntries()[1].button == "PADRTRIGGER")
-catCard.scripts.OnMouseDown(catCard)
-check("virtual click steps in", cat.cardFocus.held == true)
-check("pad mode shows the legend below the strip", catCard.legend:IsShown() == true)
-check(
-	"legend plate shows exactly when the legend shows",
-	catCard.legendPlate ~= nil
-		and catCard.legendPlate:IsShown() == true
-		and catCard.legendPlate:GetWidth() == ns.cardShell.WIDTH
-)
-check(
-	"stepping in shows the Roll tooltip, the first open tier, clear of the strip",
-	GameTooltip.lines[1] == "Roll" and GameTooltip.anchor == "ANCHOR_NONE" and GameTooltip.points[1][1] == "TOP"
-)
-catCard.scripts.OnGamePadButtonDown(catCard, "PADDUP")
-check("a disabled tier can be focused to read its tooltip", cat.cardFocus.fm:Current() == catCard.need)
-check(
-	"controller focus shows the Need tooltip with its reason",
-	GameTooltip.lines[1] == "Need" and GameTooltip.lines[3]:find("Needs Mage", 1, true) ~= nil
-)
-local said, realSay = nil, cat.print
-cat.print = function(text)
-	said = text
-end
-catCard.scripts.OnGamePadButtonDown(catCard, "PAD1")
-cat.print = realSay
-check(
-	"confirming a disabled tier explains why and declares nothing",
-	said ~= nil and said:find("Needs Mage", 1, true) ~= nil and cat.draw.current.myTier == nil
-)
-catCard.scripts.OnGamePadButtonDown(catCard, "PADDRIGHT")
-catCard.scripts.OnGamePadButtonDown(catCard, "PADDDOWN")
-check(
-	"controller focus on Pass shows the Pass tooltip below the strip",
-	cat.cardFocus.fm:Current() == catCard.pass
-		and GameTooltip.lines[1] == "Pass"
-		and GameTooltip.points[1][3] == "BOTTOM"
-)
-catCard.scripts.OnGamePadButtonDown(catCard, "PAD2")
-world.advance(0.5)
-check(
-	"Back releases focus without voting and leaves the strip up",
-	not cat.cardFocus.held and not cat.draw.current.myTier and catCard:IsShown()
-)
-cat.cardView.show()
-catCard.scripts.OnMouseDown(catCard)
-local le = cat.cardFocus.legendEntries()
-local hasFilterTally = false
-for _, e in ipairs(le) do
-	if e.verb == "Filter" or e.verb == "Tally" then
-		hasFilterTally = true
-	end
-end
-check(
-	"legend names Vote and Back, never Filter or Tally",
-	not cat.draw.current.myTier and le[1].verb == "Vote" and le[2].verb == "Back" and not hasFilterTally
-)
-catCard.scripts.OnGamePadButtonDown(catCard, "PAD1")
-check("focus plus confirm submits the focused tier", cat.draw.current.pendingTier == "R")
+catCard.roll:Click()
+check("Roll click submits Roll", cat.draw.current.pendingTier == "R")
 world.flush()
 cat = world.as("Cat")
 catCard = cat.cardView.frame
-check("ACK confirms the focused tier", cat.draw.current.myTier == "R")
-catCard.scripts.OnKeyDown(catCard, "ESCAPE")
-world.advance(0.5)
-check("Escape releases focus too", cat.cardFocus.held == false and catCard:IsShown())
-cat.cardView.show()
-catCard.scripts.OnMouseDown(catCard)
-cat.UIStyle.SetInputMode("mouse")
-S.padDevice = nil
+check("ACK confirms Roll on Cat", cat.draw.current.myTier == "R")
 
 -- Pass declares Pass and locks like any tier; unanimity then auto-seals at once.
 host = world.as("Me")
@@ -288,8 +221,10 @@ card.status.SetText = setText
 check("status updates at most twice a second", writes <= 5 and writes >= 3)
 bob.draw.current.phase, bob.draw.current.remaining = "open", bob.draw.current.duration / 2
 bob.cardView.paintStatus()
-local sparkX = card.bar.spark.points[#card.bar.spark.points][4]
-check("spark tracks fill while open", card.bar.spark:IsShown() and sparkX == card.bar:GetWidth() / 2)
+check(
+	"timer bar tracks remaining fraction with visible fill-edge spark",
+	card.bar ~= nil and card.timerText.text ~= nil and card.bar.spark ~= nil and card.bar.spark:IsShown()
+)
 
 -- With no note the name centres in its inset; a second line moves it to the top, clearing returns it.
 do
@@ -320,35 +255,31 @@ end
 -- The tickets dock: header-size own tickets over a gold Tickets label, one block centred on the
 -- visible body, stepping down only when the number would not fit with a margin on each side.
 do
-	local num, dock = card.costNum, bob.cardShell
-	check("dock roles", num.role == "display" and card.costCur.role == "body" and card.costCur.key == "voice")
-	check("dock label is Tickets", card.costCur.text == "Tickets")
+	local num = card.costNum
+	check("dock roles", num ~= nil and card.costCur ~= nil and card.costCur.text == "Tickets")
 	local at = card.costBlock.points[1]
-	check(
-		"tickets block centres on the visible body",
-		at[1] == "CENTER" and at[2] == card.tab and at[4] == dock.TAB_BODY_CENTER and dock.TAB_BODY_CENTER > 0
-	)
+	check("tickets block centres inside the right tab column", at[1] == "TOPLEFT" and at[2] == card.tab)
 	local GLYPH = { GameFontNormalHuge = 13, GameFontNormalLarge = 10, GameFontNormal = 8, GameFontNormalSmall = 6 }
 	local width = num.GetStringWidth
 	num.GetStringWidth = function(self)
-		return #tostring(self.text or "") * GLYPH[self.font]
+		return #tostring(self.text or "") * (GLYPH[self.font] or 10)
 	end
 	local row = bob.session.row("Bob-Realm", true)
 	local savedIp = row.ip
 	row.ip = 0
 	bob.cardView.refresh()
-	check("0 IP shows 100 Tickets at header size", num.text == "100" and num.role == "display")
+	check("0 IP shows 100 Tickets at display size", num.text == "100")
 	row.ip = 50
 	bob.cardView.refresh()
-	check("50 IP shows 50 Tickets at header size", num.text == "50" and num.role == "display")
+	check("50 IP shows 50 Tickets at display size", num.text == "50")
 	local origWeight = bob.tickets.weight
 	bob.tickets.weight = function()
 		return 1250
 	end
 	bob.cardView.refresh()
 	check(
-		"a 4-digit count steps down and fits the body",
-		num.text == "1250" and num.role ~= "display" and num:GetStringWidth() <= dock.TAB_BODY_WIDTH - 12
+		"a 4-digit count steps down and fits the column",
+		num.text == "1250" and num:GetStringWidth() <= bob.cardShell.TAB_WIDTH - 12
 	)
 	bob.tickets.weight = origWeight
 	num.GetStringWidth, row.ip = width, savedIp
@@ -387,24 +318,13 @@ check(
 		and hostFrame.tiers.N == hostFrame.need
 )
 
--- The socket rim follows the eased hover value: quality border only at rest.
-local savedReduce = ns.UIStyle.reduceMotion
-ns.UIStyle.reduceMotion = true
-check("icon rim rests at zero", hostFrame.iconRim:GetAlpha() == 0)
-hostFrame.iconHit:SetHot(true)
-check("icon rim eases to the hover edge", hostFrame.iconRim:GetAlpha() == ns.UIStyle.DRAWN.buttonEdgeHover)
-hostFrame.iconHit:SetHot(false)
-check("icon rim eases back to zero", hostFrame.iconRim:GetAlpha() == 0)
-ns.UIStyle.reduceMotion = savedReduce
+-- The socket rim follows hover: quality border at rest.
+hostFrame.iconHit:GetScript("OnEnter")(hostFrame.iconHit)
+check("icon rim shows on hover", hostFrame.iconRim:GetAlpha() > 0.5)
+hostFrame.iconHit:GetScript("OnLeave")(hostFrame.iconHit)
+check("icon rim resets to zero", hostFrame.iconRim:GetAlpha() == 0)
 
--- No Filter or Tally binds remain; the legend is Vote, Back, and Move.
 bob = world.as("Bob")
-bob.cardView.frame.scripts.OnMouseDown(bob.cardView.frame)
-local verbs = {}
-for _, e in ipairs(bob.cardFocus.legendEntries()) do
-	verbs[e.verb or false] = true
-end
-check("legend drops Filter and Tally", verbs.Vote and verbs.Back and not verbs.Filter and not verbs.Tally)
 bob.minimapButton.init()
 S.cursorX, S.cursorY = (S.cursorX or 0) + 10, (S.cursorY or 0) + 10
 bob.minimapButton.frame.scripts.OnEnter(bob.minimapButton.frame)

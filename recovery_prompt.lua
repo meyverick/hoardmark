@@ -1,11 +1,12 @@
--- recovery_prompt.lua -- peripheral top-left Track B recovery card (DefaultPanelTemplate +
--- InsetFrameTemplate) for a newly promoted Master Looter and trial-account notice:
--- UIStyle.Watch(0.25 combat mute), UIFocus navigation + PADBACK Move mode, and footer legend.
+-- recovery_prompt.lua -- peripheral top-left FlareUI dark chamfered bronze recovery overlay
+-- (`380x196`, `DIALOG`) for a newly promoted Master Looter and trial-account notice:
+-- `UIStyle.CreateOverlay`, `UISpecialFrames`, `UIPanelCloseButtonNoScripts`, `UIStyle.ActionRow`,
+-- `UIStyle.Watch` (0.25 combat mute), and `PadNav`.
 
 local ns = _G.Hoardmark
-local UIStyle, UIFocus = ns.UIStyle, ns.UIFocus
+local UIStyle, PadNav = ns.UIStyle, ns.PadNav
 
-local prompt = { WIDTH = 380, HEIGHT = 204, DEFAULT_POS = { point = "TOPLEFT", x = 32, y = -140 } }
+local prompt = { WIDTH = 380, HEIGHT = 196, DEFAULT_POS = { point = "TOPLEFT", x = 32, y = -140 } }
 ns.recoveryPrompt = prompt
 
 -- The line the prompt shows for the current recovery state.
@@ -24,12 +25,10 @@ function prompt.message()
 	return ""
 end
 
-local function refreshLegend(window)
-	if window.legend and window.focus then
-		window.legend:Set(window.focus:LegendEntries({
-			{ button = "PAD1", key = "Enter", verb = "Select" },
-			{ button = "PAD2", key = "Esc", verb = "Dismiss" },
-		}))
+local function closePrompt(window)
+	if window and window:IsShown() then
+		UIStyle.Play("hudClose")
+		window:Hide()
 	end
 end
 
@@ -37,66 +36,80 @@ function prompt.build()
 	if prompt.window then
 		return prompt.window
 	end
-	local window = UIStyle.CreateWindow(
-		"HoardmarkRecovery",
-		prompt.WIDTH,
-		prompt.HEIGHT,
-		"Recover Standings",
-		ns.settings.windowSave("recovery"),
-		prompt.DEFAULT_POS,
-		{ portrait = false }
-	)
+	local save = ns.settings.windowSave("recovery")
+	local window = UIStyle.CreateOverlay(UIParent, prompt.WIDTH, prompt.HEIGHT, {
+		name = "HoardmarkRecovery",
+		strata = "DIALOG",
+		alpha = 0.95,
+	})
+	window:SetToplevel(true)
+	window:SetClampedToScreen(true)
+	window:EnableMouse(true)
+	window.save = save
+	UIStyle.RegisterEscape("HoardmarkRecovery")
 	prompt.window = ns.ui.track(window)
-	window:SetFrameStrata("DIALOG")
-	UIStyle.FitToScreen(window, prompt.WIDTH, prompt.HEIGHT, window.save)
+	UIStyle.FitToScreen(window, prompt.WIDTH, prompt.HEIGHT, save)
 	UIStyle.Watch(window, false)
-	local content = window.content
-	window.text = UIStyle.Text(content, "body", "text")
-	window.text:SetPoint("TOPLEFT", content, "TOPLEFT", 6, -10)
-	window.text:SetPoint("TOPRIGHT", content, "TOPRIGHT", -6, -10)
-	window.text:SetHeight(68)
-	window.text:SetJustifyH("LEFT")
+
+	window.title = UIStyle.Text(window, "title", "LEFT")
+	window.title:SetTextColor(UIStyle.Color("titleYellow"))
+	window.title:SetPoint("TOPLEFT", window, "TOPLEFT", 14, -12)
+	window.title:SetPoint("TOPRIGHT", window, "TOPRIGHT", -42, -12)
+	window.title:SetText("Recover Standings")
+
+	local close = CreateFrame("Button", nil, window, "UIPanelCloseButtonNoScripts")
+	close:SetSize(28, 28)
+	close:SetPoint("TOPRIGHT", window, "TOPRIGHT", -6, -6)
+	close:SetScript("OnClick", function()
+		closePrompt(window)
+	end)
+	window.close = close
+
+	local grip = CreateFrame("Frame", nil, window)
+	grip:SetPoint("TOPLEFT", window, "TOPLEFT", 0, 0)
+	grip:SetPoint("TOPRIGHT", window, "TOPRIGHT", -36, 0)
+	grip:SetHeight(38)
+	UIStyle.MakeMovable(window, grip, save, prompt.DEFAULT_POS)
+	window.grip = grip
+
+	local headerRule = UIStyle.Line(window, "ARTWORK", UIStyle.DRAWN.divider)
+	headerRule:SetPoint("TOPLEFT", window, "TOPLEFT", 10, -40)
+	headerRule:SetPoint("TOPRIGHT", window, "TOPRIGHT", -10, -40)
+	window.headerRule = headerRule
+
+	window.text = UIStyle.Text(window, "body", "LEFT")
+	window.text:SetTextColor(UIStyle.Color("text"))
+	window.text:SetPoint("TOPLEFT", window, "TOPLEFT", 14, -50)
+	window.text:SetPoint("TOPRIGHT", window, "TOPRIGHT", -14, -50)
+	window.text:SetHeight(82)
 	window.text:SetJustifyV("TOP")
 	window.text:SetWordWrap(true)
-	local rule = UIStyle.Mark(content, "ARTWORK", "edge", 0.25)
-	rule:SetPoint("BOTTOMLEFT", content, "BOTTOMLEFT", 4, 38)
-	rule:SetPoint("BOTTOMRIGHT", content, "BOTTOMRIGHT", -4, 38)
-	rule:SetHeight(1)
+
+	local rule = UIStyle.Line(window, "ARTWORK", UIStyle.DRAWN.divider)
+	rule:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", 10, 44)
+	rule:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -10, 44)
 	window.rule = rule
-	window.later = UIStyle.CreateButton(content, "Not Now", 96, function()
-		UIStyle.Dismiss(window)
-	end, { combat = true })
-	window.recover = UIStyle.CreateButton(content, "Recover", 112, function()
+
+	window.later = UIStyle.CreateButton(window, "Not Now", 96, function()
+		closePrompt(window)
+	end, { combat = true, height = 24 })
+	window.recover = UIStyle.CreateButton(window, "Recover", 112, function()
 		ns.recovery.accept()
 		prompt.refresh()
-	end, { primary = true })
-	window.later:SetPoint("BOTTOMRIGHT", content, "BOTTOMRIGHT", -4, 4)
-	window.recover:SetPoint("RIGHT", window.later, "LEFT", -8, 0)
-	local base = window.shell
-			and ((type(window.shell.NineSlice) == "table" and window.shell.NineSlice.GetFrameLevel and window.shell.NineSlice:GetFrameLevel()) or window.shell:GetFrameLevel())
-		or window:GetFrameLevel()
-	window.legend = UIStyle.CreateLegend(window)
-	window.legend:SetFrameLevel(base + 10)
-	window.legend:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", 10, 4)
-	window.legend:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -10, 4)
-	local fm = UIFocus.New(window)
-	fm:AddZone("actions", { window.recover, window.later }, 2)
-	fm:SetDefault(window.recover)
-	fm:PushBack(function()
-		UIStyle.Dismiss(window)
-	end)
-	fm:Bind("PADBACK", function()
-		if fm:BeginMove(window.save, window.default) then
-			refreshLegend(window)
-		end
-	end, "Move Window", { padOnly = true })
-	local close = fm.Close
-	function fm:Close()
-		close(self)
-		refreshLegend(window)
+	end, { primary = true, height = 24 })
+	UIStyle.ActionRow(window, window.recover, window.later, { gap = 8, right = -12, bottom = 10, height = 24 })
+
+	if PadNav and PadNav.Attach then
+		window.pad = PadNav.Attach(window, {
+			close = function()
+				closePrompt(window)
+			end,
+			start = function()
+				return window.recover
+			end,
+		})
 	end
-	window.focus = fm
-	refreshLegend(window)
+	window:Hide()
 	return window
 end
 
@@ -108,20 +121,21 @@ function prompt.refresh()
 	local canAccept = ns.recovery.state == "needed"
 	window.text:SetText(prompt.message())
 	window.recover:SetEnabled(canAccept)
-	if window.focus then
-		window.focus:SetDefault(canAccept and window.recover or window.later)
-	end
-	refreshLegend(window)
 end
 
 function prompt.show()
 	if ns.tool and ns.tool.collapse then
 		ns.tool.collapse()
 	elseif ns.tool and ns.tool.window and ns.tool.window:IsShown() then
-		UIStyle.Dismiss(ns.tool.window)
+		ns.tool.window:Hide()
 	end
 	local window = prompt.build()
-	UIStyle.Open(window)
+	local wasShown = window:IsShown()
+	window:Show()
+	if not wasShown then
+		UIStyle.Play("hudOpen")
+	end
+	UIStyle.Flash(window)
 	prompt.refresh()
 end
 
@@ -129,14 +143,12 @@ ns.on("RECOVERY_NEEDED", prompt.show)
 ns.on("RECOVERY_DONE", function()
 	prompt.refresh()
 	if prompt.window and prompt.window:IsShown() and not ns.session.isPartial() then
-		UIStyle.Dismiss(prompt.window)
+		closePrompt(prompt.window)
 	end
 end)
 -- Losing the role closes the prompt without applying anything.
 ns.on("ROLE_LOST", function()
-	if prompt.window and prompt.window:IsShown() then
-		UIStyle.Dismiss(prompt.window)
-	end
+	closePrompt(prompt.window)
 end)
 ns.on("PLAYER_LOGIN", function()
 	if ns.isTrial() then

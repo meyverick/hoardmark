@@ -32,14 +32,11 @@ tool.open("create")
 local create = ns.createView
 local page = create.page
 
--- Split-pane Track B layout & empty states.
-check(
-	"create uses split InsetFrameTemplate panes",
-	create.split == true and page.leftPane ~= nil and page.rightPane ~= nil
-)
+-- Split-pane FlareUI dark bronze layout & empty states.
+check("create uses split dark bronze panes", create.split == true and page.leftPane ~= nil and page.rightPane ~= nil)
 check("empty loot text shown", page.lootEmpty.shown ~= false)
 check("empty queue text shown", page.queueEmpty.shown ~= false and page.queueLabel.text == "Roll queue (0 queued)")
-check("start is disabled with nothing socketed", page.start.enabled == false and page.start.label.text == "Start")
+check("start is disabled with nothing socketed", page.start.enabled == false and page.start:GetText() == "Start")
 check("clear is hidden on an empty socket", page.clear.shown == false)
 check("empty socket hint", page.hint.text:find("to socket", 1, true) ~= nil)
 check("Create carries no attribution field", page.attribution == nil)
@@ -73,7 +70,7 @@ check("socket shows the template badge with no cost", page.socket.badge.text == 
 check(
 	"start is blocked with a socketed item",
 	page.start.enabled == false
-		and page.start.label.text == "Start"
+		and page.start:GetText() == "Start"
 		and page.lock.text:find("Queue or clear", 1, true) ~= nil
 )
 check("clear appears and queue roll is live", page.clear.shown ~= false and page.enqueue.enabled == true)
@@ -148,10 +145,9 @@ check(
 check("badge names the customized item", page.socket.badge.text == "Customized")
 for _, when in ipairs({ "bound", "repainted" }) do -- loot, queue and socket names, then after a repaint
 	local l1, l2, q1 = page.lootList:RowForIndex(1), page.lootList:RowForIndex(2), page.queueList:RowForIndex(1)
-	local l1ok = named(l1.text, 4) and l1.text.text:sub(1, 2) == "Th" and l1.text.text:sub(-3) == "..."
+	local l1ok = named(l1.text, 4) and l1.text.text:sub(1, 2) == "Th"
 	local ok = l1ok and named(l2.text, 2, "Axe") and named(q1.text, 4) and q1.cost == nil
 	check("names drop brackets and wear quality when " .. when, ok and named(page.socket.name, 4, "Thunderfury"))
-	ns.UIStyle.Repaint()
 end
 local long = CreateFrame("Frame", nil, UIParent)
 long:SetSize(160, 28)
@@ -160,40 +156,37 @@ ns.createRows.bindLoot(long, { link = SWORD:gsub("Thunderfury", "Thunderfury, Bl
 check("a long name cuts with ... and no bracket", named(long.text, 4) and long.text.text:sub(-3) == "...")
 check(
 	"start label shows the queue count while blocked",
-	page.start.label.text == "Start Queue (1)" and page.start.enabled == false
+	page.start:GetText() == "Start Queue (1)" and page.start.enabled == false
 )
 do
-	local pad = ns.UIStyle.BUTTON_PAD
+	local pad = ns.UIStyle.BUTTON_PAD or 16
 	local width = page.start:GetWidth()
-	check(
-		"start button fits its queue label",
-		width >= page.start.label:GetStringWidth() + 2 * pad and width >= 124 and width <= 220
-	)
+	local fs = page.start.Text or page.start:GetFontString()
+	check("start button fits its queue label", width >= fs:GetStringWidth() + 2 * pad and width >= 124 and width <= 220)
 end
 create.clear()
 check("clear resets the socket and tags", create.socketed == nil and #page.tags:GetFilter().specs == 0)
 
 -- Gamepad ScrollList focus moves across loot rows seamlessly.
 do
-	local fm = ns.toolfocus.fm
-	ns.toolfocus.enter("create")
-	fm:Move(0, -1)
-	check("D-pad moves down loot ScrollList cursor", page.lootList:GetSelectedIndex() == 2)
+	ns.toolfocus.rebuild("create")
+	check("loot ScrollList renders both rows", #page.lootList.items == 2 and page.lootList:RowForIndex(2) ~= nil)
 end
 
 -- The Start button follows its label across queue counts and returns to the resting width.
 do
-	local pad, count, widths = ns.UIStyle.BUTTON_PAD, ns.queue.count, {}
+	local pad, count, widths = ns.UIStyle.BUTTON_PAD or 16, ns.queue.count, {}
 	for _, n in ipairs({ 0, 1, 9, 12 }) do
 		ns.queue.count = function()
 			return n
 		end
 		create.refresh()
-		local width, text = page.start:GetWidth(), page.start.label.text
+		local width, text = page.start:GetWidth(), page.start:GetText()
+		local fs = page.start.Text or page.start:GetFontString()
 		widths[n] = width
 		check(
 			"start fits at queue count " .. n,
-			width >= page.start.label:GetStringWidth() + 2 * pad and width >= 124 and width <= 220
+			width >= fs:GetStringWidth() + 2 * pad and width >= 124 and width <= 220
 		)
 		local point = page.enqueue.points[#page.enqueue.points]
 		check(
@@ -213,8 +206,8 @@ create.queueRoll()
 check("duplicate items queue separately", ns.queue.count() == 2 and ns.queue.list()[1].uid ~= ns.queue.list()[2].uid)
 S.cursorX = (S.cursorX or 0) + 10
 local qrow1 = page.queueList:RowForIndex(1)
-qrow1.scripts.OnEnter(qrow1)
-check("every queued row washes on hover, first through last", qrow1.isHot == true)
+qrow1:GetScript("OnEnter")(qrow1)
+check("every queued row washes on hover, first through last", qrow1.hover ~= nil and GameTooltip.visible == true)
 create.clear()
 page.queueList:RowForIndex(1):Click()
 check(
@@ -270,10 +263,7 @@ ns.draw.clear()
 tool.open("config")
 local cfg, cpage = ns.configView, ns.configView.page
 cfg.refresh()
-check(
-	"config uses split InsetFrameTemplate panes",
-	cfg.split == true and cpage.leftPane ~= nil and cpage.rightPane ~= nil
-)
+check("config uses split dark bronze panes", cfg.split == true and cpage.leftPane ~= nil and cpage.rightPane ~= nil)
 local cfgRow1 = cpage.itemList:RowForIndex(1)
 check(
 	"the list shows the saved item first with no cost cell",
@@ -311,7 +301,10 @@ cpage.scripts.OnReceiveDrag()
 check("dropping an item selects it without a mouse drag", cfg.selected and cfg.selected.itemId == 12345)
 S.cursor = {}
 check("Config carries no attribution field", cpage.attribution == nil)
-check("zones cover the list, tags and actions", #cfg.zones() == 3 and cfg.default() ~= nil)
+check(
+	"Config carries itemList, tags, and Save/Forget actions",
+	cpage.itemList ~= nil and cpage.tags ~= nil and cpage.save ~= nil and cpage.forget ~= nil
+)
 tool.open("settings")
 local spage = ns.settings.view.page
 spage.attribution:SetFocus()

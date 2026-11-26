@@ -1,6 +1,5 @@
--- chipgrid.lua -- toggle chips in a wrapped, scrollable grid. Class chips write `Class:All` spec
--- tags (gating is class-level, as in the mockup); profession chips write profession names. The
--- layout, toggle and summary helpers are pure.
+-- chipgrid.lua -- toggle chips in a wrapped bronze-plate grid. Class chips write `Class:All` spec
+-- tags; profession chips write profession names. Layout, toggle, and summary helpers are pure.
 
 local ns = _G.Hoardmark
 local UIStyle = ns.UIStyle
@@ -32,17 +31,14 @@ ns.CLASSES = {
 	CLASS_META.HUNTER,
 }
 
--- Column and row of chip `index` (1-based) in a grid of `columns`.
 function chipgrid.cell(index, columns)
 	return (index - 1) % columns, math.floor((index - 1) / columns)
 end
 
--- The grid rows needed for `count` chips.
 function chipgrid.rows(count, columns)
 	return math.ceil(count / columns)
 end
 
--- Toggle `key` in a list of keys; returns a new sorted list without mutating the old one.
 function chipgrid.toggle(list, key)
 	local out, found = {}, false
 	for _, value in ipairs(list) do
@@ -68,7 +64,6 @@ function chipgrid.has(list, key)
 	return false
 end
 
--- "All Specs" for no tags, else the tagged names, shortened with a "+N" past `limit`.
 function chipgrid.summary(list, empty, limit)
 	if #list == 0 then
 		return empty
@@ -85,13 +80,10 @@ function chipgrid.summary(list, empty, limit)
 	return table.concat(names, ", ")
 end
 
--- Shared column width so rows never drift from the chips (DRY).
 function chipgrid.columnWidth(width)
 	return math.max(72, math.floor((width - chipgrid.GAP * (chipgrid.COLUMNS - 1)) / chipgrid.COLUMNS))
 end
 
--- entries: { { key, label, atlas? } }. opts: width, rows (visible), onToggle(key, selectedList),
--- isOn(selected, key), toggle(selected, key).
 function chipgrid.create(parent, entries, opts)
 	local grid = CreateFrame("Frame", nil, parent)
 	grid.chips, grid.selected, grid.offset = {}, {}, 0
@@ -106,32 +98,36 @@ function chipgrid.create(parent, entries, opts)
 				opts.onToggle(entry.key, grid.selected)
 			end
 		end)
-		button.band = UIStyle.Mark(button, "ARTWORK", "accent", 1, 2)
-		button.band:SetSize(3, 18)
-		button.band:SetPoint("LEFT", button, "LEFT", 4, 0)
+		button.band = UIStyle.Mark(button, "ARTWORK", "goldHighlight", 1, 2)
+		button.band:SetSize(3, 16)
+		button.band:SetPoint("LEFT", button, "LEFT", 3, 0)
 		button.band:Hide()
+		local lbl = (button.GetFontString and button:GetFontString()) or button.Text or button.label
+		button.label = lbl
 		if entry.atlas and _G.C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(entry.atlas) then
 			button.icon = button:CreateTexture(nil, "ARTWORK")
 			button.icon:SetSize(16, 16)
 			button.icon:SetAtlas(entry.atlas, false)
 			button.icon:SetPoint("LEFT", button, "LEFT", 8, 0)
-			button.label:ClearAllPoints()
-			button.label:SetPoint("LEFT", button.icon, "RIGHT", 4, 0)
-			button.label:SetPoint("RIGHT", button, "RIGHT", -4, 0)
-			button.label:SetJustifyH("LEFT")
-			button.label:SetWordWrap(false)
-		else
-			button.label:ClearAllPoints()
-			button.label:SetPoint("LEFT", button, "LEFT", 8, 0)
-			button.label:SetPoint("RIGHT", button, "RIGHT", -4, 0)
-			button.label:SetJustifyH("CENTER")
-			button.label:SetWordWrap(false)
+			if lbl and lbl.ClearAllPoints then
+				lbl:ClearAllPoints()
+				lbl:SetPoint("LEFT", button.icon, "RIGHT", 4, 0)
+				lbl:SetPoint("RIGHT", button, "RIGHT", -4, 0)
+				lbl:SetJustifyH("LEFT")
+				lbl:SetWordWrap(false)
+			end
+		elseif lbl and lbl.ClearAllPoints then
+			lbl:ClearAllPoints()
+			lbl:SetPoint("LEFT", button, "LEFT", 8, 0)
+			lbl:SetPoint("RIGHT", button, "RIGHT", -4, 0)
+			lbl:SetJustifyH("CENTER")
+			lbl:SetWordWrap(false)
 		end
 		button.key = entry.key
 		button.labelText = entry.label
 		grid.chips[index] = button
 		grid[entry.key] = button
-		grid[entry.label] = button -- plain name for simulator dot-paths: Grid.Warrior
+		grid[entry.label] = button
 	end
 	function grid:SetWidth(width)
 		self.width = width
@@ -155,12 +151,10 @@ function chipgrid.create(parent, entries, opts)
 			)
 			local on = self.isOn(self.selected, button.key)
 			button.band:SetShown(on)
-			button.label:SetText(on and ("[x] " .. button.labelText) or button.labelText)
-			local a1 = on and 1 or 0.72
-			local a0 = button:GetAlpha() or a1
-			UIStyle.TweenValue(button, "sel", a0, a1, UIStyle.MOTION.hoverIn, function(a)
-				button:SetAlpha(a)
-			end)
+			if button.label then
+				button.label:SetText(on and ("[x] " .. button.labelText) or button.labelText)
+			end
+			button:SetAlpha(on and 1 or 0.72)
 		end
 		self:SetSize(self.width, self.visibleRows * step - chipgrid.GAP)
 	end
@@ -175,11 +169,10 @@ function chipgrid.create(parent, entries, opts)
 	function grid:GetSelected()
 		return self.selected
 	end
-	UIStyle.Register(grid, grid.Paint)
+	grid:Paint()
 	return grid
 end
 
--- Spec chips follow WoW Forever's Vanilla 9 CLASS_SORT_ORDER; each tag is `Class:All`.
 function chipgrid.classEntries()
 	local entries, seen = {}, {}
 	local order = type(_G.CLASS_SORT_ORDER) == "table" and _G.CLASS_SORT_ORDER or nil

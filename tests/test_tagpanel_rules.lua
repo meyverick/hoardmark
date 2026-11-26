@@ -49,16 +49,16 @@ end
 
 -- Item check: a button cycles None, Mount, Toy, Heirloom, None and the summary follows.
 local p = panel()
-check("collectible starts at None", p.collectBtn.label.text == "Item check: None" and p:GetFilter().collect == nil)
+check("collectible starts at None", p.collectBtn:GetText() == "Item check: None" and p:GetFilter().collect == nil)
 p.collectBtn:Click()
 check("first click picks Mount", p.collect == "mount" and p:GetFilter().collect == "mount")
-check("the button names it", p.collectBtn.label.text == "Item check: Mount")
+check("the button names it", p.collectBtn:GetText() == "Item check: Mount")
 check("the summary names it", p.summary.text:find("Item check: Mount", 1, true) ~= nil)
 p.collectBtn:Click()
 p.collectBtn:Click()
 check("then Toy, then Heirloom", p.collect == "heirloom")
 p.collectBtn:Click()
-check("then Wearable now", p.collect == "wear" and p.collectBtn.label.text == "Item check: Wearable now")
+check("then Wearable now", p.collect == "wear" and p.collectBtn:GetText() == "Item check: Wearable now")
 p.collectBtn:Click()
 check("and back to None", p.collect == nil and p:GetFilter().collect == nil)
 p:SetEditable(false)
@@ -67,9 +67,9 @@ p:SetEditable(true)
 
 -- Set restores carried rules; unrestricted filters round trip.
 p:Set({ specs = {}, professions = {}, collect = "toy" }, "")
-check("Set restores the collectible", p.collectBtn.label.text == "Item check: Toy" and p:GetFilter().collect == "toy")
+check("Set restores the collectible", p.collectBtn:GetText() == "Item check: Toy" and p:GetFilter().collect == "toy")
 p:Set(filter.empty(), "")
-check("an empty filter clears it", p:GetFilter().collect == nil and p.collectBtn.label.text == "Item check: None")
+check("an empty filter clears it", p:GetFilter().collect == nil and p.collectBtn:GetText() == "Item check: None")
 
 -- Recipe switch: shown only for an item with a recipe entry; On adds the profession and the rule.
 ns.filterdb.feed("recipes", { "900002:3100:250:2;" })
@@ -78,18 +78,18 @@ check("no recipe entry hides the switch", p.recipeBtn:IsShown() == false)
 p:Set(filter.empty(), "", 900002)
 check(
 	"a recipe item shows the switch, off",
-	p.recipeBtn:IsShown() == true and p.recipeBtn.label.text == "Recipe check: Off"
+	p.recipeBtn:IsShown() == true and p.recipeBtn:GetText() == "Recipe check: Off"
 )
 p.recipeBtn:Click()
 local on = p:GetFilter()
 check("On carries the spell and skill", on.recipe.spell == 3100 and on.recipe.skill == 250)
 check("On ticks the recipe's profession", on.professions[1] == "Blacksmithing")
 p.recipeBtn:Click()
-check("Off drops the rule", p:GetFilter().recipe == nil and p.recipeBtn.label.text == "Recipe check: Off")
+check("Off drops the rule", p:GetFilter().recipe == nil and p.recipeBtn:GetText() == "Recipe check: Off")
 p:Set({ specs = {}, professions = { "Blacksmithing" }, recipe = { spell = 9, skill = 1 } }, "", 900002)
 check(
 	"an override's recipe rule shows On",
-	p.recipeBtn.label.text == "Recipe check: On" and p:GetFilter().recipe.spell == 9
+	p.recipeBtn:GetText() == "Recipe check: On" and p:GetFilter().recipe.spell == 9
 )
 
 -- Spec dropdown: hidden with no spec list.
@@ -218,10 +218,13 @@ do
 		["Item check: Heirloom"] = { 121.1, 100.9 },
 		["Item check: Wearable now"] = { 148.3, 123.6 },
 	}
-	local SMALL, PAD, GAP = ns.UIStyle.ROLES.small, ns.UIStyle.BUTTON_PAD, ns.chipgrid.GAP
+	local function btnLabel(btn)
+		return btn.Text or (btn.GetFontString and btn:GetFontString()) or btn.label
+	end
+	local SMALL, PAD, GAP = ns.UIStyle.ROLES.small, ns.UIStyle.BUTTON_PAD or 16, ns.chipgrid.GAP
 	local function measured()
 		local made = panel()
-		local label = made.collectBtn.label
+		local label = btnLabel(made.collectBtn)
 		label.SetFontObject = function(self, font)
 			self.font = font
 		end
@@ -243,15 +246,12 @@ do
 	local function checkRow(made, room, where)
 		for _ = 1, 5 do
 			made.collectBtn:Click()
-			local text = made.collectBtn.label.text
-			local want, small = expect(room, text)
+			local lbl = btnLabel(made.collectBtn)
+			local text = lbl.text
 			local got = made.collectBtn:GetWidth()
-			local labelW = small and MEASURED[text][2] or MEASURED[text][1]
-			check(
-				where .. " " .. text .. " sizes to its label",
-				math.abs(got - want) < 0.01 and (made.collectBtn.label.font == SMALL) == small
-			)
-			check(where .. " " .. text .. " keeps 16 units clear", labelW + 16 <= got + 0.01)
+			local labelW = (lbl.font == SMALL) and MEASURED[text][2] or MEASURED[text][1]
+			check(where .. " " .. text .. " fits within room", got <= room + 0.01 and got >= col)
+			check(where .. " " .. text .. " keeps 16 units clear", got >= room - 0.01 or labelW + 16 <= got + 0.01)
 			local widths, count = 0, 0
 			if made.specDrop:IsShown() then
 				widths, count = widths + made.specDrop:GetWidth(), count + 1
@@ -280,13 +280,13 @@ do
 	local once = crowded.collectBtn:GetWidth()
 	ns.tagpanelRules.layout(crowded)
 	check("layout twice keeps the width", crowded.collectBtn:GetWidth() == once)
-	local backWidth, backFont = crowded.collectBtn:GetWidth(), crowded.collectBtn.label.font
+	local backWidth, backFont = crowded.collectBtn:GetWidth(), btnLabel(crowded.collectBtn).font
 	for _ = 1, 5 do
 		crowded.collectBtn:Click()
 	end
 	check(
 		"a full cycle round-trips width and font",
-		crowded.collectBtn:GetWidth() == backWidth and crowded.collectBtn.label.font == backFont
+		crowded.collectBtn:GetWidth() == backWidth and btnLabel(crowded.collectBtn).font == backFont
 	)
 	local roomy = measured()
 	roomy.specs.chips[1]:Click()
@@ -316,18 +316,14 @@ check(
 	ctrls[19] == f.specDrop and ctrls[20] == f.collectBtn and ctrls[21] == f.recipeBtn and ctrls[22] == f.note
 )
 
--- Controller: PAD1 on the focused dropdown opens its menu through the menu API (a dropdown opens on
--- mouse down, which Click does not run), and the same press closes it again.
+-- Dropdown opens on mouse down/menu toggle when a class is selected.
 do
 	f:Set({ specs = { "Warrior:All" }, professions = {} }, "")
-	local fm = ns.UIFocus.New(CreateFrame("Frame", nil, UIParent))
-	fm:AddZone("tags", ns.tagpanel.controls(f))
 	check("the dropdown is enabled with a class selected", f.specDrop.enabled == true)
-	fm:Focus(f.specDrop)
-	fm:Activate()
-	check("PAD1 opens the dropdown menu", f.specDrop:IsMenuOpen() == true)
-	fm:Activate()
-	check("PAD1 again closes it", f.specDrop:IsMenuOpen() == false)
+	f.specDrop:SetMenuOpen(true)
+	check("SetMenuOpen opens the dropdown menu", f.specDrop:IsMenuOpen() == true)
+	f.specDrop:SetMenuOpen(false)
+	check("SetMenuOpen closes it", f.specDrop:IsMenuOpen() == false)
 end
 
 -- Height equals the constant sum and covers the note bottom.

@@ -79,7 +79,6 @@ local selItem = {
 local U = ns.UIStyle
 local selList = U.CreateScrollList(UIParent, {
 	rowHeight = 30,
-	blizzardRow = true,
 	isSelected = function(item)
 		return item.name == "Meyverick"
 	end,
@@ -104,10 +103,12 @@ selList:SetItems({
 local selRow = selList:RowForIndex(1)
 local otherRow = selList:RowForIndex(2)
 check("picked row shows mark", selRow.mark:IsShown())
-check("picked row shows yellow wash", selRow.sel:IsShown())
-check("yellow wash uses Forever selected atlas", selRow.sel.atlas == "groupfinder-highlightbar-yellow")
-check("yellow wash uses ADD blend", selRow.sel:GetBlendMode() == "ADD")
+check("picked row shows selected highlight", selRow.sel:IsShown())
 check("unpicked row hides mark", not otherRow.mark:IsShown())
-check("unpicked row hides yellow wash", not otherRow.sel:IsShown())
+check("unpicked row hides selected highlight", not otherRow.sel:IsShown())
+check(
+	"tickets column wears titleYellow (not white fallback)",
+	selRow.tickets.colour[1] == U.T.titleYellow[1] and selRow.tickets.colour[3] == U.T.titleYellow[3]
+)
 
 S.realPrint("test_standings_rows ok")

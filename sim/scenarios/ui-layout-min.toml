@@ -46,7 +46,7 @@ annotate = true
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.rail.create"
+path = "HoardmarkTool.body.leftBox.nav.create"
 
 [[steps]]
 action = "advance"
@@ -62,7 +62,7 @@ annotate = true
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.rail.config"
+path = "HoardmarkTool.body.leftBox.nav.config"
 
 [[steps]]
 action = "advance"
@@ -78,7 +78,7 @@ annotate = true
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.rail.standings"
+path = "HoardmarkTool.body.leftBox.nav.standings"
 
 [[steps]]
 action = "advance"
@@ -94,7 +94,7 @@ annotate = true
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.rail.logs"
+path = "HoardmarkTool.body.leftBox.nav.logs"
 
 [[steps]]
 action = "advance"
@@ -110,7 +110,7 @@ annotate = true
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.rail.settings"
+path = "HoardmarkTool.body.leftBox.nav.settings"
 
 [[steps]]
 action = "advance"

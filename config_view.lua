@@ -1,6 +1,6 @@
--- config_view.lua -- Track B split Item Config Editor tab: left InsetFrameTemplate pane holding
--- WowScrollBoxList of saved/active/catalog items; right InsetFrameTemplate pane holding rarity
--- item header card, Class:Spec and Profession tagpanel, ForeverDB attribution, Save/Forget.
+-- config_view.lua -- FlareUI split Item Config Editor tab: left dark bronze pane holding
+-- WowScrollBoxList of saved/active/catalog items; right dark bronze pane holding rarity
+-- item header card, Class:Spec and Profession tagpanel, Save/Forget.
 
 local ns = _G.Hoardmark
 local UIStyle = ns.UIStyle
@@ -172,14 +172,14 @@ function view.build(page)
 	local left, right = ns.tool.createSplitPanes(page, ns.tool.window)
 	page.leftPane, page.rightPane = left, right
 
-	page.count = UIStyle.Text(left, "small", "dim")
+	page.count = UIStyle.Text(left, "small", "LEFT")
+	page.count:SetTextColor(UIStyle.Color("dim"))
 	page.count:SetPoint("TOPLEFT", left, "TOPLEFT", 10, -10)
 	page.itemList = UIStyle.CreateScrollList(left, {
 		rowHeight = 30,
 		spacing = 4,
 		padding = 4,
 		barGap = 16,
-		blizzardRow = true,
 		isSelected = function(entry)
 			return view.selected ~= nil and entry ~= nil and view.selected.itemId == entry.itemId
 		end,
@@ -195,7 +195,8 @@ function view.build(page)
 	})
 	page.itemList:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -26)
 	page.itemList:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -8, 8)
-	page.empty = UIStyle.Text(page.itemList, "small", "dim")
+	page.empty = UIStyle.Text(page.itemList, "small", "CENTER")
+	page.empty:SetTextColor(UIStyle.Color("dim"))
 	page.empty:SetPoint("CENTER", 0, 0)
 	page.empty:SetText("No saved items yet. Pick one from the loot window.")
 
@@ -208,16 +209,20 @@ function view.build(page)
 	page.tags = ns.tagpanel.create(right, 445, { rows = 3 })
 	page.tags:SetPoint("TOPLEFT", headerPanel, "BOTTOMLEFT", 0, -6)
 
-	page.toast = UIStyle.Text(right, "small", "good")
+	page.toast = UIStyle.Text(right, "small", "RIGHT")
+	page.toast:SetTextColor(UIStyle.Color("good"))
 	page.toast:SetPoint("TOPLEFT", page.tags, "BOTTOMLEFT", 0, -6)
 	page.toast:SetPoint("TOPRIGHT", right, "TOPRIGHT", -10, -6)
-	page.toast:SetJustifyH("RIGHT")
 	page.toast:SetWordWrap(false)
 
 	page.save = UIStyle.CreateButton(right, "Save", 90, view.save, { primary = true })
 	page.forget = UIStyle.CreateButton(right, "Forget", 80, view.forget)
-	page.save:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -10, 8)
-	ns.tool.alignActions(page.save, page.forget)
+	UIStyle.ActionRow(right, page.save, page.forget, {
+		gap = UIStyle.Size("gap"),
+		right = -10,
+		bottom = 8,
+		height = UIStyle.Size("target"),
+	})
 	layoutConfig(page)
 
 	local function receive()
@@ -261,26 +266,6 @@ function view.refresh()
 	if ns.toolfocus then
 		ns.toolfocus.rebuild("config", true)
 	end
-end
-
-function view.zones()
-	local page, fm = view.page, ns.toolfocus and ns.toolfocus.fm
-	local zones = {}
-	if #page.itemList.items > 0 then
-		zones[#zones + 1] = page.itemList:ZoneSpec(fm, "items")
-	end
-	zones[#zones + 1] = { name = "tags", controls = ns.tagpanel.controls(page.tags), columns = 3 }
-	zones[#zones + 1] = { name = "actions", controls = { page.forget, page.save }, columns = 2 }
-	return zones
-end
-
-function view.default()
-	local page = view.page
-	return (#page.itemList.items > 0 and page.itemList.focusProxy) or page.save
-end
-
-function view.legend()
-	return {}
 end
 
 ns.tool.register("config", view)

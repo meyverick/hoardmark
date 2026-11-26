@@ -1,5 +1,5 @@
--- tagpanel.lua -- the eligibility editor shared by the Create and Config tabs: class chips (Specs
--- tier tags), profession chips, a 42-character Loot Note and a one-line summary of what is tagged.
+-- tagpanel.lua -- the eligibility editor shared by Create and Config tabs: class chips
+-- (Specs tier tags), profession chips, a 42-character Loot Note, and a one-line summary.
 
 local ns = _G.Hoardmark
 local UIStyle = ns.UIStyle
@@ -7,7 +7,6 @@ local UIStyle = ns.UIStyle
 local tagpanel = {}
 ns.tagpanel = tagpanel
 
--- The summary line right of the Class:Spec heading.
 local KIND_LABEL = { mount = "Mount", toy = "Toy", heirloom = "Heirloom", wear = "Wearable now" }
 function tagpanel.summary(f)
 	f = f or {}
@@ -32,8 +31,6 @@ function tagpanel.summary(f)
 	return text
 end
 
--- Two 3x3 chip grids, one control row on the chip grid, two compact headings, and one note row.
--- The panel bottom equals the note field's bottom exactly.
 function tagpanel.height(rows)
 	rows = rows or 3
 	local step = UIStyle.Size("target") + ns.chipgrid.GAP
@@ -46,20 +43,20 @@ end
 function tagpanel.create(parent, width, opts)
 	opts = opts or {}
 	local panel = CreateFrame("Frame", nil, parent)
-	panel:SetWidth(width)
+	panel:SetSize(width, tagpanel.height(opts.rows))
 	local function changed()
 		panel.summary:SetText(tagpanel.summary(panel:GetFilter()))
 		if panel.ready and opts.onChange then
 			opts.onChange(panel)
 		end
 	end
-	panel.specLabel = UIStyle.Text(panel, "small", "voice")
+	panel.specLabel = UIStyle.Text(panel, "goldSmall", "LEFT")
 	panel.specLabel:SetText("Class:Spec")
 	panel.specLabel:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
-	panel.summary = UIStyle.Text(panel, "small", "dim")
+	panel.summary = UIStyle.Text(panel, "small", "RIGHT")
+	panel.summary:SetTextColor(UIStyle.Color("dim"))
 	panel.summary:SetPoint("TOPLEFT", panel.specLabel, "TOPRIGHT", 8, 0)
 	panel.summary:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, 0)
-	panel.summary:SetJustifyH("RIGHT")
 	panel.summary:SetWordWrap(false)
 	panel.specs = ns.chipgrid.create(panel, ns.chipgrid.classEntries(), {
 		width = width,
@@ -74,7 +71,7 @@ function tagpanel.create(parent, width, opts)
 		end,
 	})
 	panel.specs:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, -14)
-	panel.profLabel = UIStyle.Text(panel, "small", "voice")
+	panel.profLabel = UIStyle.Text(panel, "goldSmall", "LEFT")
 	panel.profLabel:SetText("Professions")
 	panel.profLabel:SetPoint("TOPLEFT", panel.specs, "BOTTOMLEFT", 0, -4)
 	panel.professions = ns.chipgrid.create(
@@ -84,7 +81,7 @@ function tagpanel.create(parent, width, opts)
 	)
 	panel.professions:SetPoint("TOPLEFT", panel.profLabel, "BOTTOMLEFT", 0, -2)
 	ns.tagpanelRules.attach(panel, width, changed)
-	panel.noteLabel = UIStyle.Text(panel, "small", "voice")
+	panel.noteLabel = UIStyle.Text(panel, "goldSmall", "LEFT")
 	panel.noteLabel:SetText("Loot Note (42)")
 	panel.noteLabel:SetPoint("TOPLEFT", panel.row, "BOTTOMLEFT", 0, -4)
 	-- keyboard-task: optional 42-character loot or saved template note
@@ -98,8 +95,6 @@ function tagpanel.create(parent, width, opts)
 		end,
 	})
 	panel.note:SetPoint("TOPLEFT", panel.row, "BOTTOMLEFT", 104, -4)
-	-- The full filter: the chips plus the recipe and collectible rules the panel carries. A recipe
-	-- rule without a profession is dropped, since it only narrows the profession rule.
 	function panel:GetFilter()
 		local raw = {
 			specs = self.specs:GetSelected(),
@@ -134,22 +129,17 @@ function tagpanel.create(parent, width, opts)
 		end
 	end
 	function panel:Resize(newWidth)
-		self:SetWidth(newWidth)
+		self:SetSize(newWidth, tagpanel.height(opts.rows))
 		self.specs:SetWidth(newWidth)
 		self.professions:SetWidth(newWidth)
 		ns.tagpanelRules.resize(self, newWidth)
 		self.note:SetWidth(math.max(120, newWidth - 104))
 	end
-	UIStyle.Register(panel, function(self)
-		self:SetHeight(tagpanel.height(opts.rows))
-	end)
 	panel:Set({}, "")
 	panel.ready = true
 	return panel
 end
 
--- Controls in visual focus order: class chips, profession chips, the dropdown when shown,
--- Item check, Recipe check when shown, then the note field (PAD1 opens keyboard).
 function tagpanel.controls(panel)
 	local controls = {}
 	for _, chip in ipairs(panel.specs.chips) do

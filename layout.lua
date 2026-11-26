@@ -1,4 +1,4 @@
--- ui-layout-template.lua -- engine part 4 of 11: layout.lua, copy as layout.lua after palette.lua
+-- ui-layout-template.lua -- engine part 2 of 6: layout.lua, copy as layout.lua after style.lua
 local ADDON, ns = ...
 ADDON = ADDON or "Hoardmark"
 ns = (ADDON == "Hoardmark" and _G.Hoardmark) or ns or _G.Hoardmark or _G[ADDON] or {}
@@ -46,16 +46,18 @@ local function physicalHeight()
 	return _G.GetPhysicalScreenSize and select(2, GetPhysicalScreenSize())
 end
 
--- The floor for this screen and font, and the scale a window really uses: the slider, but never under the floor.
+---@return number
 function UIStyle.TextFloor()
 	return UIStyle.TextFloorScale(smallFontSize(), physicalHeight())
 end
 
+---@param windowScale? number
+---@return number
 function UIStyle.EffectiveUserScale(windowScale)
 	return math.max(UIStyle.userScale * (windowScale or 1), UIStyle.TextFloor())
 end
 
--- What to save as the slider on first run: call it once, when the addon has no saved scale.
+---@return number
 function UIStyle.FirstRunScale()
 	return UIStyle.SuggestedScale(false, smallFontSize(), physicalHeight())
 end
@@ -63,7 +65,9 @@ end
 local scaled = setmetatable({}, { __mode = "k" })
 local placed = setmetatable({}, { __mode = "k" })
 
--- Register a top-level frame (`save.scale` multiplies global slider); returns applied frame scale.
+---@param frame table
+---@param save? table
+---@return number
 function UIStyle.Scalable(frame, save)
 	local prev = type(scaled[frame]) == "table" and scaled[frame] or nil
 	scaled[frame] = { save = save or false, fitW = prev and prev.fitW, fitH = prev and prev.fitH }
@@ -73,6 +77,11 @@ function UIStyle.Scalable(frame, save)
 end
 
 -- Fit a wide/tall window inside the viewport without breaking the 9 px readable text floor.
+---@param frame table
+---@param designW number
+---@param designH number
+---@param save? table
+---@return number
 function UIStyle.FitToScreen(frame, designW, designH, save)
 	local baseScale = UIStyle.Scalable(frame, save)
 	scaled[frame] = { save = save or false, fitW = designW, fitH = designH }
@@ -91,17 +100,31 @@ function UIStyle.FitToScreen(frame, designW, designH, save)
 	return baseScale
 end
 
--- Expand right clamp inset by protruding side-tab width so tabbed shells stay on screen.
-function UIStyle.ClampSideTabs(frame, tabWidth)
+---@param frame table
+---@param width number
+---@param height number
+---@return number
+function UIStyle.FitScale(frame, width, height, userScale)
+	return UIStyle.FitToScreen(frame, width, height, { scale = userScale or 1 })
+end
+
+---@param frame table
+---@param left number
+---@param right number
+---@param top number
+---@param bottom number
+function UIStyle.ClampInsets(frame, left, right, top, bottom)
 	if frame.SetClampedToScreen then
 		frame:SetClampedToScreen(true)
 	end
-	if frame.SetClampRectInsets and UIStyle.CanAccess(tabWidth) then
-		frame:SetClampRectInsets(0, math.max(0, tonumber(tabWidth) or 0), 0, 0)
+	if frame.SetClampRectInsets and UIStyle.CanAccess(left, right, top, bottom) then
+		frame:SetClampRectInsets(left or 0, right or 0, top or 0, bottom or 0)
 	end
 end
 
 -- Pin TOPLEFT anchor before bottom-right resizing so top-left never shifts.
+---@param frame table
+---@return boolean
 function UIStyle.PinTopLeft(frame)
 	local left, top, ph = frame:GetLeft(), frame:GetTop(), UIParent:GetHeight()
 	if not (left and top and ph and UIStyle.CanAccess(left, top, ph)) then
@@ -126,7 +149,6 @@ function UIStyle.RefreshScale()
 			UIStyle.Place(frame, p.save, p.default)
 		end
 	end
-	UIStyle.Repaint()
 end
 
 local events = CreateFrame("Frame")
@@ -140,6 +162,9 @@ for i, name in ipairs(NAMES) do
 	NINE[i], POINTS[name] = { name, ((i - 1) % 3) * 0.5, 1 - math.floor((i - 1) / 3) * 0.5 }, true
 end
 
+---@param fx number
+---@param fy number
+---@return table
 function UIStyle.NearestAnchor(fx, fy)
 	local best, bestDistance = NINE[5], math.huge
 	for _, anchor in ipairs(NINE) do
@@ -151,6 +176,8 @@ function UIStyle.NearestAnchor(fx, fy)
 	return best
 end
 
+---@param frame table
+---@param save table
 function UIStyle.SavePlacement(frame, save)
 	local l, b, w, h = frame:GetLeft(), frame:GetBottom(), frame:GetWidth(), frame:GetHeight()
 	local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
@@ -169,6 +196,14 @@ local function valid(p)
 	return ok and p.x == p.x and p.y == p.y and math.abs(p.x) < 100000 and math.abs(p.y) < 100000
 end
 
+---@param left number
+---@param right number
+---@param bottom number
+---@param top number
+---@param width number
+---@param height number
+---@param margin number
+---@return number, number
 function UIStyle.SafeShift(left, right, bottom, top, width, height, margin)
 	local mx, my = width * margin, height * margin
 	local dx = math.max(0, mx - left) - math.max(0, right - (width - mx))
@@ -178,6 +213,9 @@ end
 
 UIStyle.safeMargin = 0
 
+---@param frame table
+---@param save? table
+---@param default? table
 function UIStyle.Place(frame, save, default)
 	local p = (valid(save) and save) or (valid(default) and default) or { point = "CENTER", x = 0, y = 0 }
 	frame:ClearAllPoints()
@@ -196,6 +234,10 @@ function UIStyle.Place(frame, save, default)
 	end
 end
 
+---@param frame table
+---@param save table
+---@param default? table
+---@return boolean
 function UIStyle.ResetPlacement(frame, save, default)
 	if UIStyle.Locked() then
 		return false
@@ -213,18 +255,19 @@ local function restore(frame, origin, default)
 	UIStyle.Place(frame, save, default)
 end
 
+---@param frame table
+---@param grip table
+---@param save table
+---@param default? table
 function UIStyle.MakeMovable(frame, grip, save, default)
 	placed[frame] = { save = save, default = default }
 	frame:SetMovable(true)
 	UIStyle.Place(frame, save, default)
 	grip:EnableMouse(true)
-	-- parity-ok: UIStyle.MakeMovable engine pairs drag with UIFocus:BeginMove controller Move mode
 	grip:RegisterForDrag("LeftButton")
-	-- parity-ok: UIStyle.MakeMovable engine pairs drag with UIFocus:BeginMove controller Move mode
 	grip:SetScript("OnDragStart", function()
 		if not UIStyle.Locked() then
 			drags[frame] = { save = save, point = save.point, x = save.x, y = save.y, default = default }
-			-- parity-ok: UIStyle.MakeMovable engine guarded by UIStyle.Locked
 			frame:StartMoving()
 		end
 	end)
@@ -255,64 +298,11 @@ end
 local dragWatch = CreateFrame("Frame")
 dragWatch:RegisterEvent("PLAYER_REGEN_DISABLED")
 dragWatch:SetScript("OnEvent", cancelDrags)
-if ns.on then
-	ns.on("COMBAT_FREEZE", cancelDrags)
-end
 
--- Controller path: the focus manager calls nudge(dx, dy), confirm() and cancel() on the returned handle.
--- Cancel restores the position the window had when the move began.
----@param frame table
----@param save table
----@param default table
----@return table?
-function UIStyle.BeginMove(frame, save, default)
-	if UIStyle.Locked() then
-		return nil
-	end
-	local origin = { point = save.point, x = save.x, y = save.y }
-	local handle = {}
-	local current = { point = "CENTER", x = 0, y = 0 }
-	local point, _, _, x, y = frame:GetPoint(1)
-	if not point then
-		return nil
-	end
-	current.point, current.x, current.y = point, x, y
-	function handle.nudge(dx, dy)
-		if UIStyle.InCombat() then
-			handle.cancel()
-			return
-		end
-		local l, r, b, t = frame:GetLeft(), frame:GetRight(), frame:GetBottom(), frame:GetTop()
-		local w, h = UIParent:GetWidth(), UIParent:GetHeight()
-		if l and r and b and t and w and h and UIStyle.CanAccess(l, r, b, t, w, h) then
-			local k = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
-			local step = UIStyle.MOVE_STEP * k
-			local mx, my = w * UIStyle.safeMargin, h * UIStyle.safeMargin
-			if (dx < 0 and l * k - step < mx) or (dx > 0 and r * k + step > w - mx) then
-				dx = 0
-			end
-			if (dy < 0 and b * k - step < my) or (dy > 0 and t * k + step > h - my) then
-				dy = 0
-			end
-		end
-		current.x = current.x + dx * UIStyle.MOVE_STEP
-		current.y = current.y + dy * UIStyle.MOVE_STEP
-		UIStyle.Place(frame, current, default)
-	end
-	function handle.confirm()
-		UIStyle.SavePlacement(frame, save)
-	end
-	function handle.cancel()
-		save.point, save.x, save.y = origin.point, origin.x, origin.y
-		UIStyle.Place(frame, save, default)
-	end
-	return handle
-end
-
--- Declarative split panes: two inset (or bare) panes anchored across opposing edges, reflowing on resize.
+-- Declarative split panes: two dark bronze boxes (or bare panes) anchored across opposing edges.
 ---@param parent table
 ---@param window? table
----@param opts? { ratio?: number, minLeft?: number, minRight?: number, gap?: number, inset?: number, top?: number, bottom?: number, bare?: boolean, defaultWidth?: number }
+---@param opts? { ratio?: number, minLeft?: number, minRight?: number, gap?: number, inset?: number, top?: number, bottom?: number, bare?: boolean, alpha?: number, defaultWidth?: number }
 ---@return table left
 ---@return table right
 ---@return fun() relayout
@@ -321,13 +311,13 @@ function UIStyle.SplitPanes(parent, window, opts)
 	local ratio, minLeft, minRight = opts.ratio or 0.39, opts.minLeft or 120, opts.minRight or 60
 	local gap, inset = opts.gap or 8, opts.inset or 0
 	local top, bottom = opts.top or inset, opts.bottom or inset
-	local tmpl = not opts.bare and "InsetFrameTemplate" or nil
-	local left = CreateFrame("Frame", nil, parent, tmpl)
-	local right = CreateFrame("Frame", nil, parent, tmpl)
-	local shell = window and window.shell
-	local nsSlice = shell and type(shell.NineSlice) == "table" and shell.NineSlice or nil
-	local base = (nsSlice and nsSlice.GetFrameLevel and nsSlice:GetFrameLevel())
-		or (shell and shell.GetFrameLevel and shell:GetFrameLevel())
+	local left = CreateFrame("Frame", nil, parent, not opts.bare and "BackdropTemplate" or nil)
+	local right = CreateFrame("Frame", nil, parent, not opts.bare and "BackdropTemplate" or nil)
+	if not opts.bare then
+		UIStyle.Box(left, opts.alpha or UIStyle.DRAWN.middleBoxAlpha)
+		UIStyle.Box(right, opts.alpha or UIStyle.DRAWN.middleBoxAlpha)
+	end
+	local base = (window and window.GetFrameLevel and window:GetFrameLevel())
 		or (parent.GetFrameLevel and parent:GetFrameLevel())
 		or 0
 	local lvl = math.max(base + 2, (parent.GetFrameLevel and parent:GetFrameLevel()) or 0)
@@ -423,7 +413,7 @@ end
 ---@param parent table
 ---@param primary table
 ---@param secondaries? table|table[]
----@param opts? { gap?: number, right?: number, bottom?: number, minWidth?: number, maxWidth?: number }
+---@param opts? { gap?: number, right?: number, bottom?: number, height?: number, minWidth?: number, maxWidth?: number }
 ---@return table primary
 function UIStyle.ActionRow(parent, primary, secondaries, opts)
 	opts = opts or {}
@@ -432,14 +422,19 @@ function UIStyle.ActionRow(parent, primary, secondaries, opts)
 	if secondaries then
 		list = secondaries.SetPoint and { secondaries } or secondaries
 	end
-	local rowH = UIStyle.Size("target")
+	local rowH = opts.height or UIStyle.Size("target")
 	local function alignButton(btn)
 		if btn.SetHeight then
 			btn:SetHeight(rowH)
 		end
-		if btn.label and btn.label.ClearAllPoints and btn.label.SetPoint then
-			btn.label:ClearAllPoints()
-			btn.label:SetPoint("CENTER", btn, "CENTER", 0, 0)
+		local label = btn.Text or btn.label or (btn.GetFontString and btn:GetFontString())
+		if label and label.ClearAllPoints and label.SetPoint then
+			label:ClearAllPoints()
+			label:SetPoint("LEFT", btn, "LEFT", 8, 0)
+			label:SetPoint("RIGHT", btn, "RIGHT", -8, 0)
+			if label.SetJustifyH then
+				label:SetJustifyH("CENTER")
+			end
 		end
 	end
 	alignButton(primary)
@@ -456,6 +451,63 @@ function UIStyle.ActionRow(parent, primary, secondaries, opts)
 		prev = btn
 	end
 	return primary
+end
+
+-- Fit a horizontal group of buttons within groupWidth, wrapping into two rows only if labels overflow.
+---@param parent table
+---@param buttons table[]
+---@param groupWidth number
+---@param opts? { gap?: number, height?: number, rightInset?: number }
+---@return number totalHeight
+function UIStyle.FitButtonGroup(parent, buttons, groupWidth, opts)
+	opts = opts or {}
+	local count = #(buttons or {})
+	if count == 0 then
+		return 0
+	end
+	local gap = opts.gap or UIStyle.Size("gap")
+	local height = opts.height or UIStyle.Size("target")
+	local rightInset = opts.rightInset or -4
+	local widths, total, widest = {}, 0, 0
+	for i = 1, count do
+		local w = UIStyle.ButtonWidthForText and UIStyle.ButtonWidthForText(buttons[i], 40)
+			or ((buttons[i].GetWidth and buttons[i]:GetWidth()) or 80)
+		widths[i], total, widest = w, total + w, math.max(widest, w)
+	end
+	local available = math.max(40, groupWidth - gap * (count - 1))
+	local split = widest > available / count and total > available
+	local perRow = split and math.ceil(count / 2) or count
+	local rowStep = height + gap
+	for first = 1, count, perRow do
+		local last = math.min(first + perRow - 1, count)
+		local slots = last - first + 1
+		local lineWidth = math.max(40, groupWidth - gap * (slots - 1))
+		local equalWidth = lineWidth / slots
+		local needed, largest = 0, 0
+		for i = first, last do
+			needed = needed + widths[i]
+			largest = math.max(largest, widths[i])
+		end
+		local extra = (lineWidth - needed) / slots
+		local redistribute = largest > equalWidth and extra >= 0
+		local y = split and (first == 1 and rowStep / 2 or -rowStep / 2) or 0
+		local previous
+		for i = last, first, -1 do
+			local btn = buttons[i]
+			btn:SetHeight(height)
+			btn:SetWidth(redistribute and widths[i] + extra or equalWidth)
+			btn:ClearAllPoints()
+			btn:SetPoint(
+				"RIGHT",
+				previous or parent,
+				previous and "LEFT" or "RIGHT",
+				previous and -gap or rightInset,
+				previous and 0 or y
+			)
+			previous = btn
+		end
+	end
+	return split and (height * 2 + gap) or height
 end
 
 -- Derive window minimum width and height from the largest registered page content plus chrome gutters.

@@ -1,5 +1,5 @@
--- tooltips.lua -- hover and focus tooltips: items with note, queue rows, the socket,
--- config rows, tiers (with the missing requirement named) and the IP/Tickets/iLvl headers.
+-- tooltips.lua -- unified mouse-hover and PadNav-focus tooltips: items with note, queue rows,
+-- socket, config rows, tiers (with missing requirement), and Standings IP/Tickets/iLvl headers.
 
 local ns = _G.Hoardmark
 
@@ -63,8 +63,6 @@ function tips.config(owner, entry)
 	end
 end
 
--- Where a tier tooltip opens: clear of the strip when the owner supplies tipAnchor (the strip's
--- placement), else beside the owner like every other tooltip.
 local function openClear(owner)
 	local place = owner.tipAnchor and owner.tipAnchor(owner)
 	if not place then
@@ -75,7 +73,6 @@ local function openClear(owner)
 	GameTooltip:SetPoint(place.point, place.frame, place.relativePoint, 0, place.y)
 end
 
--- A tier button's tooltip; a disabled tier names what it is missing.
 function tips.tier(owner, tier, reason)
 	local info = tips.TIER[tier]
 	if not info then
@@ -118,7 +115,7 @@ function tips.text(owner, title, body)
 	GameTooltip:Show()
 end
 
--- Bind unified mouse-hover and controller-focus tooltip display via UIStyle.Interactive onHot.
+-- Bind unified mouse-hover and PadNav-focus tooltip display via frame.onHot + OnEnter/OnLeave.
 function tips.bind(frame, render)
 	frame.onHot = function(self, hot)
 		if hot then
@@ -126,5 +123,18 @@ function tips.bind(frame, render)
 		else
 			GameTooltip:Hide()
 		end
+	end
+	if not frame._tipHooked and frame.HookScript then
+		frame._tipHooked = true
+		frame:HookScript("OnEnter", function(self)
+			if self.onHot then
+				self:onHot(true)
+			end
+		end)
+		frame:HookScript("OnLeave", function(self)
+			if self.onHot then
+				self:onHot(false)
+			end
+		end)
 	end
 end

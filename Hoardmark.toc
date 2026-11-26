@@ -11,16 +11,11 @@
 
 core.lua
 style.lua
-motion.lua
-palette.lua
 layout.lua
-widgets.lua
-button_fit.lua
-widgets_more.lua
-blizzard_controls.lua
-scrolllist.lua
-focus.lua
-legend.lua
+chrome.lua
+controls.lua
+rows.lua
+padnav.lua
 dev.lua
 group.lua
 protocol.lua
@@ -79,7 +74,6 @@ tooltips.lua
 create_rows.lua
 create_panes.lua
 create_view.lua
-create_focus.lua
 config_view.lua
 importexport_view.lua
 minimap.lua

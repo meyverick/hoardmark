@@ -215,6 +215,9 @@ local applyTemplate = (assert(loadfile("tests/stub_ui.lua"))())(S, newFrame);
 CreateFrame = function(kind, name, parent, template)
 	local frame = newFrame()
 	frame.kind, frame.name, frame.parent, frame.template = kind, name, parent, template
+	if parent and parent._children then
+		parent._children[#parent._children + 1] = frame
+	end
 	if kind == "EditBox" then
 		frame.Click = nil
 	end

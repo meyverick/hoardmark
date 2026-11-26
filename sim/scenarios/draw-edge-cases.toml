@@ -65,7 +65,7 @@ text = "/hoardmark"
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.rail.create"
+path = "HoardmarkTool.body.leftBox.nav.create"
 
 [[steps]]
 action = "slash"
@@ -100,15 +100,6 @@ seconds = 1.5
 # ends. The simulator does not report one client's combat to another (a recorded gap, see
 # SimShim/GAPS.md), so the host-side cancel-and-requeue on real combat is covered by the unit
 # tests and the in-game smoke list.
-[[steps]]
-action = "slash"
-client = "Cat"
-text = "/hoardmark"
-
-[[steps]]
-action = "advance"
-seconds = 0.25
-
 [[steps]]
 action = "slash"
 client = "Cat"
@@ -162,7 +153,7 @@ text = "/hoardmark"
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.rail.create"
+path = "HoardmarkTool.body.leftBox.nav.create"
 
 [[steps]]
 action = "slash"
@@ -209,7 +200,7 @@ text = "/hoardmark"
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.rail.create"
+path = "HoardmarkTool.body.leftBox.nav.create"
 
 [[steps]]
 action = "click"

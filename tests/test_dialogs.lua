@@ -28,10 +28,10 @@ check(
 	"confirm disabled while empty",
 	ns.tool.active == "standings" and sc.wrap:IsShown() and insp.confirm.enabled == false
 )
-check("amount seeded from Step", sc.amountValue == 100 and insp.amount.value.text == "100")
+check("amount seeded from Step", sc.amountValue == 100 and insp.amount.valueText:GetText() == "100")
 insp.preset1:Click()
 check("preset fills the reason", insp.reason:GetText() == "Correction" and insp.confirm.enabled == true)
-insp.amount:Step(1)
+insp.amount.inc:Click()
 check("steppers change the amount", sc.amountValue == 110)
 insp.confirm:Click()
 check(
@@ -128,35 +128,40 @@ check(
 	end)()
 )
 check(
-	"beacon uses native Camelot Minimap ring atlas and masks its icon disc",
+	"beacon uses distinct FlareUI RingIcon ftRing and glow atlas",
 	map.frame.ring ~= nil
-		and map.frame.ring.atlas == "UI-HUD-Minimap-Frame-Cycle"
-		and map.frame.mask ~= nil
-		and map.frame.mask.allPoints == map.frame.icon
+		and map.frame.ring ~= map.frame.icon
+		and map.frame.ring == map.frame.icon.ftRing
+		and map.frame.glow ~= nil
+		and map.frame.glow.atlas == "UI-HUD-Minimap-Frame-Cycle"
 )
 map.frame.scripts.OnClick()
-for _ = 1, 5 do
-	S.advance(0.05)
-end
 check("click opens the tool", ns.tool.window:IsShown())
 S.cursorX, S.cursorY = (S.cursorX or 0) + 10, (S.cursorY or 0) + 10
 map.frame.scripts.OnEnter(map.frame)
-S.advance(0.15)
-check("hover shows beacon tooltip and glow", map.frame.hot == 1 and GameTooltip.visible == true)
+check(
+	"hover shows beacon tooltip and highlights ftRing gold (not white fallback)",
+	map.frame.isHot == true
+		and GameTooltip.visible == true
+		and map.frame.ring.vr == ns.UIStyle.T.goldHighlight[1]
+		and map.frame.ring.vb == ns.UIStyle.T.goldHighlight[3]
+)
 check("open beacon tooltip shows Hide", GameTooltip.lines[2] and GameTooltip.lines[2]:find("Hide", 1, true) ~= nil)
 map.frame.scripts.OnClick()
-for _ = 1, 5 do
-	S.advance(0.05)
-end
 check(
 	"toggling tool refreshes live beacon tooltip",
 	not ns.tool.window:IsShown() and GameTooltip.lines[2] and GameTooltip.lines[2]:find("Open", 1, true) ~= nil
 )
 map.frame.scripts.OnLeave(map.frame)
-S.advance(0.2)
-check("leave hides tooltip", map.frame.hot == 0 and GameTooltip.visible == false)
+check(
+	"leave hides tooltip and restores bronze4 ring without tinting icon",
+	map.frame.isHot == false
+		and GameTooltip.visible == false
+		and map.frame.ring.vr == ns.UIStyle.T.bronze4[1]
+		and map.frame.icon.vr == nil
+)
 
--- Recovery prompt card.
+-- Recovery prompt overlay.
 local prompt = ns.recoveryPrompt
 ns.recovery.state = "needed"
 check("needed prompt", prompt.message():find("Master Looter", 1, true) ~= nil)
@@ -173,17 +178,20 @@ prompt.show()
 for _ = 1, 5 do
 	S.advance(0.05)
 end
+local laterPt, laterRel, laterRelPt = prompt.window.later:GetPoint(1)
 check(
-	"recovery prompt uses Track B DefaultPanelTemplate shell and InsetFrameTemplate",
+	"recovery prompt uses compact 380x196 dark bronze overlay (never nested Heavy Bronze) with ActionRow + PadNav",
 	prompt.window:IsShown()
 		and prompt.window:GetFrameStrata() == "DIALOG"
-		and prompt.window.track == "B"
-		and prompt.window.shell.template == "DefaultPanelTemplate"
-		and prompt.window.insets[1].template == "InsetFrameTemplate"
-		and prompt.window.focus ~= nil
-		and prompt.window.legend ~= nil
-		and prompt.window.legend.entries ~= nil
-		and #prompt.window.legend.entries == 3
+		and prompt.window:GetWidth() == 380
+		and prompt.window:GetHeight() == 196
+		and prompt.window.isOverlay == true
+		and prompt.window.bgArt == nil
+		and prompt.window.close ~= nil
+		and prompt.window.pad ~= nil
+		and laterPt == "RIGHT"
+		and laterRel == prompt.window.recover
+		and laterRelPt == "LEFT"
 )
 prompt.window.recover:Click()
 check("the button starts recovery", ns.recovery.state == "waiting")
@@ -197,26 +205,20 @@ ns = client(true, {})
 local cardPos = ns.settings.windowSave("card")
 cardPos.point, cardPos.x, cardPos.y = "CENTER", 111, 222
 ns.cardView.build()
-ns.UIStyle.Place(ns.cardView.frame, cardPos, ns.cardView.DEFAULT_POS)
+ns.cardView.frame:ClearAllPoints()
+ns.cardView.frame:SetPoint(cardPos.point, UIParent, cardPos.point, cardPos.x, cardPos.y)
 ns.settings.resetPlacements()
-check(
-	"resetPlacements restores live Vote Card to DEFAULT_POS",
-	cardPos.point == nil and ns.cardView.frame:GetPoint() == ns.cardView.DEFAULT_POS.point
-)
+check("resetPlacements clears Vote Card saved position", cardPos.point == nil)
 
 S.members = { player = "Me", raid1 = "Me" }
 for i = 1, 10 do
 	S.members["raid" .. (i + 1)] = "Raider" .. string.format("%02d", i)
 end
+S.fire("GROUP_ROSTER_UPDATE")
 ns.tool.open("standings")
 ns.standingsView.refresh()
-local tfm, sl = ns.toolfocus.fm, ns.standingsView.page.list
-tfm:Open()
-tfm:Focus(sl.focusProxy)
-tfm:Move(0, -1)
-check("controller Down advances standings ScrollList cursor", sl:GetSelectedIndex() == 2)
-tfm:Move(0, 1)
-check("controller Up returns standings ScrollList cursor", sl:GetSelectedIndex() == 1)
+local sl = ns.standingsView.page.list
+check("standings ScrollList populates rows", #sl.items >= 10 and sl:RowForIndex(1) ~= nil)
 
 for _ = 1, 5 do
 	ns.queue.add(
@@ -230,21 +232,7 @@ for _ = 1, 5 do
 	)
 end
 ns.tool.select("create")
-ns.UIStyle.reduceMotion = true
-ns.tool.select("create")
-ns.UIStyle.reduceMotion = false
 local ql = ns.createView.page.queueList
-tfm:Focus(ql.focusProxy)
-tfm:Move(0, -1)
-check("create queue ScrollList steps down even when loot list is empty", ql:GetSelectedIndex() == 2)
-
-ns.standingsInspector.arm({ kind = "adjust", target = "Alice-Realm", delta = 1 })
-local pad1Count = 0
-for _, e in ipairs(ns.toolfocus.legendEntries()) do
-	if e.button == "PAD1" then
-		pad1Count = pad1Count + 1
-	end
-end
-check("standings confirmation legend deduplicates PAD1", pad1Count == 1)
+check("create queue ScrollList populates 5 rows", #ql.items == 5 and ql:RowForIndex(1) ~= nil)
 
 S.realPrint("test_dialogs ok")

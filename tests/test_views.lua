@@ -58,22 +58,6 @@ check(
 	rows.HEADER_TIPS.ip and rows.HEADER_TIPS.tickets and rows.HEADER_TIPS.name and rows.HEADER_TIPS.ilvl
 )
 
--- UIStyle frame pool lifecycle replaces legacy vlist.
-do
-	local host = CreateFrame("Frame", nil, UIParent)
-	local built = 0
-	local pool = ns.UIStyle.CreatePool(host, function(p)
-		built = built + 1
-		return CreateFrame("Button", nil, p)
-	end)
-	local a = pool:Get(1)
-	local b = pool:Get(2)
-	check("pool builds and shows indexed rows", built == 2 and a:IsShown() and b:IsShown() and a ~= b)
-	pool:Trim(1)
-	local c = pool:Get(2)
-	check("pool trims surplus and reuses rows", built == 2 and not a.shown == false and c == b and c:IsShown())
-end
-
 -- Chip grid helpers.
 local chips = ns.chipgrid
 local col, row = chips.cell(5, 3)

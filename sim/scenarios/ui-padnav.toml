@@ -1,0 +1,208 @@
+# FlareUI PadNav gamepad navigation across HoardmarkTool (Standings confirm PAD2, Logs PAD3 filter)
+# and HoardmarkVoteCard (step-in, disabled tier focus + PAD1 reason, PAD2 release without hiding).
+#   wow-ui-sim run sim/scenarios/ui-padnav.toml --addon sim/SimShim --out <dir> --fail-on-error
+format_version = 1
+seed = 20261126
+start_epoch = 1794918600
+resolution = [1920, 1080]
+
+[group]
+kind = "raid"
+leader = "Host"
+loot_method = "master"
+master_looter = "Host"
+
+[[clients]]
+name = "Host"
+class = "WARRIOR"
+kind = "user"
+controller = true
+addons = ["SimShim", "Hoardmark"]
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients]]
+name = "Bob"
+class = "MAGE"
+kind = "user"
+controller = true
+addons = ["SimShim", "Hoardmark"]
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[steps]]
+action = "advance"
+seconds = 4.0
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "padnav-tool-standings"
+annotate = true
+
+# Arm Standings inline confirm and cancel cleanly via PAD2 without closing HoardmarkTool.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.standings.inspector.ipUp"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PAD2"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "padnav-standings-cancelled"
+frame = "HoardmarkTool"
+annotate = true
+
+# Step to Logs via RT and cycle category filter via PAD3.
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADRTRIGGER"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PAD3"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "padnav-tool-logs-filtered"
+frame = "HoardmarkTool"
+annotate = true
+
+# Start Warrior-only draw so Bob (Mage) has disabled Need/Greed tiers to inspect on PadNav.
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.create"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.lootList.row1"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specs.Warrior"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.enqueue"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.start"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+# Bob steps into HoardmarkVoteCard, walks up to disabled Need, presses PAD1 (prints reason), PAD3 (no error), PAD2 (releases without hiding).
+[[steps]]
+action = "click"
+client = "Bob"
+path = "HoardmarkVoteCard"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "pad"
+client = "Bob"
+button = "PADDUP"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "padnav-votecard-disabled-need"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "pad"
+client = "Bob"
+button = "PAD1"
+
+[[steps]]
+action = "pad"
+client = "Bob"
+button = "PAD3"
+
+[[steps]]
+action = "pad"
+client = "Bob"
+button = "PAD2"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "padnav-votecard-released"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+
+[lint]
+allow_file = "lint-allow.toml"

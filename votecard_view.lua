@@ -21,28 +21,40 @@ local NAME_ROOM = 166
 local GRID = { N = { 266, -8 }, G = { 298, -8 }, R = { 266, -40 }, X = { 298, -40 } }
 
 local function inset(parent, width, height, x, y)
-	local plate = CreateFrame("Frame", nil, parent, "InsetFrameTemplate")
+	local plate = CreateFrame("Frame", nil, parent, "BackdropTemplate")
 	plate:SetSize(width, height)
 	plate:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
 	plate:SetFrameLevel(parent:GetFrameLevel() + 1)
+	UIStyle.Box(plate, 0.55)
 	return plate
 end
 
 local function buildSocket(frame, content)
 	frame.iconHit = CreateFrame("Button", nil, content)
 	frame.iconHit:SetSize(56, 56)
-	frame.iconHit:SetPoint("TOPLEFT", content, "TOPLEFT", 12, -10)
+	frame.iconHit:SetPoint("TOPLEFT", content, "TOPLEFT", 12, -12)
 	frame.socket = ns.createRows.createSocketIcon(frame.iconHit, 56)
 	frame.socket:SetAllPoints(frame.iconHit)
 	frame.icon = frame.socket.icon
-	local rim = UIStyle.Tex(frame.iconHit, "edge.tga", "accent", 0, "OVERLAY", 2)
+	local rim = CreateFrame("Frame", nil, frame.iconHit, "BackdropTemplate")
 	rim:SetAllPoints()
-	-- snap-ok: initial rest alpha at build before show
+	local rimEdge = UIStyle.ThinEdge(rim)
+	rimEdge:SetBackdropBorderColor(UIStyle.Color("goldHighlight"))
 	rim:SetAlpha(0)
 	frame.iconRim = rim
-	UIStyle.Interactive(frame.iconHit, function(_, hot)
-		-- snap-ok: driven by eased UIStyle.Interactive hot value
-		rim:SetAlpha(hot * UIStyle.DRAWN.buttonEdgeHover)
+	frame.iconHit:SetScript("OnEnter", function(self)
+		self.isHot = true
+		rim:SetAlpha(0.85)
+		if self.onHot then
+			self:onHot(true)
+		end
+	end)
+	frame.iconHit:SetScript("OnLeave", function(self)
+		self.isHot = false
+		rim:SetAlpha(0)
+		if self.onHot then
+			self:onHot(false)
+		end
 	end)
 	ns.tooltips.bind(frame.iconHit, function(self)
 		local d = ns.draw.current
@@ -56,18 +68,18 @@ local function buildSocket(frame, content)
 end
 
 local function buildName(frame, content)
-	frame.nameInset = inset(content, NAME_ROOM + 12, 56, 80, -10)
-	frame.itemName = UIStyle.Text(frame.nameInset, "body", "text")
+	frame.nameInset = inset(content, NAME_ROOM + 12, 56, 80, -12)
+	frame.itemName = UIStyle.Text(frame.nameInset, "body", "LEFT")
+	frame.itemName:SetTextColor(UIStyle.Color("text"))
 	frame.itemName:SetPoint("TOPLEFT", frame.nameInset, "TOPLEFT", 8, -6)
 	frame.itemName:SetSize(NAME_ROOM, 30)
-	frame.itemName:SetJustifyH("LEFT")
 	frame.itemName:SetJustifyV("TOP")
 	frame.itemName:SetWordWrap(true)
 	frame.itemName:SetMaxLines(2)
-	frame.status = UIStyle.Text(frame.nameInset, "small", "dim")
+	frame.status = UIStyle.Text(frame.nameInset, "small", "LEFT")
+	frame.status:SetTextColor(UIStyle.Color("dim"))
 	frame.status:SetPoint("TOPLEFT", frame.nameInset, "TOPLEFT", 8, -42)
 	frame.status:SetWidth(NAME_ROOM)
-	frame.status:SetJustifyH("LEFT")
 	frame.status:SetWordWrap(false)
 	frame.note = frame.status
 	frame.nameHasLine = true
@@ -92,27 +104,31 @@ local function layoutName(frame, hasLine)
 end
 
 local function buildTimer(frame, content)
-	frame.timerPlate = inset(content, 314, 24, 12, -76)
-	frame.timerText = UIStyle.Text(frame.timerPlate, "number", "voice")
+	frame.timerPlate = inset(content, 314, 24, 12, -78)
+	frame.timerText = UIStyle.Text(frame.timerPlate, "number", "LEFT")
+	frame.timerText:SetTextColor(UIStyle.Color("titleYellow"))
 	frame.timerText:SetPoint("LEFT", frame.timerPlate, "LEFT", 8, 0)
-	frame.bar = UIStyle.CreateBar(frame.timerPlate, 260, 10)
+	frame.bar = UIStyle.CreateBar(frame.timerPlate, 260, 10, { color = { UIStyle.Color("goldHighlight") } })
 	frame.bar:SetPoint("LEFT", frame.timerPlate, "LEFT", 46, 0)
-	frame.bar.spark:SetSize(18, 18)
-	frame.bar.spark.tint = "accent"
-	frame.bar.spark:Hide()
+	local spark = frame.bar.bar:CreateTexture(nil, "OVERLAY")
+	spark:SetTexture(UIStyle.SPARK)
+	spark:SetSize(14, 18)
+	spark:SetBlendMode("ADD")
+	spark:SetPoint("CENTER", frame.bar.bar, "LEFT", 254, 0)
+	frame.bar.spark = spark
 end
 
--- The dock: the viewer's Need tickets in header text over a gold Tickets label, one block centred on the visible body.
+-- Integrated right Tickets column: the viewer's Need tickets in display text over a gold Tickets label.
 local function buildTab(frame)
 	local tab = frame.tab
 	local block = CreateFrame("Frame", nil, tab)
-	block:SetSize(shell.TAB_BODY_WIDTH, shell.TAB_HEIGHT)
-	block:SetPoint("CENTER", tab, "CENTER", shell.TAB_BODY_CENTER, 0)
+	block:SetPoint("TOPLEFT", tab, "TOPLEFT", 4, -8)
+	block:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -4, 8)
 	frame.costBlock = block
-	frame.costNum = UIStyle.Text(block, "display", "text")
-	frame.costNum:SetJustifyH("CENTER")
-	frame.costCur = UIStyle.Text(block, "body", "voice")
-	frame.costCur:SetJustifyH("CENTER")
+	frame.costNum = UIStyle.Text(block, "display", "CENTER")
+	frame.costNum:SetTextColor(UIStyle.Color("text"))
+	frame.costCur = UIStyle.Text(block, "body", "CENTER")
+	frame.costCur:SetTextColor(UIStyle.Color("titleYellow"))
 	frame.costCur:SetText("Tickets")
 end
 
@@ -120,7 +136,7 @@ local COST_GAP, COST_MARGIN = 2, 6
 
 local function height(fs)
 	local h = fs.GetStringHeight and fs:GetStringHeight()
-	return type(h) == "number" and UIStyle.CanAccess(h) and h or 0
+	return type(h) == "number" and (not _G.issecretvalue or not _G.issecretvalue(h)) and h or 0
 end
 
 local function ownTickets()
@@ -129,12 +145,11 @@ local function ownTickets()
 	return ns.tickets and ns.tickets.weight(ip) or 100
 end
 
--- Fit the ticket count inside the body with a margin on each side, then centre number and label as a pair.
+-- Fit the ticket count inside the column with a margin on each side, then centre number and label as a pair.
 local function paintTickets(frame, count)
 	local num, cur, block = frame.costNum, frame.costCur, frame.costBlock
 	num:SetText(tostring(count or 0))
-	UIStyle.FitText(num, shell.TAB_BODY_WIDTH - 2 * COST_MARGIN)
-	UIStyle.Repaint1(num)
+	UIStyle.FitText(num, shell.TAB_WIDTH - 2 * COST_MARGIN)
 	local mid = (height(cur) - height(num)) / 2
 	num:ClearAllPoints()
 	num:SetPoint("BOTTOM", block, "CENTER", 0, mid + COST_GAP / 2)
@@ -177,11 +192,6 @@ function view.build()
 	for _, key in ipairs(MIRROR) do
 		content[key] = frame[key]
 	end
-	frame.legendPlate = CreateFrame("Frame", nil, frame)
-	shell.dockLegend(frame)
-	frame.legendGate = UIStyle.Register({}, function()
-		ns.cardFocus.syncLegend()
-	end)
 	frame:SetScript("OnUpdate", view.onUpdate)
 	UIStyle.Watch(frame, false)
 	ns.cardFocus.attach(frame)
@@ -211,18 +221,22 @@ function view.paintStatus()
 	local line = card.detailLine(d)
 	frame.status:SetText(line)
 	layoutName(frame, line ~= "")
-	frame.status:SetKey(d.phase == "open" and not (d.myTier or ns.draw.frozen) and "dim" or "text")
+	frame.status:SetTextColor(UIStyle.Color(d.phase == "open" and not (d.myTier or ns.draw.frozen) and "dim" or "text"))
 	local urgent = d.phase == "open" and card.isUrgent(d.remaining)
 	frame.timerText:SetText(card.timeText(d.remaining))
-	frame.timerText:SetKey(urgent and "bad" or "voice")
-	local fraction = d.duration > 0 and d.remaining / d.duration or 0
-	frame.bar:SetProgress(fraction, urgent and "bad" or "accent")
-	local spark = frame.bar.spark
-	local sparkOn = d.phase == "open" and fraction > 0
-	spark:SetShown(sparkOn)
-	if sparkOn then
-		spark:ClearAllPoints()
-		spark:SetPoint("CENTER", frame.bar, "LEFT", frame.bar:GetWidth() * fraction, 0)
+	frame.timerText:SetTextColor(UIStyle.Color(urgent and "bad" or "titleYellow"))
+	local fraction = d.duration > 0 and math.max(0, math.min(1, d.remaining / d.duration)) or 0
+	frame.bar:SetBarColor(UIStyle.Color(urgent and "bad" or "goldHighlight"))
+	frame.bar:SetProgress(fraction)
+	if frame.bar.spark then
+		local barW = (frame.bar.bar.GetWidth and frame.bar.bar:GetWidth()) or 254
+		if barW <= 0 then
+			barW = 254
+		end
+		frame.bar.spark:ClearAllPoints()
+		frame.bar.spark:SetPoint("CENTER", frame.bar.bar, "LEFT", barW * fraction, 0)
+		frame.bar.spark:SetVertexColor(UIStyle.Color(urgent and "bad" or "goldHighlight"))
+		frame.bar.spark:SetShown(fraction > 0.01 and fraction < 0.99)
 	end
 end
 
@@ -233,12 +247,11 @@ function view.refresh()
 	end
 	frame.socket:SetItem(d.link, d.quality)
 	frame.itemName:SetText(card.itemTitle(d.link))
-	frame.itemName:SetKey(nil)
 	-- Peers receive no quality on the wire, so resolve it from the link like the socket does.
 	local quality = d.quality
 	if quality == nil and d.link ~= nil and _G.C_Item and C_Item.GetItemInfo then
 		local _, _, q = C_Item.GetItemInfo(d.link)
-		if UIStyle.CanAccess(q) then
+		if q ~= nil and (not _G.issecretvalue or not _G.issecretvalue(q)) then
 			quality = q
 		end
 	end
@@ -251,7 +264,6 @@ function view.refresh()
 	tiers.paint(frame.tiers, card.tierState(d))
 	view.paintStatus()
 	ns.cardFocus.rebuild()
-	ns.cardFocus.refreshLegend()
 end
 
 function view.show()
@@ -260,17 +272,22 @@ function view.show()
 		ns.filterRetry.onChange = view.refresh
 		ns.filterRetry.begin(ns.draw.current)
 	end
-	UIStyle.Place(view.frame, view.frame.save, view.DEFAULT_POS)
-	UIStyle.Open(view.frame)
-	view.refresh()
-	if UIStyle.inputMode == "pad" and ns.cardFocus and ns.cardFocus.fm then
-		ns.cardFocus.fm:Open()
-		ns.cardFocus.refreshLegend()
+	local save = view.frame.save
+	local pos = (save and save.point and save) or view.DEFAULT_POS
+	view.frame:ClearAllPoints()
+	view.frame:SetPoint(pos.point or "TOPRIGHT", UIParent, pos.point or "TOPRIGHT", pos.x or -102, pos.y or -172)
+	local wasShown = view.frame:IsShown()
+	view.frame:Show()
+	if not wasShown then
+		UIStyle.Play("hudOpen")
 	end
+	UIStyle.Flash(view.frame)
+	view.refresh()
 end
 
 function view.hide()
-	if view.frame then
-		UIStyle.Dismiss(view.frame)
+	if view.frame and view.frame:IsShown() then
+		UIStyle.Play("hudClose")
+		view.frame:Hide()
 	end
 end

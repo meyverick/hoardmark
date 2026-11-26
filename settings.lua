@@ -1,13 +1,11 @@
--- settings.lua -- persisted Projected HUD calibration & preferences: Realm Palette Pin (Auto /
--- Dawn / Day / Dusk / Night), HUD Scale (70%..150%, first-run 100% via FirstRunScale),
--- TV Safe Margin (0% / 3.5% / 5%), Reset Window Placements, and the registered "settings" tab.
+-- settings.lua -- persisted FlareUI display calibration & ForeverDB attribution: HUD Scale
+-- (70%..150%, first-run 100% via FirstRunScale), TV Safe Margin (0% / 3.5% / 5%), Reset Window
+-- Placements, and the sole read-only ForeverDB attribution field inside dark bronze section cards.
 
 local ns = _G.Hoardmark
 
 local settings = {
-	DEFAULTS = { palette = "auto", safeMargin = 0 },
-	PALETTES = { "auto", "dawn", "day", "dusk", "night" },
-	PALETTE_LABELS = { auto = "Auto (Realm)", dawn = "Dawn", day = "Day", dusk = "Dusk", night = "Night" },
+	DEFAULTS = { safeMargin = 0 },
 	SAFE_MARGINS = { 0, 0.035, 0.05 },
 	SAFE_LABELS = { "Off (0%)", "Action (3.5%)", "Title (5%)" },
 	view = {},
@@ -15,15 +13,6 @@ local settings = {
 ns.settings = settings
 
 local store = { positions = {} }
-
-local function paletteIndexFor(name)
-	for i, key in ipairs(settings.PALETTES) do
-		if key == name then
-			return i - 1
-		end
-	end
-	return 0
-end
 
 local function clampScale(value)
 	local n = math.floor((tonumber(value) or 100) + 0.5)
@@ -39,9 +28,7 @@ local function normalize(db)
 			saved[key] = value
 		end
 	end
-	if not settings.PALETTE_LABELS[saved.palette] then
-		saved.palette = "auto"
-	end
+	-- Legacy circadian palette keys are ignored safely on load.
 	local idx = tonumber(saved.safeMargin) or 0
 	if idx < 0 or idx > 2 then
 		saved.safeMargin = 0
@@ -75,9 +62,6 @@ function settings.apply()
 		UIStyle.reduceMotion = false
 		UIStyle.userScale = clampScale(store.scale) / 100
 		UIStyle.safeMargin = settings.SAFE_MARGINS[(store.safeMargin or 0) + 1] or 0
-		if UIStyle.SetPalettePin then
-			UIStyle.SetPalettePin(store.palette ~= "auto" and store.palette or nil)
-		end
 		if UIStyle.RefreshScale then
 			UIStyle.RefreshScale()
 		end
@@ -85,19 +69,6 @@ function settings.apply()
 	if ns.sound then
 		ns.sound.muted = false
 	end
-end
-
-function settings.setPalettePin(name)
-	if not settings.PALETTE_LABELS[name] then
-		return false
-	end
-	store.palette = name
-	local UIStyle = ns.UIStyle
-	if UIStyle and UIStyle.SetPalettePin then
-		UIStyle.SetPalettePin(name ~= "auto" and name or nil)
-	end
-	settings.view.refresh()
-	return true
 end
 
 function settings.setScale(percent)
@@ -171,54 +142,78 @@ local function onLoaded(db)
 end
 ns.on("ADDON_LOADED", onLoaded)
 
--- Built inside the Tool Window full-width InsetFrameTemplate "settings" tab.
-local function addRow(page, title, y, min, max, step, big, get, set)
-	local r =
-		ns.UIStyle.CreateValueRow(page, title, { min = min, max = max, step = step, big = big, get = get, set = set })
-	r:SetPoint("TOPLEFT", page, "TOPLEFT", 0, y)
-	r:SetWidth(290)
-	return r
-end
-
 function settings.view.build(page)
 	local UIStyle = ns.UIStyle
 	settings.view.page = page
-	page.heading = UIStyle.Text(page, "body", "voice")
-	page.heading:SetText("Projected HUD Calibration")
-	page.heading:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -2)
-	page.palette = addRow(page, "Realm Palette", -28, 0, #settings.PALETTES - 1, 1, 1, function()
-		return paletteIndexFor(store.palette)
-	end, function(value)
-		settings.setPalettePin(settings.PALETTES[math.floor(value + 0.5) + 1] or "auto")
-	end)
-	page.paletteLabel = UIStyle.Text(page, "body", "voice")
-	page.paletteLabel:SetPoint("LEFT", page.palette, "RIGHT", 12, 0)
-	page.scale = addRow(page, "HUD Scale (%)", -68, 70, 150, 5, 10, function()
-		return store.scale or 100
-	end, settings.setScale)
-	page.scaleNote = UIStyle.Text(page, "small", "dim")
-	page.scaleNote:SetText("100% default / 9px physical floor")
-	page.scaleNote:SetPoint("LEFT", page.scale, "RIGHT", 12, 0)
-	page.margin = addRow(page, "TV Safe Margin", -108, 0, 2, 1, 1, function()
-		return store.safeMargin or 0
-	end, settings.setSafeMargin)
-	page.marginLabel = UIStyle.Text(page, "body", "dim")
-	page.marginLabel:SetPoint("LEFT", page.margin, "RIGHT", 12, 0)
-	page.resetPos = UIStyle.CreateRedButton(page, "Reset Placements", 170, function()
+
+	local displaySec = UIStyle.CreateSectionBox(page, "Display & Scaling", { collapsible = false })
+	displaySec:SetPoint("TOPLEFT", page, "TOPLEFT", 0, 0)
+	displaySec:SetPoint("TOPRIGHT", page, "TOPRIGHT", 0, 0)
+	page.displaySec = displaySec
+
+	local scaleRow = UIStyle.CreateRow(displaySec.body, { label = "HUD Scale (%)" })
+	page.scale = scaleRow:AttachControl(UIStyle.CreateSlider(scaleRow, {
+		min = 70,
+		max = 150,
+		step = 5,
+		big = 10,
+		format = function(v)
+			return tostring(v) .. "%"
+		end,
+		get = function()
+			return store.scale or 100
+		end,
+		set = settings.setScale,
+	}))
+	page.scaleRow = scaleRow
+
+	local marginRow = UIStyle.CreateRow(displaySec.body, { label = "TV Safe Margin" })
+	page.margin = marginRow:AttachControl(UIStyle.CreateSlider(marginRow, {
+		choices = {
+			{ value = 0, text = "Off (0%)" },
+			{ value = 1, text = "Action (3.5%)" },
+			{ value = 2, text = "Title (5%)" },
+		},
+		get = function()
+			return store.safeMargin or 0
+		end,
+		set = settings.setSafeMargin,
+	}))
+	page.marginRow = marginRow
+
+	local resetRow = UIStyle.CreateRow(displaySec.body, { label = "Window Positions" })
+	page.resetPos = resetRow:AttachControl(UIStyle.CreateButton(resetRow, "Reset Placements", 148, function()
 		if settings.resetPlacements() then
 			ns.print("window placements reset")
 		end
-	end)
-	page.resetPos:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -156)
-	page.note = UIStyle.Text(page, "small", "dim")
-	page.note:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -206)
-	page.note:SetPoint("TOPRIGHT", page, "TOPRIGHT", 0, -206)
-	page.note:SetJustifyH("LEFT")
-	page.note:SetText("Realm clock blends dawn, day, dusk and night 30 minutes around transitions.")
+	end, { danger = true }))
+	page.resetRow = resetRow
+
+	local bodyH = UIStyle.Stack(displaySec.body, { scaleRow, marginRow, resetRow }, {
+		gap = 6,
+		gutter = 0,
+		top = 4,
+		stretch = true,
+	})
+	displaySec:SetBodyHeight(bodyH)
+
+	local attrSec = UIStyle.CreateSectionBox(page, "Attribution", { collapsible = false })
+	attrSec:SetPoint("TOPLEFT", displaySec, "BOTTOMLEFT", 0, -8)
+	attrSec:SetPoint("TOPRIGHT", displaySec, "BOTTOMRIGHT", 0, -8)
+	page.attrSec = attrSec
+
+	page.note = UIStyle.Text(attrSec.body, "small", "LEFT")
+	page.note:SetTextColor(UIStyle.Color("dim"))
+	page.note:SetPoint("TOPLEFT", attrSec.body, "TOPLEFT", 8, -4)
+	page.note:SetPoint("TOPRIGHT", attrSec.body, "TOPRIGHT", -8, -4)
+	page.note:SetText("Item data comes from ForeverDB.net. Activate the field below to select the URL.")
+
 	-- keyboard-task: ForeverDB attribution, read-only preselected field (no clipboard call).
 	-- Sole attribution surface: Create, Config and the vote card carry none.
-	page.attribution = ns.createRows.attachAttribution(page)
-	page.attribution:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -228)
+	page.attribution = ns.createRows.attachAttribution(attrSec.body)
+	page.attribution:SetPoint("TOPLEFT", page.note, "BOTTOMLEFT", 0, -8)
+	attrSec:SetBodyHeight(62)
+
 	settings.view.refresh()
 end
 
@@ -227,32 +222,22 @@ function settings.view.refresh()
 	if not page then
 		return
 	end
-	page.palette.value:SetText(tostring(paletteIndexFor(store.palette)))
-	page.paletteLabel:SetText(settings.PALETTE_LABELS[store.palette] or "Auto (Realm)")
-	page.scale.value:SetText(tostring(store.scale or 100))
-	page.margin.value:SetText(tostring(store.safeMargin or 0))
-	page.marginLabel:SetText(settings.SAFE_LABELS[(store.safeMargin or 0) + 1] or "Off (0%)")
-	local locked = ns.UIStyle and ns.UIStyle.Locked and ns.UIStyle.Locked()
-	page.palette:SetEnabled(not locked)
-	page.scale:SetEnabled(not locked)
-	page.margin:SetEnabled(not locked)
-	page.resetPos:SetEnabled(not locked)
-end
-
-function settings.view.zones()
-	local page = settings.view.page
-	return {
-		{ name = "sliders", controls = { page.palette, page.scale, page.margin }, columns = 1 },
-		{ name = "actions", controls = { page.resetPos, page.attribution }, columns = 1 },
-	}
-end
-
-function settings.view.default()
-	return settings.view.page and settings.view.page.palette
-end
-
-function settings.view.legend()
-	return { { button = "PADLTRIGGER", key = "Wheel", verb = "Big Step" } }
+	if page.scale and page.scale.Refresh then
+		page.scale:Refresh()
+	end
+	if page.margin and page.margin.Refresh then
+		page.margin:Refresh()
+	end
+	local locked = ns.UIStyle and ns.UIStyle.InCombat and ns.UIStyle.InCombat()
+	if page.scale then
+		page.scale:SetEnabled(not locked)
+	end
+	if page.margin then
+		page.margin:SetEnabled(not locked)
+	end
+	if page.resetPos then
+		page.resetPos:SetEnabled(not locked)
+	end
 end
 
 if ns.tool then

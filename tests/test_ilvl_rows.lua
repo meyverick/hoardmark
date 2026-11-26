@@ -149,12 +149,10 @@ local peerMissing = bind({
 check("peer missing omits Sync", (peerMissing.ilvlHint or ""):find("Sync", 1, true) == nil)
 S.lootMethod = { 2, 0, nil }
 
--- Controller focus reaches the same tooltip: a pad-focused row runs SetHot(true) through
--- UIStyle.Interactive, exactly as the pointer does.
+-- Controller focus reaches the same tooltip: a pad-focused row runs onHot(true).
 do
 	local padRow = CreateFrame("Frame")
 	rows.buildRow(padRow)
-	ns.UIStyle.Interactive(padRow, function() end)
 	rows.bindRow(padRow, {
 		name = "Dora-Realm",
 		ip = 0,
@@ -165,11 +163,11 @@ do
 		outdated = false,
 	}, nil, 400)
 	padRow.padFocused = true
-	padRow:SetHot(true)
+	padRow:onHot(true)
 	local shown = table.concat(GameTooltip.lines, "|")
 	check("pad focus shows the headline", shown:find("iLvl: no reply yet", 1, true) ~= nil)
 	check("pad focus shows the cause", shown:find("has not answered", 1, true) ~= nil)
-	padRow:SetHot(false)
+	padRow:onHot(false)
 	check("leaving pad focus hides the tooltip", GameTooltip.visible == false)
 end
 check("name clip keeps reserve", missingRow.name.text ~= nil)

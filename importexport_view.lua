@@ -1,5 +1,5 @@
--- importexport_view.lua -- inline "envelope" sub-page inside the Tool Window (120ms ShowPage
--- cross-fade, Master Looter only): exports Session or Archive LVR1 strings with a guarded
+-- importexport_view.lua -- inline "envelope" sub-page inside the FlareUI Tool Window
+-- (Master Looter only): exports Session or Archive LVR1 strings with a guarded
 -- clipboard call plus select-all fallback, and validates pasted LVR1 strings via UIStyle.CreateTextField.
 
 local ns = _G.Hoardmark
@@ -167,21 +167,28 @@ end
 
 function io.buildPage(page)
 	io.window = page
-	page.session = UIStyle.CreateButton(page, "Session", 96, function()
+	local pane = CreateFrame("Frame", nil, page, "BackdropTemplate")
+	pane:SetPoint("TOPLEFT", page, "TOPLEFT", 0, 0)
+	pane:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", 0, 0)
+	UIStyle.Box(pane, 0.35)
+	page.pane = pane
+	page.session = UIStyle.CreateButton(pane, "Session", 96, function()
 		io.kind = "S"
 		io.refreshExport()
 	end)
-	page.archive = UIStyle.CreateButton(page, "Archive", 96, function()
+	page.archive = UIStyle.CreateButton(pane, "Archive", 96, function()
 		io.kind = "A"
 		io.refreshExport()
 	end)
-	page.session:SetPoint("TOPLEFT", page, "TOPLEFT", 0, 0)
+	page.session:SetPoint("TOPLEFT", pane, "TOPLEFT", 10, -10)
 	page.archive:SetPoint("LEFT", page.session, "RIGHT", 6, 0)
-	page.modeBadge = UIStyle.Text(page, "small", "dim")
-	page.modeBadge:SetPoint("TOPRIGHT", page, "TOPRIGHT", 0, -6)
-	local fieldWrap = CreateFrame("Frame", nil, page)
-	fieldWrap:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -36)
-	fieldWrap:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", 0, 96)
+	page.modeBadge = UIStyle.Text(pane, "small", "RIGHT")
+	page.modeBadge:SetTextColor(UIStyle.Color("dim"))
+	page.modeBadge:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -10, -16)
+	local fieldWrap = CreateFrame("Frame", nil, pane, "BackdropTemplate")
+	fieldWrap:SetPoint("TOPLEFT", pane, "TOPLEFT", 10, -46)
+	fieldWrap:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", -10, 96)
+	UIStyle.Box(fieldWrap, 0.55)
 	-- keyboard-task: LVR1 compressed session or archive string paste
 	page.field = UIStyle.CreateTextField(fieldWrap, 680, {
 		placeholder = "LVR1:...",
@@ -203,16 +210,18 @@ function io.buildPage(page)
 	page.field:ClearAllPoints()
 	page.field:SetPoint("TOPLEFT", fieldWrap, "TOPLEFT", 10, -10)
 	page.field:SetPoint("BOTTOMRIGHT", fieldWrap, "BOTTOMRIGHT", -10, 10)
-	page.count = UIStyle.Text(page, "small", "dim")
+	page.count = UIStyle.Text(pane, "small", "LEFT")
+	page.count:SetTextColor(UIStyle.Color("dim"))
 	page.count:SetPoint("TOPLEFT", fieldWrap, "BOTTOMLEFT", 0, -10)
-	page.feedback = UIStyle.Text(page, "small", "text")
+	page.feedback = UIStyle.Text(pane, "small", "LEFT")
+	page.feedback:SetTextColor(UIStyle.Color("text"))
 	page.feedback:SetPoint("TOPLEFT", page.count, "BOTTOMLEFT", 0, -6)
-	page.feedback:SetJustifyH("LEFT")
-	page.close = UIStyle.CreateButton(page, "Back", 90, function()
+	page.close = UIStyle.CreateButton(pane, "Back", 90, function()
 		ns.tool.closeSubpage(true)
 	end)
-	page.selectAll = UIStyle.CreateButton(page, "Select All", 104, io.selectAll)
-	page.backup = UIStyle.CreateButton(page, "Last backup", 116, io.loadBackup)
+	page.selectAll = UIStyle.CreateButton(pane, "Select All", 104, io.selectAll)
+	page.backup = UIStyle.CreateButton(pane, "Last backup", 116, io.loadBackup)
+	page.backup.padFocusDisabled = true
 	if page.backup.SetMotionScriptsWhileDisabled then
 		page.backup:SetMotionScriptsWhileDisabled(true)
 	end
@@ -221,9 +230,9 @@ function io.buildPage(page)
 		local body = entry and formatBackupMeta(entry) or "No backup yet"
 		ns.tooltips.text(self, "Last backup", body)
 	end)
-	page.copy = UIStyle.CreateButton(page, "Copy", 90, io.copy)
-	page.apply = UIStyle.CreateButton(page, "Import", 104, io.apply, { primary = true })
-	page.close:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", 0, 0)
+	page.copy = UIStyle.CreateButton(pane, "Copy", 90, io.copy)
+	page.apply = UIStyle.CreateButton(pane, "Import", 104, io.apply, { primary = true })
+	page.close:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", -10, 10)
 	page.copy:SetPoint("RIGHT", page.close, "LEFT", -6, 0)
 	page.apply:SetPoint("RIGHT", page.close, "LEFT", -6, 0)
 	page.backup:SetPoint("RIGHT", page.copy, "LEFT", -6, 0)
@@ -260,32 +269,6 @@ function io.open(mode)
 	return true
 end
 
-function io.zones()
-	local page = io.window
-	local zones = {}
-	if io.mode == "export" then
-		zones[#zones + 1] = { name = "kind", controls = { page.session, page.archive }, columns = 2 }
-	end
-	zones[#zones + 1] = { name = "field", controls = { page.field }, columns = 1 }
-	local actions = io.mode == "import" and { page.backup, page.apply, page.close }
-		or { page.selectAll, page.backup, page.copy, page.close }
-	zones[#zones + 1] = { name = "actions", controls = actions, columns = #actions }
-	return zones
-end
-
-function io.default()
-	local page = io.window
-	if not page then
-		return nil
-	end
-	return io.mode == "import" and page.apply or page.copy
-end
-
 ns.tool.register("envelope", {
 	build = io.buildPage,
-	zones = io.zones,
-	default = io.default,
-	legend = function()
-		return { { button = "PAD1", key = "Enter", verb = "Select / Last backup" } }
-	end,
 })

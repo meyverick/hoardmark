@@ -1,6 +1,6 @@
--- standings_view.lua -- Track B IP Standings tab: host-adaptive 2-pane split (50% sortable
--- WowScrollBoxList table on leftPane, Inspector on rightPane) collapsing cleanly to full-width
--- 1-pane read-only view for non-host peers.
+-- standings_view.lua -- FlareUI IP Standings tab: host-adaptive 2-pane dark bronze split
+-- (sortable WowScrollBoxList table on leftPane, Inspector on rightPane) collapsing cleanly
+-- to full-width 1-pane read-only view for non-host peers.
 
 local ns = _G.Hoardmark
 local UIStyle = ns.UIStyle
@@ -61,15 +61,12 @@ function view.layout()
 	if page.verifyBtn then
 		page.verifyBtn:SetShown(host)
 	end
-	page.leftPane:SetShown(host)
+	page.leftPane:SetShown(true)
 	page.rightPane:SetShown(host)
-	ns.tool.syncInset("standings")
-	local parent = host and page.leftPane or page
-	page.tableWrap:SetParent(parent)
+	page.tableWrap:SetParent(page.leftPane)
 	page.tableWrap:ClearAllPoints()
-	local pad = host and 8 or 0
-	page.tableWrap:SetPoint("TOPLEFT", parent, "TOPLEFT", pad, -pad)
-	page.tableWrap:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -pad, pad)
+	page.tableWrap:SetPoint("TOPLEFT", page.leftPane, "TOPLEFT", 8, -8)
+	page.tableWrap:SetPoint("BOTTOMRIGHT", page.leftPane, "BOTTOMRIGHT", -8, 8)
 	-- Top stack: the host keeps the status line below the full toolbar row;
 	-- the peer shares the half-empty dropdown row and pulls the table up.
 	local wrap = page.tableWrap
@@ -88,33 +85,39 @@ function view.layout()
 	page.list:SetPoint("TOPLEFT", wrap, "TOPLEFT", 0, (host and -52 or -36) - rowH)
 	page.list:SetPoint("BOTTOMRIGHT", wrap, "BOTTOMRIGHT", 0, 0)
 	if host then
-		ns.tool.layoutSplit(page.leftPane, page.rightPane, page, 0.50)
+		ns.tool.layoutSplit(page.leftPane, page.rightPane, page, 0.56)
 		ns.standingsInspector.layout()
+	else
+		page.leftPane:ClearAllPoints()
+		page.leftPane:SetPoint("TOPLEFT", page, "TOPLEFT", 0, 0)
+		page.leftPane:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", 0, 0)
 	end
 end
 
 function view.build(page)
 	view.page = page
 	local rowH = UIStyle.Size("target")
-	local left, right = ns.tool.createSplitPanes(page, ns.tool.window)
+	local left, right = ns.tool.createSplitPanes(page, ns.tool.window, 0.56)
 	page.leftPane, page.rightPane = left, right
 	local wrap = CreateFrame("Frame", nil, left)
 	page.tableWrap = wrap
-	page.count = UIStyle.Text(wrap, "small", "dim")
+	page.count = UIStyle.Text(wrap, "small", "LEFT")
+	page.count:SetTextColor(UIStyle.Color("dim"))
 	page.count:SetPoint("TOPLEFT", wrap, "TOPLEFT", 2, -32)
-	page.sessionStart = UIStyle.Text(wrap, "small", "dim")
+	page.sessionStart = UIStyle.Text(wrap, "small", "LEFT")
+	page.sessionStart:SetTextColor(UIStyle.Color("dim"))
 	page.sessionStart:SetPoint("LEFT", page.count, "RIGHT", 12, 0)
-	page.lock = UIStyle.Text(wrap, "small", "bad")
+	page.lock = UIStyle.Text(wrap, "small", "LEFT")
+	page.lock:SetTextColor(UIStyle.Color("bad"))
 	page.lock:SetPoint("LEFT", page.sessionStart, "RIGHT", 10, 0)
 	ns.standingsToolbar.build(page, wrap, view.sort)
-	local header = CreateFrame("Frame", nil, wrap)
+	local header = CreateFrame("Frame", nil, wrap, "BackdropTemplate")
 	header:SetHeight(rowH)
 	header:SetPoint("TOPLEFT", wrap, "TOPLEFT", 0, -50)
 	header:SetPoint("TOPRIGHT", wrap, "TOPRIGHT", -20, -50)
-	header.bg = header:CreateTexture(nil, "BACKGROUND")
-	header.bg:SetAtlas("common-button-list-collapseExpand", false)
-	header.bg:SetAllPoints(header)
-	header.title = UIStyle.Text(header, "body", "voice")
+	UIStyle.Box(header, 0.45)
+	header.title = UIStyle.Text(header, "body", "LEFT")
+	header.title:SetTextColor(UIStyle.Color("titleYellow"))
 	header.title:SetText("Raiders")
 	header.title:SetPoint("LEFT", header, "LEFT", 12, 0)
 	page.header = header
@@ -125,8 +128,8 @@ function view.build(page)
 		-- hover and controller focus into the shared header-tip renderer.
 		local key = col.key
 		local hit = CreateFrame("Button", nil, header)
-		hit:SetAllPoints(label)
-		UIStyle.Interactive(hit, function() end)
+		hit:SetPoint("TOPLEFT", label, "TOPLEFT", 0, 5)
+		hit:SetPoint("BOTTOMRIGHT", label, "BOTTOMRIGHT", 0, -5)
 		ns.tooltips.bind(hit, function(self)
 			ns.tooltips.header(self, key)
 		end)
@@ -138,7 +141,6 @@ function view.build(page)
 		padding = 4,
 		barGap = 16,
 		combat = true,
-		blizzardRow = true,
 		isSelected = function(item)
 			return item ~= nil and view.selectedTarget == item.name
 		end,
@@ -155,7 +157,8 @@ function view.build(page)
 	page.list:SetPoint("TOPLEFT", wrap, "TOPLEFT", 0, -(52 + rowH))
 	page.list:SetPoint("BOTTOMRIGHT", wrap, "BOTTOMRIGHT", 0, 0)
 	page.region = page.list
-	page.empty = UIStyle.Text(page.list, "body", "dim")
+	page.empty = UIStyle.Text(page.list, "body", "CENTER")
+	page.empty:SetTextColor(UIStyle.Color("dim"))
 	page.empty:SetPoint("CENTER", 0, 0)
 	page.empty:SetText("No group members yet.")
 	ns.standingsInspector.build(right, page, {
@@ -202,46 +205,6 @@ function view.refresh()
 	if ns.toolfocus then
 		ns.toolfocus.rebuild("standings", true)
 	end
-end
-
-function view.zones()
-	local page, fm = view.page, ns.toolfocus and ns.toolfocus.fm
-	local zones = {
-		{
-			name = "sort",
-			controls = { page.syncBtn, page.verifyBtn, page.sortColDrop, page.sortDirDrop },
-			columns = 4,
-		},
-		{
-			name = "headers",
-			controls = { page.colHitilvl, page.colHitip, page.colHittickets },
-			columns = 3,
-		},
-	}
-	if #page.list.items > 0 then
-		zones[#zones + 1] = page.list:ZoneSpec(fm, "rows")
-	end
-	if ns.canHost() then
-		for _, z in ipairs(ns.standingsInspector.zones()) do
-			zones[#zones + 1] = z
-		end
-	end
-	return zones
-end
-
-function view.default()
-	local page = view.page
-	return (page.list and (page.list:RowForIndex(1) or page.list.focusProxy)) or page.sortColDrop
-end
-
-function view.legend()
-	if ns.canHost() then
-		return {
-			{ button = "PADLTRIGGER", key = "Wheel", verb = "Step x10 / Scroll" },
-			{ button = "PAD1", key = "Enter", verb = "Sync, Verify selected" },
-		}
-	end
-	return {}
 end
 
 ns.tool.register("standings", view)

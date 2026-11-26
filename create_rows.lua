@@ -1,6 +1,5 @@
 -- create_rows.lua -- Shared rarity item sockets, ForeverDB attribution link, and ScrollBox
 -- row builders/binders for Create (loot & queue lists) and Config (item template list).
--- The header card, list scaffold, and socket drop wiring live in create_panes.lua.
 
 local ns = _G.Hoardmark
 local UIStyle = ns.UIStyle
@@ -43,7 +42,6 @@ function rows.itemVisual(linkOrId, qualityHint)
 	return icon or FALLBACK_ICON, atlas, quality
 end
 
--- The item name without chat-link brackets: the text between the first `[` and the last `]`.
 function rows.itemTitle(link)
 	if link == nil then
 		return ""
@@ -55,26 +53,18 @@ function rows.itemTitle(link)
 	return inner
 end
 
--- An item name in its quality colour. The painter sets the font object first and the colour last,
--- because SetFontObject resets the colour, so every repaint (bind, realm light, input mode, scale)
--- ends with the item's quality colour.
 function rows.nameText(parent, role)
-	local fs = UIStyle.Text(parent, role)
-	return UIStyle.Register(fs, function(self)
-		self:SetFontObject(UIStyle.ROLES[self.role])
-		self:SetTextColor(UIStyle.Quality(self.quality or 1))
-	end)
+	local fs = UIStyle.Text(parent, role, "LEFT")
+	fs.role = role or "body"
+	return fs
 end
 
 function rows.setQuality(fs, quality)
 	fs.quality = quality
-	UIStyle.Repaint1(fs)
+	fs:SetFontObject(UIStyle.ROLES[fs.role or "body"])
+	fs:SetTextColor(UIStyle.Quality(quality or 1))
 end
 
--- Every quality border atlas is 41 texels with its visible frame on texels 5 to 36: 32 texels wide,
--- 3 thick, centred half a texel right of and below the atlas centre (spike 1.1). The holder is the
--- visible frame, so the border hangs its transparent padding outside it and the icon fills the
--- frame's interior.
 rows.BORDER_ATLAS, rows.BORDER_FRAME, rows.BORDER_THICK, rows.BORDER_SHIFT = 41, 32, 3, 0.5
 
 function rows.createSocketIcon(parent, size)
@@ -114,7 +104,7 @@ end
 
 function rows.attachAttribution(parent)
 	-- keyboard-task: ForeverDB attribution URL, read-only preselected field (no clipboard call).
-	local box = UIStyle.CreateTextField(parent, 220, {
+	local box = UIStyle.CreateTextField(parent, 240, {
 		placeholder = ns.ATTRIBUTION_URL,
 		maxBytes = 0,
 		onChange = function(text)
@@ -131,20 +121,12 @@ function rows.attachAttribution(parent)
 	end
 	box:HookScript("OnEditFocusGained", preselect)
 	box:HookScript("OnMouseDown", preselect)
-	box.onHot = function(self, hot)
-		if hot then
-			GameTooltip:SetOwner(self, "ANCHOR_TOP")
-			GameTooltip:SetText(ns.ATTRIBUTION_URL)
-			GameTooltip:Show()
-		else
-			GameTooltip:Hide()
-		end
-	end
+	ns.tooltips.bind(box, function(self)
+		ns.tooltips.text(self, ns.ATTRIBUTION_URL, "ForeverDB item data attribution")
+	end)
 	return box
 end
 
--- Socket identity for persistent selection: itemId wins when both sides carry
--- one, otherwise the raw link decides. Absent sockets select nothing.
 local function isPicked(entry, socketed)
 	if socketed == nil or entry == nil then
 		return false
@@ -198,7 +180,9 @@ function rows.bindLoot(row, entry, _socketed)
 end
 
 function rows.buildQueue(row, onRemove)
-	row.position = UIStyle.Number(row, 16, "dim")
+	row.padChildren = true
+	row.position = UIStyle.Text(row, "disableSmall", "RIGHT")
+	row.position:SetWidth(16)
 	row.position:SetPoint("LEFT", 10, 0)
 	row.socket = rows.createSocketIcon(row, 20)
 	row.socket:SetPoint("LEFT", 30, 0)
@@ -220,13 +204,9 @@ function rows.buildQueue(row, onRemove)
 			GameTooltip:Hide()
 		end
 	end
-	row.remove.onHot = function(self, hot)
-		if hot then
-			ns.tooltips.queue(self, row.entry)
-		else
-			GameTooltip:Hide()
-		end
-	end
+	ns.tooltips.bind(row.remove, function(self)
+		ns.tooltips.queue(self, row.entry)
+	end)
 end
 
 function rows.bindQueue(row, entry, index, locked, _socketed)

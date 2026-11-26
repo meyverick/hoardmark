@@ -42,7 +42,7 @@ check("host status sits below the toolbar row", hpt == "TOPLEFT" and hprel == wr
 local _, _, _, ohx, ohy = page.header:GetPoint(1)
 check("host header keeps its offset", ohx == 0 and ohy == -50)
 local _, _, _, hlx, hly = page.list:GetPoint(1)
-check("host list keeps its offset", hlx == 0 and hly == -(52 + 28))
+check("host list keeps its offset", hlx == 0 and hly == -(52 + 22))
 
 -- A grown window keeps the chain: the resize reflow re-anchors the same row.
 ns.tool.window:SetSize(900, 600)
@@ -84,6 +84,6 @@ check(
 local _, _, _, hhx, hhy = ppage.header:GetPoint(1)
 check("header sits below the shared row", hhx == 0 and hhy == -34)
 local _, _, _, plx, ply = ppage.list:GetPoint(1)
-check("peer list sits below the header", plx == 0 and ply == -(36 + 28))
+check("peer list sits below the header", plx == 0 and ply == -(36 + 22))
 
 S.realPrint("test_standings_toolbar ok")

@@ -10,18 +10,3 @@ reason = "native MinimalScrollBar stepper overhangs the list edge by 2.5 units b
 rule = "outside-window"
 path = "HoardmarkTool.create.lootList.scrollBar.Forward"
 reason = "native MinimalScrollBar stepper overhangs the list edge by 2.5 units by template design"
-
-[[allow]]
-rule = "outside-window"
-path = "HoardmarkVoteCard.costCur"
-reason = "docked Tickets tab protrudes past the strip edge by design (votecard_shell TAB_WIDTH 72)"
-
-[[allow]]
-rule = "outside-window"
-path = "HoardmarkVoteCard.costNum"
-reason = "docked Tickets tab protrudes past the strip edge by design (votecard_shell TAB_WIDTH 72)"
-
-[[allow]]
-rule = "outside-window"
-path = "HoardmarkVoteCard.legend"
-reason = "legend plate sits LEGEND_ROOM 28 below the strip border by design (votecard_shell)"

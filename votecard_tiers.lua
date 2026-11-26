@@ -37,17 +37,16 @@ function tiers.art(key)
 	return { atlas = ART[key], highlight = hasAtlas(highlight) and highlight or HIGHLIGHT_FALLBACK }
 end
 
--- Tooltips open below the strip and its legend, or above it when the strip rests in the lower half.
+-- Tooltips open below the strip, or above it when the strip rests in the lower half.
 function tiers.tipPlacement(strip)
 	local _, cy = strip:GetCenter()
 	local scale = strip:GetEffectiveScale()
 	local screen = UIParent:GetHeight() * UIParent:GetEffectiveScale()
-	if cy and UIStyle.CanAccess(cy) and cy * scale < screen / 2 then
+	local secret = _G.issecretvalue and _G.issecretvalue(cy)
+	if cy and not secret and cy * scale < screen / 2 then
 		return { frame = strip, point = "BOTTOM", relativePoint = "TOP", y = 10 }
 	end
-	local plate = strip.legendPlate
-	local depth = plate and plate:IsShown() and ns.cardShell.legendDepth() or 0
-	return { frame = strip, point = "TOP", relativePoint = "BOTTOM", y = -(depth + 10) }
+	return { frame = strip, point = "TOP", relativePoint = "BOTTOM", y = -10 }
 end
 
 -- One 28 unit icon button with its art, additive highlight, checkmark, tooltip and press feedback.
@@ -59,13 +58,14 @@ local function build(content, card, tier)
 	button.tier = tier.key
 	local art = tiers.art(tier.key)
 	if art.round then
-		button.art = UIStyle.RoundIcon(button, {
-			texture = art.texture,
-			coords = { 0.08, 0.92, 0.08, 0.92 },
-			disc = 20,
-			ring = 28,
-			tint = "voice",
-		})
+		local tex = button:CreateTexture(nil, "ARTWORK")
+		tex:SetSize(20, 20)
+		tex:SetPoint("CENTER", button, "CENTER", 0, 0)
+		tex:SetTexture(art.texture)
+		tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+		button.art = tex
+		UIStyle.RingIcon(tex, button, { tint = "bronze4" })
+		button.ring = tex.ftRing
 	else
 		button.art = button:CreateTexture(nil, "ARTWORK")
 		button.art:SetSize(size, size)
@@ -75,7 +75,6 @@ local function build(content, card, tier)
 		button.highlight:SetAtlas(art.highlight)
 		button.highlight:SetBlendMode("ADD")
 		button.highlight:SetAllPoints(button)
-		-- snap-ok: the resting value of the hover wash, set once at build
 		button.highlight:SetAlpha(0)
 	end
 	button.check = button:CreateTexture(nil, "OVERLAY", nil, 2)
@@ -83,29 +82,55 @@ local function build(content, card, tier)
 	button.check:SetSize(15, 13)
 	button.check:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 2, -2)
 	button.check:Hide()
+	button.padFocusDisabled = true
+	button.padActivate = function(self)
+		if self:IsEnabled() then
+			self:Click("LeftButton")
+		elseif self.reason then
+			ns.print(self.reason)
+		end
+	end
 	if button.SetMotionScriptsWhileDisabled then
 		button:SetMotionScriptsWhileDisabled(true)
 	end
-	UIStyle.Interactive(button, function(self, hot)
-		-- snap-ok: `hot` is the eased hover value UIStyle.Interactive hands over each frame
-		if art.round then
-			button.art:SetHot(self:IsEnabled() and hot or 0)
-		else
-			-- snap-ok: `hot` is the eased hover value handed over each frame
-			self.highlight:SetAlpha(self:IsEnabled() and hot or 0)
+	button:SetScript("OnEnter", function(self)
+		self.isHot = true
+		if self.highlight then
+			self.highlight:SetAlpha(self:IsEnabled() and 1 or 0)
+		elseif self.ring and self.ring.SetVertexColor then
+			self.ring:SetVertexColor(UIStyle.Color(self:IsEnabled() and "goldHighlight" or "dim"))
+		end
+		if self.onHot then
+			self:onHot(true)
 		end
 	end)
-	UIStyle.Pressable(button, button.art)
-	button:SetScript(
-		"OnClick",
-		UIStyle.Guard(function()
-			UIStyle.Play("click")
-			local ok, why = card.vote(tier.key)
-			if not ok and why then
-				ns.print(why)
-			end
-		end)
-	)
+	button:SetScript("OnLeave", function(self)
+		self.isHot = false
+		if self.highlight then
+			self.highlight:SetAlpha(0)
+		elseif self.ring and self.ring.SetVertexColor then
+			self.ring:SetVertexColor(UIStyle.Color((self:IsEnabled() or self.selected) and "bronze4" or "dim"))
+		end
+		if self.onHot then
+			self:onHot(false)
+		end
+	end)
+	button:SetScript("OnMouseDown", function(self)
+		if self:IsEnabled() and self.art then
+			self.art:SetPoint("CENTER", self, "CENTER", 0, -1)
+		end
+	end)
+	button:SetScript("OnMouseUp", function(self)
+		if self.art then
+			self.art:SetPoint("CENTER", self, "CENTER", 0, 0)
+		end
+	end)
+	button:SetScript("OnClick", function()
+		local ok, why = card.vote(tier.key)
+		if not ok and why then
+			ns.print(why)
+		end
+	end)
 	button.tipAnchor = function()
 		return tiers.tipPlacement(content:GetParent())
 	end
@@ -136,6 +161,17 @@ function tiers.paint(buttons, state)
 		button.art:SetDesaturated(dim)
 		-- snap-ok: the dim paints a declared or locked state, repainted once per refresh
 		button.art:SetAlpha(dim and 0.4 or 1)
+		if button.ring then
+			if button.ring.SetDesaturated then
+				button.ring:SetDesaturated(dim)
+			end
+			button.ring:SetAlpha(dim and 0.4 or 1)
+			if button.ring.SetVertexColor then
+				button.ring:SetVertexColor(
+					UIStyle.Color(dim and "dim" or (button.isHot and "goldHighlight" or "bronze4"))
+				)
+			end
+		end
 		button.check:SetShown(s.chosen == true)
 	end
 end

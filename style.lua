@@ -1,46 +1,144 @@
--- ui-style-template.lua -- engine part 1 of 11: style.lua, copy as style.lua after core.lua
+-- ui-style-template.lua -- engine part 1 of 6: style.lua, copy as style.lua after core.lua
 local ADDON, ns = ...
 ADDON = ADDON or "Hoardmark"
 ns = (ADDON == "Hoardmark" and _G.Hoardmark) or ns or _G.Hoardmark or _G[ADDON] or {}
 
 ---@class UIStyle
----@field inputMode "mouse"|"pad"
----@field reduceMotion boolean
 ---@field MEDIA string
 ---@field FLAT string
+---@field THIN_BORDER string
+---@field THICK_BORDER string
+---@field ROUND_RECT string
+---@field CHEVRON string
+---@field CIRCLE string
+---@field PICTURE_RIM string
+---@field PICTURE_SHADE string
+---@field RING string
+---@field SPARK string
+---@field PALETTE table<string, string>
+---@field DRAWN table<string, number>
 ---@field T table<string, number[]>
----@field SIZE { rhythm: number, target: number, gap: number }
+---@field SIZE table<string, number>
 ---@field ROLES table<string, string>
 ---@field SOUNDS table<string, string>
-local UIStyle = { inputMode = "mouse", reduceMotion = false }
+---@field keyboardTask? table
+local UIStyle = { reduceMotion = false }
 ns.UIStyle = UIStyle
-UIStyle.MEDIA = "Interface\\AddOns\\" .. (ADDON or ns.ADDON or "Hoardmark") .. "\\media\\"
-UIStyle.FLAT = UIStyle.MEDIA .. "flat.tga"
 
-local function shipped(name, r, g, b)
-	local color = _G[name]
-	return color and { color:GetRGB() } or { r, g, b }
+local addonName = ADDON or ns.ADDON or "Hoardmark"
+local MEDIA = "Interface\\AddOns\\" .. addonName .. "\\media\\"
+UIStyle.MEDIA = MEDIA
+UIStyle.FLAT = MEDIA .. "flat.tga"
+UIStyle.THIN_BORDER = MEDIA .. "thin_border.tga"
+UIStyle.THICK_BORDER = MEDIA .. "thick_border.tga"
+UIStyle.ROUND_RECT = MEDIA .. "roundrect.tga"
+UIStyle.CHEVRON = MEDIA .. "chevron.tga"
+UIStyle.CIRCLE = MEDIA .. "circle.tga"
+UIStyle.PICTURE_RIM = MEDIA .. "picture_rim.tga"
+UIStyle.PICTURE_SHADE = MEDIA .. "picture_shade.tga"
+UIStyle.RING = MEDIA .. "ring.tga"
+UIStyle.SPARK = MEDIA .. "spark.tga"
+
+-- Fixed FlareUI Bronze, Gold, and Charcoal palette (checked by scripts/check-contrast.rs).
+UIStyle.PALETTE = {
+	bronze1 = "#523D21",
+	bronze2 = "#806136",
+	bronze3 = "#A67D45",
+	bronze4 = "#CC9957",
+	bronze5 = "#D9AD78",
+	parchment = "#EDD9AD",
+	goldHighlight = "#FFD680",
+	goldOn = "#FFD140",
+	titleYellow = "#FFD100",
+	text = "#FFFFFF",
+	textSoft = "#D9D9D9",
+	dim = "#A3998A",
+	warmGrey = "#8F8275",
+	disabled = "#808080",
+	ground = "#0D0A08",
+	infoBlue = "#4099FF",
+	healthGreen = "#26D126",
+	manaBlue = "#2E7AFF",
+	bad = "#FF4033",
+	good = "#19FF19",
+	focusGrab = "#FF8C1A",
+}
+
+UIStyle.DRAWN = {
+	leftBoxAlpha = 0.40,
+	middleBoxAlpha = 0.30,
+	rightBoxAlpha = 0.40,
+	sectionBoxAlpha = 0.25,
+	overlayAlpha = 0.95,
+	hoverWash = 0.26,
+	navHover = 0.22,
+	navSelectStart = 0.75,
+	navSelectEnd = 0.40,
+	divider = 0.60,
+	disabledAlpha = 0.45,
+}
+
+local function hexToRgba(hex)
+	local digits = hex:gsub("^#", "")
+	local n = tonumber(digits, 16) or 0xffffff
+	return {
+		math.floor(n / 65536) % 256 / 255,
+		math.floor(n / 256) % 256 / 255,
+		n % 256 / 255,
+		1,
+	}
 end
 
-local T = {
-	voice = shipped("NORMAL_FONT_COLOR", 1, 0.82, 0),
-	good = shipped("GREEN_FONT_COLOR", 0.1, 1, 0.1),
-	bad = shipped("RED_FONT_COLOR", 1, 0.1, 0.1),
-	text = { 0.95, 0.97, 0.98 },
-	dim = { 0.65, 0.73, 0.78 },
-	accent = { 0.55, 0.78, 0.91 },
-	edge = { 0.55, 0.78, 0.91 },
-	select = { 0.55, 0.78, 0.91, 0.18 },
-	veil = { 0.06, 0.09, 0.13, 0.86 },
-	veilRead = { 0.06, 0.09, 0.13, 0.95 },
-}
+local T = {}
+for k, hex in pairs(UIStyle.PALETTE) do
+	T[k] = hexToRgba(hex)
+end
+T.voice = T.titleYellow
+T.accent = T.bronze4
+T.edge = T.bronze3
+T.edgeHover = T.goldHighlight
+T.select = { T.bronze4[1], T.bronze4[2], T.bronze4[3], UIStyle.DRAWN.navSelectStart }
 UIStyle.T = T
 
 ---@param key string
+---@param alphaOverride? number
 ---@return number, number, number, number
-function UIStyle.Color(key)
+function UIStyle.Color(key, alphaOverride)
 	local c = T[key] or T.text
-	return c[1], c[2], c[3], c[4] or 1
+	return c[1], c[2], c[3], alphaOverride or c[4] or 1
+end
+
+---@param key string
+---@return table
+function UIStyle.CreatePaletteColor(key, alphaOverride)
+	local r, g, b, a = UIStyle.Color(key, alphaOverride)
+	if _G.CreateColor then
+		return CreateColor(r, g, b, a)
+	end
+	return {
+		r = r,
+		g = g,
+		b = b,
+		a = a,
+		GetRGBA = function(s)
+			return s.r, s.g, s.b, s.a
+		end,
+	}
+end
+
+-- Soft FlareUI HUD tones: 35% desaturated and mixed 25% toward warm light bronze.
+local SOFT_DESAT, SOFT_MIX = 0.35, 0.25
+local SOFT_WARM = { 0.85, 0.70, 0.50 }
+---@param r number
+---@param g number
+---@param b number
+---@return number, number, number
+function UIStyle.SoftColor(r, g, b)
+	local avg = (r + g + b) / 3
+	r, g, b = r + (avg - r) * SOFT_DESAT, g + (avg - g) * SOFT_DESAT, b + (avg - b) * SOFT_DESAT
+	return r * (1 - SOFT_MIX) + SOFT_WARM[1] * SOFT_MIX,
+		g * (1 - SOFT_MIX) + SOFT_WARM[2] * SOFT_MIX,
+		b * (1 - SOFT_MIX) + SOFT_WARM[3] * SOFT_MIX
 end
 
 ---@param quality number
@@ -57,22 +155,35 @@ function UIStyle.Class(token)
 	return color and color.r or T.text[1], color and color.g or T.text[2], color and color.b or T.text[3], 1
 end
 
-UIStyle.SIZE = { rhythm = 8, target = 28, gap = 6 }
-UIStyle.ROLES = {
-	small = "GameFontNormalSmall",
-	body = "GameFontNormal",
-	title = "GameFontNormalLarge",
-	display = "GameFontNormalHuge",
-	number = "NumberFontNormal",
+UIStyle.SIZE = {
+	rhythm = 8,
+	target = 22,
+	gap = 6,
+	gutter = 9,
+	row = 36,
+	section = 34,
 }
 
----@param key "rhythm"|"target"|"gap"
+---@param key "rhythm"|"target"|"gap"|"gutter"|"row"|"section"
 ---@return number
 function UIStyle.Size(key)
 	return UIStyle.SIZE[key]
 end
 
-local S = {
+-- Shipped Blizzard font objects only (Slot 2 ban: zero literal file paths in SetFont).
+UIStyle.ROLES = {
+	small = "GameFontHighlightSmall",
+	body = "GameFontHighlight",
+	gold = "GameFontNormal",
+	goldSmall = "GameFontNormalSmall",
+	disable = "GameFontDisable",
+	disableSmall = "GameFontDisableSmall",
+	title = "GameFontNormalLarge",
+	display = "GameFontNormalHuge",
+	number = "NumberFontNormal",
+}
+
+local SOUNDS = {
 	windowOpen = "IG_CHARACTER_INFO_OPEN",
 	windowClose = "IG_CHARACTER_INFO_CLOSE",
 	hudOpen = "IG_MAINMENU_OPEN",
@@ -86,7 +197,7 @@ local S = {
 	complete = "IG_QUEST_LIST_COMPLETE",
 	step = "U_CHAT_SCROLL_BUTTON",
 }
-UIStyle.SOUNDS = S
+UIStyle.SOUNDS = SOUNDS
 
 local lastPlayed, SOUND_COOLDOWN = {}, 0.04
 -- Debounced, headless-safe cue player keyed by UIStyle.SOUNDS or raw _G.SOUNDKIT name.
@@ -95,7 +206,7 @@ function UIStyle.Play(key)
 	if ns.sound and ns.sound.muted then
 		return
 	end
-	local kit, name = _G.SOUNDKIT, S[key] or key
+	local kit, name = _G.SOUNDKIT, SOUNDS[key] or key
 	local id = kit and kit[name]
 	if not id or not (_G.C_Sound and _G.C_Sound.PlaySound) then
 		return
@@ -108,29 +219,22 @@ function UIStyle.Play(key)
 	C_Sound.PlaySound(id)
 end
 
-local painters = setmetatable({}, { __mode = "k" })
----@generic T : table
----@param obj T
----@param paint fun(obj: T)
----@return T
-function UIStyle.Register(obj, paint)
-	painters[obj] = paint
-	paint(obj)
-	return obj
-end
-
-function UIStyle.Repaint()
-	for obj, paint in pairs(painters) do
-		paint(obj)
+---@return boolean
+function UIStyle.IsGamepadUI()
+	local inputStyle = _G.C_InputInterfaceStyle
+	if inputStyle and inputStyle.GetCurrentStyle then
+		local padType = _G.Enum and _G.Enum.InputDeviceInterfaceType and _G.Enum.InputDeviceInterfaceType.Gamepad or 1
+		if inputStyle.GetCurrentStyle() == padType then
+			return true
+		end
 	end
-end
-
----@param mode "mouse"|"pad"
-function UIStyle.SetInputMode(mode)
-	if mode ~= UIStyle.inputMode then
-		UIStyle.inputMode = mode
-		UIStyle.Repaint()
+	if _G.C_GamePad then
+		local id = C_GamePad.GetActiveDeviceID and C_GamePad.GetActiveDeviceID() or -1
+		if (id and id >= 0) or (C_GamePad.IsEnabled and C_GamePad.IsEnabled()) then
+			return true
+		end
 	end
+	return false
 end
 
 ---@return boolean
@@ -175,6 +279,17 @@ function UIStyle.Guard(fn)
 end
 
 ---@param region table
+---@return number
+function UIStyle.PixelSize(region)
+	local factor = _G.PixelUtil and _G.PixelUtil.GetPixelToUIUnitFactor and _G.PixelUtil.GetPixelToUIUnitFactor()
+	local scale = region and region.GetEffectiveScale and region:GetEffectiveScale()
+	if not (factor and factor > 0 and factor < math.huge and scale and scale > 0) then
+		return 1
+	end
+	return factor / scale
+end
+
+---@param region table
 ---@param count number
 ---@return number
 function UIStyle.Px(region, count)
@@ -182,102 +297,17 @@ function UIStyle.Px(region, count)
 end
 
 local function noSnap(tex)
-	tex:SetSnapToPixelGrid(false)
-	tex:SetTexelSnappingBias(0)
+	if tex.SetSnapToPixelGrid then
+		tex:SetSnapToPixelGrid(false)
+	end
+	if tex.SetTexelSnappingBias then
+		tex:SetTexelSnappingBias(0)
+	end
 	return tex
 end
 UIStyle.NoSnap = noSnap
 
--- A generated texture file tinted by a token. Returns the texture; it repaints with the palette.
-function UIStyle.Tex(parent, file, key, alpha, layer, sub)
-	local tex = noSnap(parent:CreateTexture(nil, layer or "ARTWORK", nil, sub or 0))
-	tex:SetTexture(UIStyle.MEDIA .. file)
-	tex.tint, tex.alpha = key, alpha
-	return UIStyle.Register(tex, function(self)
-		local r, g, b, a = UIStyle.Color(self.tint)
-		self:SetVertexColor(r, g, b, (self.alpha or a) * (self.mult or 1))
-	end)
-end
-
--- Nine-slice of a generated 64 texel sheet (edge, glow). opts: corner (source texels, default 16),
--- edge (on-screen corner size, default = corner), tint (token), alpha, layer, sub, outset, anchor, fill.
-local CELL = { tl = 11, t = 21, tr = 31, l = 12, m = 22, r = 32, bl = 13, b = 23, br = 33 }
-local CORNERS = { tl = "TOPLEFT", tr = "TOPRIGHT", bl = "BOTTOMLEFT", br = "BOTTOMRIGHT" }
-
-local Slice = {}
-Slice.__index = Slice
-
-function Slice:SetTint(key, alpha)
-	for _, tex in pairs(self.textures) do
-		tex.tint, tex.alpha = key, alpha
-		UIStyle.Repaint1(tex)
-	end
-end
-function Slice:SetMult(mult)
-	for _, tex in pairs(self.textures) do
-		tex.mult = mult
-		UIStyle.Repaint1(tex)
-	end
-end
-function Slice:SetShown(shown)
-	for _, tex in pairs(self.textures) do
-		tex:SetShown(shown)
-	end
-end
-function UIStyle.Repaint1(obj)
-	if painters[obj] then
-		painters[obj](obj)
-	end
-end
-
----@param parent table
----@param file string
----@param opts? { corner?: number, edge?: number, outset?: number, anchor?: table, tint?: string, alpha?: number, layer?: string, sub?: number, blend?: string, fill?: boolean }
----@return table
-function UIStyle.Sheet(parent, file, opts)
-	opts = opts or {}
-	local corner, edge, out = opts.corner or 16, opts.edge or opts.corner or 16, opts.outset or 0
-	local anchor = opts.anchor or parent
-	local c = corner / 64
-	local stops = { 0, c, 1 - c, 1 }
-	local slice = setmetatable({ textures = {} }, Slice)
-	local keys = { "tl", "tr", "bl", "br", "t", "b", "l", "r" }
-	if opts.fill ~= false then
-		keys[#keys + 1] = "m"
-	end
-	for _, key in ipairs(keys) do
-		local tex = UIStyle.Tex(parent, file, opts.tint or "edge", opts.alpha, opts.layer, opts.sub)
-		if opts.blend and tex.SetBlendMode then
-			tex:SetBlendMode(opts.blend)
-		end
-		local col, row = math.floor(CELL[key] / 10), CELL[key] % 10
-		tex:SetTexCoord(stops[col], stops[col + 1], stops[row], stops[row + 1])
-		slice.textures[key] = tex
-	end
-	local t = slice.textures
-	for key, point in pairs(CORNERS) do
-		t[key]:SetSize(edge, edge)
-		local sx = (key == "tl" or key == "bl") and -1 or 1
-		local sy = (key == "tl" or key == "tr") and 1 or -1
-		t[key]:SetPoint(point, anchor, point, sx * out, sy * out)
-	end
-	for _, e in ipairs({
-		{ "t", "tl", "tr", "TOPRIGHT", "BOTTOMLEFT" },
-		{ "b", "bl", "br", "TOPRIGHT", "BOTTOMLEFT" },
-		{ "l", "tl", "bl", "BOTTOMLEFT", "TOPRIGHT" },
-		{ "r", "tr", "br", "BOTTOMLEFT", "TOPRIGHT" },
-	}) do
-		t[e[1]]:SetPoint("TOPLEFT", t[e[2]], e[4])
-		t[e[1]]:SetPoint("BOTTOMRIGHT", t[e[3]], e[5])
-	end
-	if t.m then
-		t.m:SetPoint("TOPLEFT", t.tl, "BOTTOMRIGHT")
-		t.m:SetPoint("BOTTOMRIGHT", t.br, "TOPLEFT")
-	end
-	return slice
-end
-
--- The only SetColorTexture call of the addon: dividers and selection bands, never a surface.
+-- Sole SetColorTexture callers in the addon (enforced by Slot 2 gate scan).
 ---@param parent table
 ---@param layer? string
 ---@param key string
@@ -286,15 +316,235 @@ end
 ---@return table
 function UIStyle.Mark(parent, layer, key, alpha, sub)
 	local tex = noSnap(parent:CreateTexture(nil, layer or "ARTWORK", nil, sub or 0))
+	local r, g, b, a = UIStyle.Color(key, alpha)
+	tex:SetColorTexture(r, g, b, a)
 	tex.tint, tex.alpha = key, alpha
-	return UIStyle.Register(tex, function(self)
-		local r, g, b, a = UIStyle.Color(self.tint)
-		self:SetColorTexture(r, g, b, (self.alpha or a) * (self.mult or 1))
-	end)
+	return tex
 end
 
--- A shipped icon centred in `parent`, with a text fallback when a patch renames or removes the atlas.
--- Tint it with icon:SetTint(r, g, b, a) so it follows the palette.
+---@param tex table
+---@param key string
+---@param alpha? number
+function UIStyle.SetMarkColor(tex, key, alpha)
+	local r, g, b, a = UIStyle.Color(key, alpha)
+	tex:SetColorTexture(r, g, b, a)
+end
+
+---@param parent table
+---@param layer? string
+---@param r number
+---@param g number
+---@param b number
+---@param a? number
+---@param sub? number
+---@return table
+function UIStyle.Wash(parent, layer, r, g, b, a, sub)
+	local tex = noSnap(parent:CreateTexture(nil, layer or "BACKGROUND", nil, sub or 0))
+	tex:SetColorTexture(r, g, b, a or 1)
+	return tex
+end
+
+---@param parent table
+---@param layer? string
+---@param orientation "HORIZONTAL"|"VERTICAL"
+---@param minColor table|string
+---@param maxColor table|string
+---@param sub? number
+---@return table
+function UIStyle.Gradient(parent, layer, orientation, minColor, maxColor, sub)
+	local tex = noSnap(parent:CreateTexture(nil, layer or "BACKGROUND", nil, sub or 0))
+	tex:SetColorTexture(1, 1, 1, 1)
+	local c1 = type(minColor) == "string" and UIStyle.CreatePaletteColor(minColor)
+		or (_G.CreateColor and CreateColor(minColor[1], minColor[2], minColor[3], minColor[4] or 1))
+	local c2 = type(maxColor) == "string" and UIStyle.CreatePaletteColor(maxColor)
+		or (_G.CreateColor and CreateColor(maxColor[1], maxColor[2], maxColor[3], maxColor[4] or 1))
+	if tex.SetGradient and c1 and c2 then
+		tex:SetGradient(orientation, c1, c2)
+	end
+	return tex
+end
+
+---@param parent table
+---@param layer? string
+---@param alpha? number
+---@return table
+function UIStyle.Line(parent, layer, alpha)
+	local tex = UIStyle.Mark(parent, layer or "ARTWORK", "bronze3", alpha or UIStyle.DRAWN.divider)
+	tex:SetHeight(1)
+	return tex
+end
+
+---@param parent table
+---@param role? string
+---@param justify? "LEFT"|"CENTER"|"RIGHT"
+---@return table
+function UIStyle.Text(parent, role, justify)
+	local fontObj = UIStyle.ROLES[role or "body"] or role or UIStyle.ROLES.body
+	local fs = parent:CreateFontString(nil, "OVERLAY", fontObj)
+	fs:SetJustifyH(justify or "LEFT")
+	return fs
+end
+
+local MIN_TEXT_SCALE = 0.7
+---@param fs table
+---@param width number
+---@param maxLines? number
+function UIStyle.FitText(fs, width, maxLines)
+	if not (fs and width and width > 1) then
+		return
+	end
+	maxLines = maxLines or 1
+	if fs.SetTextScale then
+		fs:SetTextScale(1)
+	end
+	local full = (fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth())
+		or (fs.GetStringWidth and fs:GetStringWidth())
+		or 0
+	if not UIStyle.CanAccess(full) or full <= width then
+		return
+	end
+	if maxLines <= 1 then
+		if fs.SetTextScale then
+			fs:SetTextScale(math.max(MIN_TEXT_SCALE, width / full))
+		end
+		return
+	end
+	local longest = 0
+	local rawText = fs:GetText() or ""
+	if UIStyle.CanAccess(rawText) then
+		for word in rawText:gmatch("%S+") do
+			longest = math.max(longest, #word)
+		end
+	end
+	local scale = 1
+	while scale > MIN_TEXT_SCALE do
+		if fs.SetTextScale then
+			fs:SetTextScale(scale)
+		end
+		local lines = (fs.GetNumLines and fs:GetNumLines()) or 1
+		local wordW = full * longest / math.max(1, #rawText)
+		if lines <= maxLines and wordW * scale <= width then
+			return
+		end
+		scale = scale - 0.05
+	end
+	if fs.SetTextScale then
+		fs:SetTextScale(MIN_TEXT_SCALE)
+	end
+end
+
+local KEY_SHORT = {
+	PAD1 = "A",
+	PAD2 = "B",
+	PAD3 = "X",
+	PAD4 = "Y",
+	PADLSHOULDER = "LB",
+	PADRSHOULDER = "RB",
+	PADLTRIGGER = "LT",
+	PADRTRIGGER = "RT",
+	PADDUP = "Up",
+	PADDDOWN = "Down",
+	PADDLEFT = "Left",
+	PADDRIGHT = "Right",
+	PADLSTICK = "LS",
+	PADRSTICK = "RS",
+}
+
+---@param key string
+---@return string
+function UIStyle.KeyText(key)
+	if not key or key == "" then
+		return ""
+	end
+	if _G.GetBindingText then
+		local bound = GetBindingText(key, 1)
+		if bound and bound ~= "" and bound ~= key then
+			return bound
+		end
+	end
+	return KEY_SHORT[key] or key
+end
+
+---@param tex table
+---@param keyOrR? string|number
+---@param g? number
+---@param b? number
+---@param a? number
+---@return table
+function UIStyle.Rounded(tex, keyOrR, g, b, a)
+	noSnap(tex)
+	tex:SetTexture(UIStyle.ROUND_RECT)
+	if tex.SetTextureSliceMargins then
+		tex:SetTextureSliceMargins(8, 8, 8, 8)
+		if _G.Enum and _G.Enum.UITextureSliceMode then
+			tex:SetTextureSliceMode(Enum.UITextureSliceMode.Stretched)
+		end
+	end
+	if type(keyOrR) == "string" then
+		local r, gc, bc, ac = UIStyle.Color(keyOrR, g)
+		tex:SetVertexColor(r, gc, bc, ac)
+	elseif type(keyOrR) == "number" then
+		tex:SetVertexColor(keyOrR, g, b, a or 1)
+	end
+	return tex
+end
+
+local THIN_EDGE, THIN_INSET = 8, 4
+local THICK_EDGE = 12
+
+---@param frame table
+---@param withFill? boolean
+function UIStyle.ThinBackdrop(frame, withFill)
+	frame:SetBackdrop({
+		bgFile = withFill and UIStyle.FLAT or nil,
+		edgeFile = UIStyle.THIN_BORDER,
+		edgeSize = THIN_EDGE,
+		insets = { left = THIN_INSET, right = THIN_INSET, top = THIN_INSET, bottom = THIN_INSET },
+	})
+	frame:SetBackdropBorderColor(UIStyle.Color("bronze3"))
+end
+
+---@param frame table
+---@return table
+function UIStyle.ThinEdge(frame)
+	local edge = CreateFrame("Frame", nil, frame, "BackdropTemplate")
+	edge:SetAllPoints()
+	edge:SetFrameLevel(frame:GetFrameLevel() + 1)
+	UIStyle.ThinBackdrop(edge, false)
+	frame.edge = edge
+	return edge
+end
+
+---@param frame table
+---@return table
+function UIStyle.ThickEdge(frame)
+	local edge = CreateFrame("Frame", nil, frame, "BackdropTemplate")
+	edge:SetAllPoints()
+	edge:SetFrameLevel(frame:GetFrameLevel() + 1)
+	edge:SetBackdrop({ edgeFile = UIStyle.THICK_BORDER, edgeSize = THICK_EDGE })
+	edge:SetBackdropBorderColor(UIStyle.Color("bronze3"))
+	frame.edge = edge
+	return edge
+end
+
+---@param frame table
+---@param alpha? number
+function UIStyle.Box(frame, alpha)
+	UIStyle.ThinBackdrop(frame, true)
+	frame:SetBackdropColor(0, 0, 0, alpha or 0.30)
+end
+
+---@param frame table
+function UIStyle.IgnorePadNav(frame)
+	if not frame then
+		return
+	end
+	frame.ignorePadNav = true
+	if _G.SmartNavigation_MarkFrameIgnored then
+		_G.SmartNavigation_MarkFrameIgnored(frame)
+	end
+end
+
 ---@param parent table
 ---@param atlas string
 ---@param size number
@@ -302,14 +552,14 @@ end
 ---@return table
 function UIStyle.Icon(parent, atlas, size, fallback)
 	local icon = {}
-	if C_Texture.GetAtlasInfo(atlas) then
+	if _G.C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas) then
 		icon.region = parent:CreateTexture(nil, "OVERLAY")
 		icon.region:SetAtlas(atlas, false)
-		icon.region:SetDesaturated(true) -- so the tint is the colour, not a multiple of the art's own
+		icon.region:SetDesaturated(true)
 		icon.region:SetSize(size, size)
 		icon.region:SetPoint("CENTER")
 	else
-		icon.region = parent:CreateFontString(nil, "OVERLAY", UIStyle.ROLES.body)
+		icon.region = UIStyle.Text(parent, "body", "CENTER")
 		icon.region:SetText(fallback)
 		icon.region:SetPoint("CENTER")
 		icon.isText = true
@@ -321,22 +571,18 @@ function UIStyle.Icon(parent, atlas, size, fallback)
 			self.region:SetVertexColor(r, g, b, a or 1)
 		end
 	end
-	-- snap-ok: UIStyle.Icon alpha pass-through helper used by eased callbacks
 	function icon:SetAlpha(alpha)
-		-- snap-ok: UIStyle.Icon alpha pass-through helper used by eased callbacks
 		self.region:SetAlpha(alpha)
 	end
 	return icon
 end
 
--- True only when the cursor really moved since the last check (4 pixels). A frame can slide under a still cursor and
--- fire OnEnter, and a pad that is steering the game's own cursor moves it too: neither should flip the prompts from
--- glyphs to keys. Controls call this before they switch to mouse mode.
 local cursorX, cursorY
 if _G.GetCursorPosition then
 	cursorX, cursorY = GetCursorPosition()
 end
 
+---@return boolean
 function UIStyle.MouseMoved()
 	if _G.IsGamePadCursorControlEnabled and IsGamePadCursorControlEnabled() then
 		return false

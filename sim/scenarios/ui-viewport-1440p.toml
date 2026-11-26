@@ -1,0 +1,96 @@
+# Multi-viewport 1440p (2560x1440): FlareUI Heavy Bronze HoardmarkTool + HoardmarkRecovery + HoardmarkVoteCard over black/grey/white backdrops.
+#   wow-ui-sim run sim/scenarios/ui-viewport-1440p.toml --addon sim/SimShim --out <dir> --fail-on-error
+format_version = 1
+seed = 20261126
+start_epoch = 1794918600
+resolution = [2560, 1440]
+
+[group]
+kind = "raid"
+leader = "Host"
+loot_method = "master"
+master_looter = "Host"
+
+[[clients]]
+name = "Host"
+class = "WARRIOR"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients]]
+name = "Bob"
+class = "MAGE"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[steps]]
+action = "advance"
+seconds = 3.0
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "vp1440-standings"
+frame = "HoardmarkTool"
+annotate = true
+backdrops = ["black", "grey", "white"]
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.settings"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "vp1440-settings"
+frame = "HoardmarkTool"
+annotate = true
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simrecovery"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "vp1440-recovery"
+frame = "HoardmarkRecovery"
+zoom = 2
+annotate = true
+backdrops = ["black", "grey", "white"]
+
+[lint]
+allow_file = "lint-allow.toml"

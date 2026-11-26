@@ -78,11 +78,11 @@ action = "snapshot"
 client = "Host"
 name = "inspector-open"
 
-# CreateValueRow stepper + preset pill selection; confirm broadcasts the adjustment inline.
+# CreateSlider stepper + preset pill selection; confirm broadcasts the adjustment inline.
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.standings.inspector.amount.inc"
+path = "HoardmarkTool.standings.inspector.amount.holder.Forward"
 
 [[steps]]
 action = "click"
@@ -127,11 +127,11 @@ action = "click"
 client = "Host"
 path = "HoardmarkTool.standings.inspector.confirm"
 
-# Settings tab calibrates realm palette pin and reduced motion before returning to Standings.
+# Settings tab resets window placements before returning to Standings.
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.rail.settings"
+path = "HoardmarkTool.body.leftBox.nav.settings"
 
 [[steps]]
 action = "advance"
@@ -140,12 +140,7 @@ seconds = 0.25
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.settings.palette.inc"
-
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.settings.resetPos"
+path = "HoardmarkTool.settings.resetRow.control"
 
 [[steps]]
 action = "advance"
@@ -159,7 +154,7 @@ name = "settings-calibrated"
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.rail.standings"
+path = "HoardmarkTool.body.leftBox.nav.standings"
 
 [[steps]]
 action = "advance"
@@ -292,7 +287,7 @@ seconds = 0.25
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.rail.logs"
+path = "HoardmarkTool.body.leftBox.nav.logs"
 
 [[steps]]
 action = "advance"

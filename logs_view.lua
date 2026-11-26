@@ -1,5 +1,5 @@
--- logs_view.lua -- the IP Logs tab: read-only WowScrollBoxList feed in a marble inset, Live /
--- Archive toggle, clickable + PAD3 category filter cycle, responsive line truncation, and onHot tooltips.
+-- logs_view.lua -- the IP Logs tab: read-only WowScrollBoxList feed in a dark bronze pane,
+-- Live / Archive toggle, clickable + PAD3 category filter cycle, responsive line truncation, and onHot tooltips.
 
 local ns = _G.Hoardmark
 local UIStyle = ns.UIStyle
@@ -150,25 +150,18 @@ local function buildRow(row)
 	row.band = UIStyle.Mark(row, "ARTWORK", "text", 0.85, 2)
 	row.band:SetSize(2, 16)
 	row.band:SetPoint("LEFT", row, "LEFT", 6, 0)
-	row.text = UIStyle.Text(row, "small", "text")
+	row.text = UIStyle.Text(row, "small", "LEFT")
 	row.text:SetPoint("LEFT", 14, 0)
 	row.text:SetPoint("RIGHT", -8, 0)
-	row.text:SetJustifyH("LEFT")
 	row.onHot = onHotRow
 end
 
 local function bindRow(row, entry)
 	row.entry = entry
-	local token = view.categoryToken(entry.category)
-	row.band:SetVertexColor(UIStyle.Color(token))
+	local colorKey = view.categoryToken(entry.category)
+	UIStyle.SetMarkColor(row.band, colorKey, 0.85)
 	row.band:Show()
-	row.text:SetKey(token)
-	if row.ResultBG then
-		row.ResultBG:Show()
-	end
-	if row.Highlight then
-		row.Highlight:Show()
-	end
+	row.text:SetTextColor(UIStyle.Color(colorKey))
 	local w = (view.page and view.page.list and view.page.list:GetWidth()) or 720
 	clipLine(row.text, view.format(entry), math.max(180, w - 46))
 end
@@ -176,35 +169,47 @@ end
 function view.build(page)
 	view.page = page
 	local rowH = UIStyle.Size("target")
-	page.count = UIStyle.Text(page, "small", "dim")
-	page.count:SetPoint("TOPLEFT", page, "TOPLEFT", 2, -6)
-	page.archive = UIStyle.CreateRedButton(page, "Archive", 78, function()
-		view.mode = "archive"
-		view.refresh()
-	end)
-	page.live = UIStyle.CreateRedButton(page, "Live", 68, function()
-		view.mode = "live"
-		view.refresh()
-	end)
-	page.filterBtn = UIStyle.CreateRedButton(page, "Filter: All", 120, view.cycleFilter)
-	page.archive:SetPoint("TOPRIGHT", page, "TOPRIGHT", 0, 0)
+	local pane = CreateFrame("Frame", nil, page, "BackdropTemplate")
+	pane:SetPoint("TOPLEFT", page, "TOPLEFT", 0, 0)
+	pane:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", 0, 0)
+	UIStyle.Box(pane, 0.35)
+	page.pane = pane
+	page.count = UIStyle.Text(pane, "small", "LEFT")
+	page.count:SetTextColor(UIStyle.Color("dim"))
+	page.count:SetPoint("TOPLEFT", pane, "TOPLEFT", 10, -14)
+	page.archive = UIStyle.CreatePlate(pane, "Archive", {
+		width = 78,
+		onClick = function()
+			view.mode = "archive"
+			view.refresh()
+		end,
+	})
+	page.live = UIStyle.CreatePlate(pane, "Live", {
+		width = 68,
+		onClick = function()
+			view.mode = "live"
+			view.refresh()
+		end,
+	})
+	page.filterBtn = UIStyle.CreateButton(pane, "Filter: All", 120, view.cycleFilter)
+	page.archive:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -10, -8)
 	page.live:SetPoint("RIGHT", page.archive, "LEFT", -4, 0)
 	page.filterBtn:SetPoint("RIGHT", page.live, "LEFT", -6, 0)
-	page.list = UIStyle.CreateScrollList(page, {
+	page.list = UIStyle.CreateScrollList(pane, {
 		rowHeight = rowH,
 		spacing = 4,
 		padding = 4,
 		barGap = 16,
 		combat = true,
-		blizzardRow = true,
 		selectable = false,
 		buildRow = buildRow,
 		bindRow = bindRow,
 	})
-	page.list:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -34)
-	page.list:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", 0, 0)
+	page.list:SetPoint("TOPLEFT", pane, "TOPLEFT", 8, -40)
+	page.list:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", -8, 8)
 	page.region = page.list
-	page.empty = UIStyle.Text(page.list, "body", "dim")
+	page.empty = UIStyle.Text(page.list, "body", "CENTER")
+	page.empty:SetTextColor(UIStyle.Color("dim"))
 	page.empty:SetPoint("CENTER", 0, 0)
 end
 
@@ -228,37 +233,11 @@ function view.refresh()
 			or "No log entries yet."
 	)
 	page.empty:SetShown(#items == 0)
-	page.live:SetEnabled(view.mode ~= "live")
-	page.archive:SetEnabled(view.mode ~= "archive")
+	page.live:SetSelected(view.mode == "live")
+	page.archive:SetSelected(view.mode == "archive")
 	if ns.toolfocus then
 		ns.toolfocus.rebuild("logs", true)
 	end
-end
-
-function view.zones()
-	local page, fm = view.page, ns.toolfocus and ns.toolfocus.fm
-	local zones = {
-		{ name = "mode", controls = { page.filterBtn, page.live, page.archive }, columns = 3 },
-	}
-	if #page.list.items > 0 then
-		zones[#zones + 1] = page.list:ZoneSpec(fm, "rows")
-	end
-	return zones
-end
-
-function view.default()
-	local page = view.page
-	return (page.list and (page.list:RowForIndex(1) or page.list.focusProxy)) or page.live
-end
-
-function view.binds(fm)
-	fm:Bind("PAD3", function()
-		view.cycleFilter()
-	end, "Filter", { padOnly = true })
-end
-
-function view.legend()
-	return {}
 end
 
 ns.tool.register("logs", view)

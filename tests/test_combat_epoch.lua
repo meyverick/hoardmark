@@ -228,8 +228,6 @@ check("partial recovery warns and marks the database", warned and world.as("Bob"
 local uiWorld = group({ "Me", "Bob" }, { Me = "WARRIOR", Bob = "MAGE" })
 local peer = uiWorld.as("Bob")
 peer.tool.open("standings")
-peer.UIStyle.SetInputMode("pad")
-peer.toolfocus.step()
 peer.UIStyle.reduceMotion = true
 S.combatNames = { Me = true }
 uiWorld.advance(2)

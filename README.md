@@ -37,7 +37,7 @@ When the timer ends or everyone has voted, the draw settles itself. Whoever wins
 
 ## Made for Forever
 
-Hoardmark looks like it belongs in the game. It uses Forever's own window frames, a compact vote card in the style of the loot roll, and adapts its light accents to dawn, day, dusk, and night. It fades politely into the background during combat. Every part of it works with a controller as well as a mouse and keyboard, and the whole addon is English-only.
+Hoardmark looks like it belongs in the game. It adopts the FlareUI Heavy Bronze and Gold aesthetic with dark chamfered bronze overlays, fades politely into the background during combat, works with a controller as well as a mouse and keyboard, and is English-only.
 
 ## Who does what
 
