@@ -57,6 +57,8 @@ return function(S)
 			S.trial = client.trial == true
 			S.sender = client.name .. "-Realm"
 			S.secretClass = client.secretClass
+			-- Per-client hooksecurefunc(name, fn) registrations (each real client owns its hooks).
+			S._globalHooks = client.globalHooks or {}
 			-- Per-client loot fixtures (only clients a test sets them on are specialised;
 			-- untouched clients keep the shared S.loot* globals historical tests rely on).
 			if client.loot ~= nil then
@@ -85,8 +87,16 @@ return function(S)
 
 		for _, name in ipairs(names) do
 			S.members = { player = name }
+			S._globalHooks = {}
 			local ns = S.fullLoad()
-			local client = { name = name, ns = ns, frames = S.frames, db = {}, slash = SlashCmdList.HOARDMARK }
+			local client = {
+				name = name,
+				ns = ns,
+				frames = S.frames,
+				db = {},
+				slash = SlashCmdList.HOARDMARK,
+				globalHooks = S._globalHooks,
+			}
 			world.clients[#world.clients + 1] = client
 			world.byName[name] = client
 			world.use(client)

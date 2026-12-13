@@ -600,7 +600,16 @@ do
 	world.fire("Me", "PLAYER_REGEN_DISABLED")
 	check(
 		"combat_locks_overlay: mutating row actions disable in combat",
-		row.doneBtn.enabled == false and row.voidBtn.enabled == false
+		row.doneBtn.enabled == false and row.voidBtn.enabled == false and row.slotBtn.enabled == false
+	)
+	GameTooltip.visible = false
+	GameTooltip.lines = {}
+	row.slotBtn:onHot(true)
+	local combatTip = table.concat(GameTooltip.lines, "\n")
+	row.slotBtn:onHot(false)
+	check(
+		"combat_locks_overlay: primary tooltip takes combat precedence over every mode",
+		combatTip:find("Unavailable in combat.", 1, true) ~= nil
 	)
 	row.doneBtn:Click()
 	check("Done is refused in combat", host.handoff.count() == 1)
@@ -700,6 +709,622 @@ do
 	)
 	frame.padNav:SetListening(false)
 	S.inputStyle = nil
+end
+
+-- Wave 1 Master Loot corpse assignment verifiers: 1-click Assign dispatch, origin-source
+-- preference, ineligible/combat and sealed fail-closed refusals, LOOT_SLOT_CLEARED FIFO
+-- verification (own and Blizzard assignments), ML self-bagging preservation, failed and
+-- wrong-recipient assignments, and corpse-origin self-win tracking.
+do
+	local function resetLoot()
+		resetTrade()
+		S.masterLootCandidates, S.giveMasterLootCalls = {}, {}
+		S.isMasterLooter = true
+		S.loot, S.lootSources = {}, {}
+	end
+
+	local function recordSounds(host)
+		local played = {}
+		local play = host.sound and host.sound.play
+		if play then
+			host.sound.play = function(voice)
+				played[#played + 1] = voice
+				return play(voice)
+			end
+		end
+		return played
+	end
+
+	local function chatText()
+		return table.concat(S.chat, "\n")
+	end
+
+	-- Stage a live corpse on the host client and fire LOOT_OPENED. The high loot threshold
+	-- keeps lootintake automatic staging out of these blocks.
+	local function openLoot(world, slots)
+		local loot, sources, candidates = {}, {}, {}
+		for index, slot in ipairs(slots) do
+			loot[index] = slot.link or ITEM
+			sources[index] = slot.source
+			candidates[index] = slot.candidates
+		end
+		world.byName.Me.loot = loot
+		world.byName.Me.lootSources = sources
+		world.byName.Me.lootThreshold = 99
+		world.as("Me")
+		S.masterLootCandidates = candidates
+		world.fire("Me", "LOOT_OPENED")
+		return world.as("Me")
+	end
+
+	local function bobHandoff(host, extra)
+		local fields = {
+			drawId = "assign1",
+			link = ITEM,
+			itemId = 20001,
+			name = "Epic A",
+			quality = 4,
+			winner = "Bob-Realm",
+			tier = "N",
+			charged = 10,
+		}
+		for key, value in pairs(extra or {}) do
+			fields[key] = value
+		end
+		return assert(host.handoff.add(fields))
+	end
+
+	local function sealCorpseSelfWin(world, sourceGuid)
+		local host = world.as("Me")
+		host.draw.random = lastClaimant
+		local item = assert(host.lootintake.stage(ITEM, { specs = {}, professions = {} }, "", {
+			origin = "loot",
+			sourceGuid = sourceGuid,
+		}))
+		assert(host.queue.add(item))
+		assert(host.drawhost.startQueue())
+		world.flush()
+		world.advance(1)
+		sealOpenDraw(world)
+		return world.as("Me")
+	end
+
+	do
+		resetLoot()
+		local world = group({ "Me", "Bob", "Cat" })
+		local host = world.as("Me")
+		local entry = bobHandoff(host)
+		host = openLoot(world, { { source = "src1", candidates = { "Me", "Bob", "Cat" } } })
+		local played = recordSounds(host)
+		local target, why = host.lootassign.findTarget(entry)
+		check(
+			"assign_dispatches_master_loot: findTarget resolves the live slot and Bob's candidate index",
+			target ~= nil and target.slot == 1 and target.candidateId == 2 and why == nil
+		)
+		check(
+			"assign_dispatches_master_loot: Assign dispatches GiveMasterLoot with latch audio and keeps the entry pending",
+			host.lootassign.assign(entry) == true
+				and #S.giveMasterLootCalls == 1
+				and S.giveMasterLootCalls[1].slot == 1
+				and S.giveMasterLootCalls[1].candidateId == 2
+				and played[1] == "latch"
+				and host.handoff.count() == 1
+		)
+	end
+
+	do
+		resetLoot()
+		local world = group({ "Me", "Bob", "Cat" })
+		local host = world.as("Me")
+		local entry = bobHandoff(host, { drawId = "assign2", origin = "loot", sourceGuid = "srcB" })
+		host = openLoot(world, {
+			{ source = "srcA", candidates = { "Me", "Bob" } },
+			{ source = "srcB", candidates = { "Me", "Bob" } },
+		})
+		local target = host.lootassign.findTarget(entry)
+		check(
+			"assign_prefers_origin_source: the originating corpse slot wins over an identical duplicate",
+			target ~= nil
+				and target.slot == 2
+				and host.lootassign.assign(entry) == true
+				and S.giveMasterLootCalls[1].slot == 2
+		)
+		host = openLoot(world, { { source = "srcA", candidates = { "Me", "Bob" } } })
+		local fallback = host.lootassign.findTarget(entry)
+		check(
+			"assign_prefers_origin_source: with the origin gone, Assign falls back to the eligible duplicate slot",
+			fallback ~= nil
+				and fallback.slot == 1
+				and host.lootassign.assign(entry) == true
+				and S.giveMasterLootCalls[2].slot == 1
+				and host.handoff.count() == 1
+		)
+	end
+
+	do
+		resetLoot()
+		local world = group({ "Me", "Bob", "Cat" })
+		local host = world.as("Me")
+		local entry = bobHandoff(host, { drawId = "assign3" })
+		host = openLoot(world, { { source = "src1", candidates = { "Me", "Cat" } } })
+		local target, why = host.lootassign.findTarget(entry)
+		local refused, refuseWhy = host.lootassign.assign(entry)
+		check(
+			"assign_refuses_ineligible_or_combat: winner absent from candidates refuses with a tooltip reason and no dispatch",
+			target == nil
+				and why ~= nil
+				and why:find("is not eligible on this corpse", 1, true) ~= nil
+				and refused == nil
+				and refuseWhy == why
+				and #S.giveMasterLootCalls == 0
+				and host.handoff.count() == 1
+		)
+		host = openLoot(world, { { source = "src1", candidates = { "Me", "Bob" } } })
+		S.combat = true
+		local combatRefused, combatWhy = host.lootassign.assign(entry)
+		check(
+			"assign_refuses_ineligible_or_combat: combat lock refuses Assign without dispatch",
+			combatRefused == nil and combatWhy:find("combat", 1, true) ~= nil and #S.giveMasterLootCalls == 0
+		)
+		S.combat = false
+		world.fire("Me", "LOOT_CLOSED")
+		host = world.as("Me")
+		local closedTarget, closedWhy = host.lootassign.findTarget(entry)
+		check(
+			"assign refuses with the window closed: no live slot names the open-loot reason",
+			closedTarget == nil and closedWhy == "Item not in open loot window"
+		)
+	end
+
+	do
+		resetLoot()
+		local world = group({ "Me", "Bob" })
+		local host = world.as("Me")
+		local entry = bobHandoff(host, { drawId = "assign4" })
+		host = openLoot(world, { { source = "src1", candidates = { "Me", S.sealed() } } })
+		local ok, target, why = pcall(function()
+			return host.lootassign.findTarget(entry)
+		end)
+		local refused = host.lootassign.assign(entry)
+		check(
+			"assign_sealed_fails_closed: a sealed candidate name raises no error and dispatches nothing",
+			ok
+				and target == nil
+				and why ~= nil
+				and refused == nil
+				and #S.giveMasterLootCalls == 0
+				and host.handoff.count() == 1
+		)
+		host = openLoot(world, { { source = "src1", candidates = { "Me", "Bob" } } })
+		world.byName.Me.loot[1] = S.sealed()
+		world.fire("Me", "UPDATE_MASTER_LOOT_LIST")
+		host = world.as("Me")
+		local okLink, linkTarget = pcall(function()
+			return host.lootassign.findTarget(entry)
+		end)
+		check(
+			"assign_sealed_fails_closed: a sealed slot link fails closed with no dispatch",
+			okLink and linkTarget == nil and host.lootassign.assign(entry) == nil and #S.giveMasterLootCalls == 0
+		)
+	end
+
+	do
+		resetLoot()
+		local world = group({ "Me", "Bob", "Cat" })
+		local host = world.as("Me")
+		local first = bobHandoff(host, { drawId = "assign5a" })
+		local second = assert(host.handoff.add({
+			drawId = "assign5b",
+			link = ITEM,
+			itemId = 20001,
+			name = "Epic A",
+			quality = 4,
+			winner = "Cat-Realm",
+			tier = "N",
+			charged = 10,
+		}))
+		host = openLoot(world, { { source = "src1", candidates = { "Me", "Bob", "Cat" } } })
+		local played = recordSounds(host)
+		S.chat = {}
+		check("assign the first winner", host.lootassign.assign(first) == true)
+		world.fire("Me", "LOOT_SLOT_CLEARED", 1)
+		host = world.as("Me")
+		check(
+			"assign_slot_cleared_verifies_fifo: only the assigned winner clears, with notice and completion audio",
+			host.handoff.count() == 1
+				and host.handoff.pending()[1] == second
+				and chatText():find("Handoff delivered", 1, true) ~= nil
+				and chatText():find("Bob", 1, true) ~= nil
+				and played[#played] == "complete"
+		)
+		check("fifo_conservation_after_assign: delivered plus pending equals awarded", 1 + host.handoff.count() == 2)
+	end
+
+	do
+		resetLoot()
+		local world = group({ "Me", "Bob", "Cat" })
+		local host = world.as("Me")
+		bobHandoff(host, { drawId = "assign6" })
+		host = openLoot(world, { { source = "src1", candidates = { "Me", "Bob", "Cat" } } })
+		S.chat = {}
+		GiveMasterLoot(1, 2)
+		check(
+			"blizzard_assign_auto_clears: the hooked Blizzard assignment alone clears nothing yet",
+			#S.giveMasterLootCalls == 1 and host.handoff.count() == 1
+		)
+		local played = recordSounds(host)
+		world.fire("Me", "LOOT_SLOT_CLEARED", 1)
+		host = world.as("Me")
+		check(
+			"blizzard_assign_auto_clears: slot clear after the Blizzard assignment clears the winner FIFO",
+			host.handoff.count() == 0
+				and chatText():find("Handoff delivered", 1, true) ~= nil
+				and played[#played] == "complete"
+		)
+	end
+
+	do
+		resetLoot()
+		local world = group({ "Me", "Bob" })
+		local host = world.as("Me")
+		local entry = bobHandoff(host, { drawId = "assign7" })
+		host = openLoot(world, { { source = "src1", candidates = { "Me", "Bob" } } })
+		S.chat = {}
+		GiveMasterLoot(1, 1)
+		world.fire("Me", "LOOT_SLOT_CLEARED", 1)
+		host = world.as("Me")
+		check(
+			"ml_self_bag_preserves_winner_handoff: Master Looter self-assign keeps the winner pending for trade",
+			host.handoff.count() == 1
+				and host.handoff.pending()[1] == entry
+				and chatText():find("Handoff delivered", 1, true) == nil
+		)
+	end
+
+	do
+		resetLoot()
+		local world = group({ "Me", "Bob" })
+		local host = world.as("Me")
+		local entry = bobHandoff(host, { drawId = "assign8" })
+		host = openLoot(world, { { source = "src1", candidates = { "Me", "Bob" } } })
+		check("assign dispatches before the failure", host.lootassign.assign(entry) == true)
+		world.fire("Me", "LOOT_CLOSED")
+		host = world.as("Me")
+		check(
+			"failed_assign_keeps_pending: closing loot without a slot clear keeps the entry pending",
+			host.handoff.count() == 1 and host.handoff.pending()[1] == entry
+		)
+		host = openLoot(world, { { source = "src1", candidates = { "Me", "Bob" } } })
+		world.fire("Me", "LOOT_SLOT_CLEARED", 1)
+		host = world.as("Me")
+		check(
+			"failed_assign_keeps_pending: the closed-window snapshot cannot clear a later slot",
+			host.handoff.count() == 1
+		)
+		-- Stale snapshot: dispatched, then the confirmation lands past the 5s TTL.
+		host = openLoot(world, { { source = "src1", candidates = { "Me", "Bob" } } })
+		GiveMasterLoot(1, 2)
+		S.clock = S.clock + 6
+		world.fire("Me", "LOOT_SLOT_CLEARED", 1)
+		host = world.as("Me")
+		check(
+			"failed_assign_keeps_pending: a confirmation older than the assign TTL is ignored",
+			host.handoff.count() == 1 and host.handoff.pending()[1] == entry
+		)
+	end
+
+	do
+		resetLoot()
+		local world = group({ "Me", "Bob", "Cat" })
+		local host = world.as("Me")
+		local entry = bobHandoff(host, { drawId = "assign9" })
+		host = openLoot(world, { { source = "src1", candidates = { "Me", "Bob", "Cat" } } })
+		S.chat = {}
+		GiveMasterLoot(1, 3)
+		world.fire("Me", "LOOT_SLOT_CLEARED", 1)
+		host = world.as("Me")
+		local text = chatText()
+		check(
+			"wrong_recipient_warns_and_keeps_pending: the third-party assignment warns with both names and keeps the entry",
+			host.handoff.count() == 1
+				and host.handoff.pending()[1] == entry
+				and text:find("Cat-Realm", 1, true) ~= nil
+				and text:find("Bob-Realm", 1, true) ~= nil
+		)
+	end
+
+	do
+		resetLoot()
+		local world = group({ "Me", "Bob", "Cat" })
+		local host = sealCorpseSelfWin(world, "srcSelf")
+		local entry = host.handoff.pending()[1]
+		check(
+			"corpse_self_win_enqueues_and_clears: the corpse-origin self-win enqueues one handoff carrying origin and source",
+			host.handoff.count() == 1
+				and entry ~= nil
+				and entry.winner == "Me-Realm"
+				and entry.origin == "loot"
+				and entry.sourceGuid == "srcSelf"
+				and host.session.row("Me-Realm").ip > 0
+		)
+		host = openLoot(world, { { source = "srcSelf", candidates = { "Me", "Bob" } } })
+		check(
+			"corpse_self_win_enqueues_and_clears: Assign to self dispatches the originating slot",
+			host.lootassign.assign(entry) == true
+				and S.giveMasterLootCalls[1].slot == 1
+				and S.giveMasterLootCalls[1].candidateId == 1
+		)
+		world.fire("Me", "LOOT_SLOT_CLEARED", 1)
+		host = world.as("Me")
+		check(
+			"corpse_self_win_enqueues_and_clears: the confirmed self-assign clears the self handoff",
+			host.handoff.count() == 0
+		)
+	end
+
+	do
+		resetLoot()
+		local world = group({ "Me", "Bob", "Cat" })
+		local host = sealCorpseSelfWin(world, "srcSelf")
+		host = openLoot(world, { { source = "srcSelf", candidates = { "Me", "Bob" } } })
+		GiveMasterLoot(1, 1)
+		world.fire("Me", "LOOT_SLOT_CLEARED", 1)
+		host = world.as("Me")
+		check(
+			"corpse_self_win_enqueues_and_clears: Blizzard self-loot assignment clears it on slot clear",
+			host.handoff.count() == 0
+		)
+	end
+
+	do
+		resetLoot()
+		local world = group({ "Me", "Bob", "Cat" })
+		local host = openLoot(world, { { source = "srcSelf", candidates = { "Me", "Bob" } } })
+		GiveMasterLoot(1, 1)
+		world.fire("Me", "LOOT_SLOT_CLEARED", 1)
+		host = sealCorpseSelfWin(world, "srcSelf")
+		check(
+			"already_bagged_self_win_skips_handoff: the pre-seal self-bag suppresses the duplicate self handoff",
+			host.handoff.count() == 0 and host.session.row("Me-Realm").ip > 0
+		)
+		host = sealCorpseSelfWin(world, "srcSelf")
+		check(
+			"already_bagged_self_win_skips_handoff: the bagged record is consumed once, so a later corpse self-win enqueues",
+			host.handoff.count() == 1 and host.handoff.pending()[1].sourceGuid == "srcSelf"
+		)
+	end
+
+	-- Layer-2 invariants: dispatch alone never shrinks pending, repeat Assign on one slot is
+	-- idempotent in effect, and the confirmed clear applies exactly once.
+	do
+		resetLoot()
+		local world = group({ "Me", "Bob" })
+		local host = world.as("Me")
+		local entry = bobHandoff(host, { drawId = "assignL2" })
+		host = openLoot(world, { { source = "src1", candidates = { "Me", "Bob" } } })
+		local first = host.lootassign.assign(entry)
+		local second = host.lootassign.assign(entry)
+		check(
+			"assign_idempotent_per_slot: repeat Assign before confirmation keeps one pending entry and one slot",
+			first == true
+				and second == true
+				and host.handoff.count() == 1
+				and #S.giveMasterLootCalls == 2
+				and S.giveMasterLootCalls[1].slot == S.giveMasterLootCalls[2].slot
+		)
+		world.fire("Me", "LOOT_SLOT_CLEARED", 1)
+		world.fire("Me", "LOOT_SLOT_CLEARED", 1)
+		host = world.as("Me")
+		check(
+			"assign_idempotent_per_slot: the confirmed clear fires once and a repeat clear is a no-op",
+			host.handoff.count() == 0
+		)
+	end
+end
+
+-- Wave 2 hybrid Assign/Slot overlay verifiers: closed-loot Slot fallback, eligible-corpse
+-- Assign dispatch, corpse-reopen auto-unhide, ineligible and trade-fallback tooltips, and
+-- the corpse-origin self-win Assign row. Engine behaviour itself is covered above.
+do
+	local function resetLootView()
+		resetTrade()
+		S.masterLootCandidates, S.giveMasterLootCalls = {}, {}
+		S.isMasterLooter = true
+		S.loot, S.lootSources = {}, {}
+	end
+
+	local function openLoot(world, slots)
+		local loot, sources, candidates = {}, {}, {}
+		for index, slot in ipairs(slots) do
+			loot[index] = slot.link or ITEM
+			sources[index] = slot.source
+			candidates[index] = slot.candidates
+		end
+		world.byName.Me.loot = loot
+		world.byName.Me.lootSources = sources
+		world.byName.Me.lootThreshold = 99
+		world.as("Me")
+		S.masterLootCandidates = candidates
+		world.fire("Me", "LOOT_OPENED")
+		return world.as("Me")
+	end
+
+	local function tipText(btn)
+		GameTooltip.visible = false
+		GameTooltip.lines = {}
+		btn:onHot(true)
+		local text = table.concat(GameTooltip.lines, "\n")
+		btn:onHot(false)
+		return text
+	end
+
+	local function bobEntry(host, extra)
+		local fields = {
+			drawId = "view1",
+			link = ITEM,
+			itemId = 20001,
+			name = "Epic A",
+			quality = 4,
+			winner = "Bob-Realm",
+			tier = "N",
+			charged = 10,
+		}
+		for key, value in pairs(extra or {}) do
+			fields[key] = value
+		end
+		return assert(host.handoff.add(fields))
+	end
+
+	-- The verifier named by the spec: hiding the overlay, closing and reopening a matching
+	-- corpse out of combat surfaces it again with Assign enabled, and the confirmed slot
+	-- clear then removes the entry FIFO.
+	do
+		resetLootView()
+		local world = group({ "Me", "Bob", "Cat" })
+		local host = world.as("Me")
+		local entry = bobEntry(host, { drawId = "view-reopen" })
+		world.fire("Me", "PLAYER_LOGIN")
+		host = world.as("Me")
+		local view, frame = host.handoffView, host.handoffView.frame
+		local row = frame.list:RowForIndex(1)
+		check(
+			"corpse_reopen_unhides_overlay: closed loot shows disabled Slot with the trade-or-corpse tooltip",
+			row ~= nil
+				and row.slotBtn == row.primaryBtn
+				and row.slotBtn:GetText() == "Slot"
+				and row.slotBtn.enabled == false
+				and tipText(row.slotBtn):find("Open corpse loot or trade with Bob", 1, true) ~= nil
+		)
+		host = openLoot(world, { { source = "src1", candidates = { "Me", "Bob", "Cat" } } })
+		row = frame.list:RowForIndex(1)
+		check(
+			"corpse_reopen_unhides_overlay: matching open corpse enables Assign on the primary button",
+			row.slotBtn:GetText() == "Assign" and row.slotBtn.enabled == true
+		)
+		row.slotBtn:Click()
+		check(
+			"corpse_reopen_unhides_overlay: Assign click dispatches GiveMasterLoot and keeps the entry pending",
+			#S.giveMasterLootCalls == 1
+				and S.giveMasterLootCalls[1].slot == 1
+				and S.giveMasterLootCalls[1].candidateId == 2
+				and host.handoff.count() == 1
+				and host.handoff.pending()[1] == entry
+		)
+		view.hide()
+		check(
+			"corpse_reopen_unhides_overlay: user hide tucks the overlay away",
+			frame:IsShown() == false and view._hiddenByUser == true
+		)
+		world.fire("Me", "LOOT_CLOSED")
+		host = openLoot(world, { { source = "src1", candidates = { "Me", "Bob", "Cat" } } })
+		check(
+			"corpse_reopen_unhides_overlay: reopening a matching corpse auto-unhides the overlay",
+			frame:IsShown() == true and view._hiddenByUser == false
+		)
+		row = frame.list:RowForIndex(1)
+		check(
+			"corpse_reopen_unhides_overlay: reopened row re-enables Assign",
+			row.slotBtn:GetText() == "Assign" and row.slotBtn.enabled == true
+		)
+		row.slotBtn:Click()
+		check(
+			"corpse_reopen_unhides_overlay: Assign after reopen dispatches again and stays pending",
+			#S.giveMasterLootCalls == 2 and host.handoff.count() == 1
+		)
+		world.fire("Me", "LOOT_SLOT_CLEARED", 1)
+		host = world.as("Me")
+		check(
+			"corpse_reopen_unhides_overlay: slot-clear confirmation clears the entry FIFO and auto-hides the empty overlay",
+			host.handoff.count() == 0 and frame:IsShown() == false
+		)
+	end
+
+	-- Priority fallbacks: an ineligible winner on an open corpse keeps a disabled Assign
+	-- carrying the findTarget reason, and trading with the winner flips to enabled Slot.
+	do
+		resetLootView()
+		local world = group({ "Me", "Bob", "Cat" })
+		local host = world.as("Me")
+		bobEntry(host, { drawId = "view-priority" })
+		world.fire("Me", "PLAYER_LOGIN")
+		host = world.as("Me")
+		local frame = host.handoffView.frame
+		host = openLoot(world, { { source = "src1", candidates = { "Me", "Cat" } } })
+		local row = frame.list:RowForIndex(1)
+		check(
+			"handoff priority: ineligible winner shows disabled Assign with the findTarget reason tooltip",
+			row.slotBtn:GetText() == "Assign"
+				and row.slotBtn.enabled == false
+				and tipText(row.slotBtn):find("Bob is not eligible on this corpse", 1, true) ~= nil
+		)
+		world.fire("Me", "LOOT_CLOSED")
+		world.byName.Me.tradePartner = "Bob"
+		world.byName.Me.bags = { [0] = { [1] = { id = 20001, link = ITEM, name = "Epic A" } } }
+		S.tradeItems = {}
+		world.fire("Me", "TRADE_SHOW")
+		host = world.as("Me")
+		row = frame.list:RowForIndex(1)
+		check(
+			"handoff priority: trading with the winner flips the primary to enabled Slot",
+			row.slotBtn:GetText() == "Slot"
+				and row.slotBtn.enabled == true
+				and tipText(row.slotBtn):find("Slot in trade", 1, true) ~= nil
+		)
+		S.pickups, S.tradeClicks = {}, {}
+		row.slotBtn:Click()
+		check(
+			"handoff priority: Slot click places the bag item into trade slot 1",
+			#S.pickups == 1 and S.pickups[1].bag == 0 and S.pickups[1].slot == 1 and S.tradeClicks[1].slot == 1
+		)
+	end
+
+	-- Corpse-origin self-win: Assign to self from the originating corpse, with the
+	-- closed-loot row explaining itself instead of offering a trade Slot.
+	do
+		resetLootView()
+		local world = group({ "Me", "Bob" })
+		local host = world.as("Me")
+		local entry = assert(host.handoff.add({
+			drawId = "view-self",
+			link = ITEM,
+			itemId = 20001,
+			name = "Epic A",
+			quality = 4,
+			winner = "Me-Realm",
+			tier = "N",
+			charged = 10,
+			origin = "loot",
+			sourceGuid = "srcSelf",
+		}))
+		world.fire("Me", "PLAYER_LOGIN")
+		host = world.as("Me")
+		local frame = host.handoffView.frame
+		local row = frame.list:RowForIndex(1)
+		check(
+			"handoff self-win: closed loot shows disabled Assign with the self-assign tooltip",
+			row.slotBtn:GetText() == "Assign"
+				and row.slotBtn.enabled == false
+				and tipText(row.slotBtn):find("Open corpse loot to assign to yourself", 1, true) ~= nil
+		)
+		host = openLoot(world, { { source = "srcSelf", candidates = { "Me", "Bob" } } })
+		row = frame.list:RowForIndex(1)
+		check(
+			"handoff self-win: originating corpse enables Assign to self",
+			row.slotBtn:GetText() == "Assign" and row.slotBtn.enabled == true
+		)
+		row.slotBtn:Click()
+		check(
+			"handoff self-win: Assign click dispatches the self candidate and stays pending",
+			#S.giveMasterLootCalls == 1
+				and S.giveMasterLootCalls[1].slot == 1
+				and S.giveMasterLootCalls[1].candidateId == 1
+				and host.handoff.count() == 1
+				and host.handoff.pending()[1] == entry
+		)
+		world.fire("Me", "LOOT_SLOT_CLEARED", 1)
+		host = world.as("Me")
+		check("handoff self-win: confirmed self-assign clears the entry", host.handoff.count() == 0)
+	end
 end
 
 -- ===== Wave 3 UI verifiers append above this footer =====

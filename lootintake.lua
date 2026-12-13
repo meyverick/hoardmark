@@ -203,7 +203,7 @@ function intake.onLootOpened()
 				if not intake.seen[fingerprint] then
 					intake.seen[fingerprint] = true
 					local pendingBefore = id and intake.pending[id] and #intake.pending[id] or 0
-					local item = intake.stage(link, nil, nil)
+					local item = intake.stage(link, nil, nil, { origin = "loot", sourceGuid = guid })
 					if item then
 						if routeStaged(item) == "queued" then
 							queued = true
@@ -251,8 +251,15 @@ function intake.cursorItem()
 	return nil
 end
 
--- Build a staged item, or note it unreadable and wait for the data.
-function intake.stage(link, filter, note)
+-- Build a staged item, or note it unreadable and wait for the data. `meta` carries the optional
+-- drop origin ({ origin = "loot", sourceGuid = <opaque guid> }) from the loot window; it is
+-- preserved on cache-miss retries and propagated through queue/draw into the handoff.
+function intake.stage(link, filter, note, meta)
+	local origin = type(meta) == "table" and type(meta.origin) == "string" and meta.origin or nil
+	local sourceGuid = nil
+	if type(meta) == "table" and (type(meta.sourceGuid) == "string" or type(meta.sourceGuid) == "number") then
+		sourceGuid = meta.sourceGuid
+	end
 	local facts = intake.itemFacts(link)
 	if not facts then
 		local id = itemId(link)
@@ -264,7 +271,8 @@ function intake.stage(link, filter, note)
 				waiting = {}
 				intake.pending[id] = waiting
 			end
-			waiting[#waiting + 1] = { link = link, filter = filter, note = note }
+			waiting[#waiting + 1] =
+				{ link = link, filter = filter, note = note, origin = origin, sourceGuid = sourceGuid }
 		end
 		intake.unreadable[link] = true
 		return nil, "item data is not cached yet"
@@ -292,6 +300,8 @@ function intake.stage(link, filter, note)
 		requiredLevel = facts.requiredLevel,
 		filter = filter,
 		note = note or "",
+		origin = origin,
+		sourceGuid = sourceGuid,
 	}
 end
 
@@ -308,7 +318,10 @@ function intake.onItemInfo(id, success)
 	intake.pending[id] = nil
 	for _, occurrence in ipairs(waiting) do
 		local pendingBefore = intake.pending[id] and #intake.pending[id] or 0
-		local item = intake.stage(occurrence.link, occurrence.filter, occurrence.note)
+		local item = intake.stage(occurrence.link, occurrence.filter, occurrence.note, {
+			origin = occurrence.origin,
+			sourceGuid = occurrence.sourceGuid,
+		})
 		if item then
 			if occurrence.auto and routeStaged(item) == "queued" then
 				openPreview()

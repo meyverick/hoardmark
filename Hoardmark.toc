@@ -82,6 +82,7 @@ settings.lua
 actions.lua
 handoff.lua
 trade.lua
+lootassign.lua
 standings_rows.lua
 toolwindow_rail.lua
 toolwindow.lua

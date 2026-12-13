@@ -11,6 +11,8 @@ Runtime module layout, `HDM1` addon wire protocol, version presence, ledger epoc
 * [Identity](#identity)
 * [Profile binding](#profile-binding)
 * [Draw lifecycle](#draw-lifecycle)
+* [Engine API consumed by the Create/Config UI](#engine-api-consumed-by-the-createconfig-ui)
+* [Handoff API consumed by the overlay](#handoff-api-consumed-by-the-overlay)
 * [Tag editor](#tag-editor)
 * [The development override](#the-development-override)
 
@@ -23,6 +25,7 @@ One shared table, `_G.Hoardmark`, created by `core.lua`; every file reads it bac
 | Platform | `core`, `group` (identity and host authority), `protocol` (wire), `facts_wire` (tri-state fact codec), `sync_tx` (pacer + whisper targeting), `sync` (replicas), `recovery`, `combat` |
 | Ledger | `profilebind` (sticky per-character profile binding), `session`, `tickets`, `logs`, `cost` (effective level + seal pricing), `mutations`, `mutwire`, `importexport`, `backups` (local 3-entry pre-mutation ring), `templates`, `itemcatalog` (lazy-decoded sealed Rare+ catalog fed by generated `data/items_*.lua` shards), `data/professions` |
 | Draw | `queue`, `lootintake`, `eligibility_facts`, `slotgroups`, `owned_gear`, `eligibility`, `filter_retry`, `election`, `draw`, `drawseal`, `drawhost`, `audit`, `peerstate`, `announcer` |
+| Handoff delivery | `handoff` (persisted delivery state), `trade` (bag-and-trade delivery), `lootassign` (1-click corpse assignment) |
 | FlareUI engine (6 adopted modules) | `style`, `layout`, `chrome`, `controls`, `rows`, `padnav` (`media/*.tga` clean-room textures) |
 | Tool window & HUD | `toolwindow`, `toolwindow_rail`, `toolwindow_focus`, `standings_rows`, `standings_confirm`, `standings_inspector`, `standings_toolbar`, `standings_view`, `logs_view`, `create_rows`, `create_panes`, `create_view`, `config_view`, `chipgrid`, `tagpanel`, `tagpanel_rules`, `tagpanel_specs`, `importexport_view`, `tooltips`, `sound`, `settings`, `minimap` (`HoardmarkMinimapButton` + `AddonCompartment`), `recovery_prompt`, `slash`, `actions` |
 | Vote overlay | `votecard`, `votecard_shell`, `votecard_tiers`, `votecard_view`, `votecard_focus` |
@@ -73,17 +76,17 @@ Wave-2 UI (`create_*`, `config_view`, handoff surfaces) consumes exactly the nam
 | Name | Signature and returns |
 | --- | --- |
 | `list` | Array of `{ slot, link, itemId }` for every linked loot slot from the last `LOOT_OPENED` snapshot (all item slots, regardless of host or threshold; coins/non-item slots excluded). Cleared on `LOOT_CLOSED`. |
-| `pending` | Map `itemId -> list of { link, filter, note }` cache-miss retries, one waiting occurrence per drop slot (duplicate copies of one itemId in a single corpse each wait and drain independently); automatic occurrences also carry `auto = true` and `fingerprint`. |
+| `pending` | Map `itemId -> list of { link, filter, note, origin?, sourceGuid? }` cache-miss retries, one waiting occurrence per drop slot (duplicate copies of one itemId in a single corpse each wait and drain independently); automatic occurrences also carry `auto = true`, `fingerprint`, and the `origin = "loot"`/`sourceGuid` drop metadata (see `ns.lootassign`). |
 | `unreadable` | Map `link -> true` while item data is uncached. |
 | `buffered` | Array of staged items (shape below) looted while a draw was open or the queue was `WAITING_COMBAT`; flushed by `flushBuffer()`. |
 | `seen` | Map `fingerprint -> true` of every automatically staged drop this session (corpse-reopen dedup). |
 | `itemFacts(link)` | `{ name, quality, itemLevel, requiredLevel, icon, sellPrice, classId, subclassId, inventoryType }`, or `nil` while the client has not cached the item. |
-| `stage(link, filter, note)` | Staged item `{ link, itemId, name, quality, icon, itemLevel, requiredLevel, filter, note }`, or `nil, "item data is not cached yet"` on a cache miss (recorded in `pending`; never stages blind). A `nil` filter resolves the saved override else the shipped default and takes the override note. |
+| `stage(link, filter, note, meta?)` | Staged item `{ link, itemId, name, quality, icon, itemLevel, requiredLevel, filter, note, origin?, sourceGuid? }`, or `nil, "item data is not cached yet"` on a cache miss (recorded in `pending`; never stages blind). A `nil` filter resolves the saved override else the shipped default and takes the override note. The optional fourth argument is backward-compatible drop metadata `{ origin = "loot", sourceGuid }` carried onto the staged item and preserved across cache-miss retries; one-to-three-argument calls behave exactly as before. |
 | `onLootOpened()` | Re-snapshots `list`; when `ns.canHost()`, stages slots with `GetLootSlotType(slot) == Enum.LootSlotType.Item` and `GetLootSlotInfo` quality `>= GetLootThreshold()`, deduped by opaque `GetLootSourceInfo` fingerprint (per-open `session:<seq>:slot:<slot>:<itemId>:<n>` fallback when the API returns nil), queues them when idle and opens `ns.tool.open("create")` out of combat, or buffers them while busy. No return value. |
 | `onLootClosed()` | Clears `list` only (dedup `seen` and `buffered` persist). |
 | `drop(link)` | Removes the first matching `list` entry; `true`/`false`. |
 | `cursorItem()` | Cursor item link, or `nil` (bag drag-drop source). |
-| `onItemInfo(itemId, success)` | `GET_ITEM_INFO_RECEIVED` retry: drains every waiting occurrence for the id in drop order (a failed re-stage keeps its `auto`/`fingerprint` routing on the fresh occurrence); automatic retries route to queue/buffer like a cached drop, then `onReady` fires per staged item. |
+| `onItemInfo(itemId, success)` | `GET_ITEM_INFO_RECEIVED` retry: drains every waiting occurrence for the id in drop order (a failed re-stage keeps its `auto`/`fingerprint` routing and its `origin`/`sourceGuid` on the fresh occurrence); automatic retries route to queue/buffer like a cached drop, then `onReady` fires per staged item. |
 | `onReady` | Assignable callback `fn(stagedItem)` (currently the Create inspector), called after any successful pending retry. |
 | `flushBuffer()` | `true` when buffered items moved into the queue (queue becomes `STOPPED`, Create opens out of combat); `false` with `buffered` kept while a draw is open, `WAITING_COMBAT`, the queue is non-empty, or combat locks. Auto-called on local `DRAW_FINISHED` with `queue.count() == 0`, and retried by `combat.poll()` once combat clears. |
 
@@ -91,7 +94,7 @@ Subscribes to `LOOT_OPENED`, `LOOT_CLOSED`, `GET_ITEM_INFO_RECEIVED`, `DRAW_FINI
 
 ### `ns.queue` (roll queue)
 
-Run states are `STOPPED`, `RUNNING`, `WAITING_COMBAT`, `ENDED` (`ns.queue.WAITING_COMBAT == "WAITING_COMBAT"`). Entries are `{ uid, link, itemId, name, quality, itemLevel, requiredLevel, filter, note }` with unique `uid`s (duplicate items queue separately). The queue is frozen while a draw is open: `add`/`remove`/`clear`/`move` then return `nil, "a draw is open"`.
+Run states are `STOPPED`, `RUNNING`, `WAITING_COMBAT`, `ENDED` (`ns.queue.WAITING_COMBAT == "WAITING_COMBAT"`). Entries are `{ uid, link, itemId, name, quality, itemLevel, requiredLevel, filter, note }` plus optional host-local `origin`/`sourceGuid` drop metadata (see `ns.lootassign`), with unique `uid`s (duplicate items queue separately). The queue is frozen while a draw is open: `add`/`remove`/`clear`/`move` then return `nil, "a draw is open"`.
 
 | Name | Signature and returns |
 | --- | --- |
@@ -122,7 +125,7 @@ Run states are `STOPPED`, `RUNNING`, `WAITING_COMBAT`, `ENDED` (`ns.queue.WAITIN
 | `draw.allDeclared()` | Unanimity test over `respondentNames()`; `false` when none remain. |
 | `combat.poll()` | UI reads `ns.combat.frozen`/`muted`/`flagged`; on clear it auto-restarts `WAITING_COMBAT` and retries `lootintake.flushBuffer()`. |
 
-Events the UI may subscribe to (local `ns.on`): `DRAW_STARTED(draw)`, `DRAW_LOCKED(draw)`, `DRAW_FINISHED()`, `DRAW_CANCELLED(draw)`, `DRAW_TALLY()`, `DRAW_AUDIT_MISMATCH`, `COMBAT_FREEZE`, `COMBAT_UNFREEZE`, `LEDGER_CHANGED`, `ROLE_CHANGED`, `ROLE_LOST`, `PROFILE_BOUND`, `ILVL_CHANGED`, `UI_SHOW`, plus the client events `LOOT_OPENED`, `LOOT_CLOSED`, `GET_ITEM_INFO_RECEIVED(itemId, success)`, `GROUP_ROSTER_UPDATE`, `PLAYER_REGEN_DISABLED`, `PLAYER_REGEN_ENABLED`. `core.lua` also registers `TRADE_SHOW`, `TRADE_PLAYER_ITEM_CHANGED`, `TRADE_ACCEPT_UPDATE`, `TRADE_CLOSED`, `UI_INFO_MESSAGE` with no handlers yet (wave-2 handoff).
+Events the UI may subscribe to (local `ns.on`): `DRAW_STARTED(draw)`, `DRAW_LOCKED(draw)`, `DRAW_FINISHED()`, `DRAW_CANCELLED(draw)`, `DRAW_TALLY()`, `DRAW_AUDIT_MISMATCH`, `COMBAT_FREEZE`, `COMBAT_UNFREEZE`, `LEDGER_CHANGED`, `ROLE_CHANGED`, `ROLE_LOST`, `PROFILE_BOUND`, `ILVL_CHANGED`, `UI_SHOW`, plus the client events `LOOT_OPENED`, `LOOT_CLOSED`, `GET_ITEM_INFO_RECEIVED(itemId, success)`, `GROUP_ROSTER_UPDATE`, `PLAYER_REGEN_DISABLED`, `PLAYER_REGEN_ENABLED`. `core.lua` also registers `TRADE_SHOW`, `TRADE_PLAYER_ITEM_CHANGED`, `TRADE_ACCEPT_UPDATE`, `TRADE_CLOSED`, `UI_INFO_MESSAGE` (handled by `trade.lua`), plus the optional events `LOOT_SLOT_CLEARED` and `UPDATE_MASTER_LOOT_LIST` (handled by `lootassign.lua`).
 
 ### `ns.itemCatalog` (read-only Rare+ catalog)
 
@@ -140,7 +143,7 @@ Shard files are `local _, ns = ...` then `ns.itemCatalog.feed({ "<id>:<quality>:
 
 ## Handoff API consumed by the overlay
 
-`handoff.lua` tracks physical delivery after the seal-time IP charge: `drawhost.lock()` calls `ns.handoff.add` right after `ns.mut.award()` succeeds (charge first, delivery tracking second, before the next draw opens). Entries persist as plain tables on `session.state.pendingHandoffs` (lazily created `{}` on the SavedVariables-bound profile, so they survive `/reload` in order) with fields `{ uid, drawId, link, itemId, name, quality, winner, tier, charged, at }`. A self-win creates no entry. `trade.lua` verifies delivery on completed trades and drives the one-click bag slotting; the overlay surface itself is wave 3 (`handoff_view.lua`, not yet registered in the `.toc`).
+`handoff.lua` tracks physical delivery after the seal-time IP charge: `drawhost.lock()` calls `ns.handoff.add` right after `ns.mut.award()` succeeds (charge first, delivery tracking second, before the next draw opens). Entries persist as plain tables on `session.state.pendingHandoffs` (lazily created `{}` on the SavedVariables-bound profile, so they survive `/reload` in order) with fields `{ uid, drawId, link, itemId, name, quality, winner, tier, charged, at, origin?, sourceGuid? }`. A manual or bag-origin self-win creates no entry; a corpse-origin Master Looter self-win still on the corpse does (see S1 under `ns.lootassign`), unless the drop was already bagged to the Master Looter before seal. `lootassign.lua` assigns straight from the open corpse and clears on slot-clear confirmation (see `ns.lootassign` below), while `trade.lua` — unchanged — verifies bag-and-trade delivery on completed trades and drives the one-click bag slotting fallback. The overlay surface is `handoff_view.lua`, loaded after `lootassign.lua`.
 
 ### `ns.handoff`
 
@@ -148,12 +151,13 @@ Shard files are `local _, ns = ...` then `ns.itemCatalog.feed({ "<id>:<quality>:
 | --- | --- |
 | `pending()` / `count()` | The live pending entry array on the saved profile / its length. |
 | `find(target)` | Pending entry and index for a uid string or entry table, or `nil`. |
-| `add(fields)` | Appends `{ drawId, link, itemId, name, quality, winner, tier, charged }` (`at` defaults to `ns.now()`); entry, or `nil, reason`. Refuses malformed fields and self-awards (`"self award needs no handoff"`). The seal path is the only caller in wave 2. |
+| `add(fields)` | Appends `{ drawId, link, itemId, name, quality, winner, tier, charged, origin?, sourceGuid? }` (`at` defaults to `ns.now()`); entry, or `nil, reason`. Refuses malformed fields. Self-awards refuse (`"self award needs no handoff"`) except a corpse-origin Master Looter self-win (`origin == "loot"`) whose drop was not already bagged to the Master Looter — that one enqueues (S1). The seal path is the only shipped caller. |
 | `verifyTrade(partner, offered)` | FIFO-clears entries matching `(ns.sameCharacter(winner, partner), itemId)`, honoring each offered stack `count` (offered items are `{ itemId, count? }`); returns the cleared entries in order, `{}` when nothing matched. Idempotent: a repeat finds only the next FIFO match, if any. Called by `trade.lua` on completion only. |
+| `verifyAssign(recipient, itemId, sourceGuid?)` | Corpse-assignment confirmation: FIFO-clears the first entry matching `(recipient, itemId)`, preferring an exact `(recipient, itemId, sourceGuid)` match when both source values are present (duplicate drops from distinct corpses clear in origin order); cleared entry, or `nil`. Called by `lootassign.lua` on `LOOT_SLOT_CLEARED` only. |
 | `done(target)` | Manual delivery confirmation: removes the entry, standings and logs untouched. Entry, or `nil, reason`. Host-only and combat-locked (`"Locked in combat"`). |
 | `void(target)` | Refund escape hatch: for `charged > 0` calls `ns.actions.adjust(winner, -charged, "Void handoff: " .. name)` (reason truncated to 80 chars; the adjustment broadcasts `ADJUST` and logs as usual), then removes the entry. Entry, or `nil, reason`. Host-only, combat-locked, and refused while a draw is open (`"a draw is open"`); a refused refund keeps the entry pending. |
 
-Event: `HANDOFF_CHANGED(entry, action)` with action `"add"`, `"done"` or `"void"`, and `HANDOFF_CHANGED(clearedArray, "trade")` after a verified completion clears at least one entry.
+Event: `HANDOFF_CHANGED(entry, action)` with action `"add"`, `"done"`, `"void"` or `"assign"`, and `HANDOFF_CHANGED(clearedArray, "trade")` after a verified completion clears at least one entry.
 
 ### `ns.trade`
 
@@ -169,6 +173,26 @@ Event: `HANDOFF_CHANGED(entry, action)` with action `"add"`, `"done"` or `"void"
 | `slotItem(entryOrUid)` | One-click slotting: `true` after `C_Container.PickupContainerItem(bag, slot)` (first matching item across bags 0..4 that is neither client-locked per `C_Container.GetContainerItemInfo(bag, slot).isLocked` nor already placed by this addon during the active trade — placed `(bag, slot)` pairs are tracked and cleared on trade close, completion, and new `TRADE_SHOW`, so a second identical won item takes a different bag copy) then `ClickTradeButton(firstFreeSlot)` and a guarded `latch` cue. Refuses with `nil, reason` and a printed `Handoff slot refused: <reason>` line — reasons: `"no such pending handoff"`, `"Locked in combat"`, `"not trading with the winner"`, `"trade controls unavailable"`, `"no free trade slot"`, `"item not in bags"`. Combat-locked. |
 
 Event: `HANDOFF_TRADE_CHANGED(activeOrNil)` on show, every snapshot refresh, close, and completion processing.
+
+### `ns.lootassign` (1-click corpse assignment)
+
+`lootassign.lua` loads immediately after `trade.lua` (before `handoff_view.lua`) and owns hybrid Master Loot delivery from the open corpse: it mirrors `trade.lua`'s role for the corpse window, leaving `handoff.lua` as pure persisted delivery state and `trade.lua` — unchanged — as the bag-and-trade fallback whenever the corpse is closed or the Master Looter already looted the drop to bags. `core.lua` registers `LOOT_SLOT_CLEARED` and `UPDATE_MASTER_LOOT_LIST` in `ns.OPTIONAL_EVENTS` (pcall-guarded like the other loot events) for this module. It subscribes to `LOOT_OPENED`, `UPDATE_MASTER_LOOT_LIST`, `LOOT_SLOT_CLEARED`, and `LOOT_CLOSED`, and maintains a `liveSlots[slot]` cache of `{ slot, itemId, link, sourceGuid, candidates }` (candidates keyed by Master Loot index, canonicalized through `ns.canonical`): rebuilt on corpse open and on candidate-list updates, dropped per slot on `LOOT_SLOT_CLEARED`, and wiped together with the pending-assignment snapshots on `LOOT_CLOSED`. Every client read (`GetLootSlotLink`, `GetLootSourceInfo`, `GetMasterLootCandidate`) goes through `ns.readable` and every name comparison through `ns.sameCharacter`, so sealed values skip slots and candidates and fail closed instead of erroring.
+
+| Name | Signature and returns |
+| --- | --- |
+| `ASSIGN_TTL` | `5` (seconds): a `GiveMasterLoot` snapshot older than this is ignored at confirmation (see below). |
+| `assign(entry)` | Dispatches `GiveMasterLoot(slot, candidateId)` for `findTarget(entry)` directly — no confirmation dialog, combat-locked, `ns.sound.play("latch")` on dispatch, and never clears the entry itself. `true`, or `nil, reason` with a printed `Handoff assign refused: <reason>` line (reasons: `"no such pending handoff"`, `"Locked in combat"`, the `findTarget` reasons, `"Master Loot assignment unavailable"`). |
+| `findTarget(entry)` | `{ slot, candidateId, itemId, link, sourceGuid, recipient }` for the slot `assign` would dispatch, or `nil, reason` usable verbatim as a tooltip: prefers the live slot whose `sourceGuid` equals `entry.sourceGuid` with `entry.winner` among its candidates, then any live slot holding `entry.itemId` with the winner eligible; reasons are `"no such pending handoff"`, `"<winner> is not eligible on this corpse"`, and `"Item not in open loot window"`. |
+| `hasMatchingOpenSlot()` | `true` when any pending handoff currently resolves a `findTarget` hit. |
+| `consumeSelfBagged(itemId, sourceGuid)` | One-shot check-and-consume over the in-session self-bagged records (see S1): exact `(itemId, sourceGuid)` match first, then a nil-source record, then a bare `itemId` match only when no open corpse slot still holds that item. `true` (record removed) or `false`. |
+
+Confirmation is deliberately non-optimistic. A taint-free `hooksecurefunc("GiveMasterLoot", ...)` snapshots every assignment — Hoardmark's own `assign` and Blizzard's `MasterLooterFrame` alike — into `pendingAssign[slot] = { slot, itemId, link, recipient, sourceGuid, at }` from live client reads with the cached slot as fallback, and `assign` records the same snapshot just before dispatching. Nothing clears on click: only `LOOT_SLOT_CLEARED(slot)` verifies, calling `ns.handoff.verifyAssign(recipient, itemId, sourceGuid)` (exact `(recipient, itemId, sourceGuid)` FIFO match first, else the first `(recipient, itemId)` match) with three outcomes. A verified clear prints `Handoff delivered: <link> -> <winner>` and plays `complete`. An assignment to the Master Looter personally records `selfBagged{itemId, sourceGuid}` and leaves any non-self winner's handoff pending for bag trade. An assignment to an unexpected third player leaves the matching handoff pending and prints a `Handoff assign mismatch: ... assigned to <recipient>, expected winner <winner> (still pending)` warning naming both. Snapshots clear on `LOOT_CLOSED` and are ignored once older than `ASSIGN_TTL`; an expired snapshot still proves a `GiveMasterLoot` was issued for that slot, so its late clear never falls through to the self-loot inference below.
+
+A plain Blizzard loot-window self-loot (`LootSlot` click) issues no `GiveMasterLoot` and leaves no snapshot. Its `LOOT_SLOT_CLEARED` therefore speaks only for the Master Looter: when the captured slot's item has a pending self-win handoff it clears that entry through `verifyAssign` (with the same delivered notice and `complete` cue), and when it has none it records `selfBagged{itemId, sourceGuid}` for a draw that seals later. It never touches another winner's entry, because a snapshot-less clear says nothing about who received the item.
+
+Corpse-origin self-wins (S1) ride host-local drop metadata, never the `HDM1` wire: `lootintake.stage(link, filter, note, meta)` accepts an optional `meta = { origin = "loot", sourceGuid = <opaque `GetLootSourceInfo` value> }`, attached by `onLootOpened` (and preserved across `pending`/`onItemInfo` cache-miss retries), then propagated `queue.add` -> `draw.open` -> `drawhost.start`/`cancelDraw` -> `drawhost.lock` -> `handoff.add`, where the entry persists `origin`/`sourceGuid`. `handoff.add` enqueues a Master Looter self-win only for `origin == "loot"` drops that `consumeSelfBagged` does not already claim; manual/bag-origin self-wins and already-bagged corpse drops still skip with no entry.
+
+Event: `HANDOFF_LOOT_CHANGED(reason)` on the shared `ns.dispatch` bus (subscribe with `ns.on("HANDOFF_LOOT_CHANGED", ...)` like `HANDOFF_CHANGED`/`HANDOFF_TRADE_CHANGED`), with reason `"open"` on corpse open, `"list"` on `UPDATE_MASTER_LOOT_LIST`, `"cleared"` after slot-clear verification, and `"closed"` on `LOOT_CLOSED`.
 
 ### View contract and slash/settings wiring (wave 3 surface)
 

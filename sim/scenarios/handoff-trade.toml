@@ -88,6 +88,17 @@ zoom = 2
 annotate = false
 backdrops = ["black", "white"]
 
+# Close the corpse loot window: with no live slot the primary button leaves Assign for the
+# Slot trade fallback (the overlay above shows Assign while the corpse is still open).
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
 # Open the trade with Bob (nothing offered yet): Slot becomes the enabled action.
 [[steps]]
 action = "slash"
@@ -159,11 +170,12 @@ frame = "HoardmarkHandoff"
 zoom = 2
 annotate = false
 
-# One-click Slot: the bagged Thunderfury moves into trade slot 1.
+# One-click Slot: the bagged Thunderfury moves into trade slot 1. (The row's primary button
+# is aliased slotBtn/primaryBtn in Lua; the simulator path canonicalizes to primaryBtn.)
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkHandoff.list.row1.slotBtn"
+path = "HoardmarkHandoff.list.row1.primaryBtn"
 
 [[steps]]
 action = "advance"

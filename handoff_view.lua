@@ -1,6 +1,7 @@
 -- handoff_view.lua -- compact FlareUI dark chamfered bronze ML Handoff overlay
--- (`UIStyle.CreateOverlay`, 360x220, never a nested Heavy Bronze window): pending
--- post-roll deliveries with one-click trade slotting and Done/Void escape hatches.
+-- (`UIStyle.CreateOverlay`, 376x220, never a nested Heavy Bronze window): pending
+-- post-roll deliveries with one-click corpse Assign or trade Slot on the primary
+-- row button, plus Done/Void escape hatches.
 -- Auto-shows for the Master Looter while entries are pending, auto-hides when empty
 -- or the host role is lost, fades to 0.25 in combat (`UIStyle.Watch`), and obeys the
 -- single combat lock for mutating actions while plain Hide stays available.
@@ -9,7 +10,7 @@ local ns = _G.Hoardmark
 local UIStyle = ns.UIStyle
 
 local view = {
-	WIDTH = 360,
+	WIDTH = 376,
 	HEIGHT = 220,
 	DEFAULT_POS = { point = "TOPRIGHT", x = -16, y = -300 },
 	frame = nil,
@@ -35,6 +36,21 @@ function view.tradingWith(entry)
 		return false
 	end
 	return ns.sameCharacter(entry.winner, active.partner) == true
+end
+
+local function isSelf(entry)
+	return entry ~= nil
+		and ns.playerName ~= nil
+		and ns.sameCharacter ~= nil
+		and ns.sameCharacter(entry.winner, ns.playerName()) == true
+end
+
+local function bareWinner(entry)
+	local who = (entry and entry.winner) or ""
+	if ns.bareName then
+		who = ns.bareName(who)
+	end
+	return who
 end
 
 local TIER_WORDS = { N = "Need", G = "Greed", R = "Roll", X = "Pass" }
@@ -90,21 +106,29 @@ local function buildRow(row)
 			end
 		end
 	end)
-	row.slotBtn = UIStyle.CreateButton(row, "Slot", 52, function()
+	row.slotBtn = UIStyle.CreateButton(row, "Slot", 58, function()
 		local entry = row.entry
-		if entry then
+		if not entry or inCombat() or row._primaryEnabled ~= true then
+			return
+		end
+		if row._primaryMode == "assign" then
+			if ns.lootassign and ns.lootassign.assign then
+				ns.lootassign.assign(entry)
+			end
+		elseif row._primaryMode == "slot" then
 			ns.trade.slotItem(entry)
 		end
 	end)
+	row.primaryBtn = row.slotBtn
 	row.voidBtn:SetPoint("RIGHT", row, "RIGHT", -6, 0)
 	row.doneBtn:SetPoint("RIGHT", row.voidBtn, "LEFT", -6, 0)
 	row.slotBtn:SetPoint("RIGHT", row.doneBtn, "LEFT", -6, 0)
 	row.title:SetHeight(13)
 	row.title:SetPoint("TOPLEFT", row, "TOPLEFT", 32, -6)
-	row.title:SetPoint("TOPRIGHT", row, "TOPRIGHT", -180, -6)
+	row.title:SetPoint("TOPRIGHT", row, "TOPRIGHT", -192, -6)
 	row.sub:SetHeight(13)
 	row.sub:SetPoint("TOPLEFT", row, "TOPLEFT", 32, -21)
-	row.sub:SetPoint("TOPRIGHT", row, "TOPRIGHT", -180, -21)
+	row.sub:SetPoint("TOPRIGHT", row, "TOPRIGHT", -192, -21)
 
 	row.onHot = function(self, hot)
 		if hot and self.entry then
@@ -121,12 +145,31 @@ local function buildRow(row)
 		end
 	end)
 	ns.tooltips.bind(row.slotBtn, function(self)
+		local mode = row._primaryMode or "slot"
+		local label = mode == "assign" and "Assign" or "Slot"
 		if inCombat() then
-			ns.tooltips.text(self, "Slot unavailable", "Unavailable in combat.")
-		elseif row.entry and view.tradingWith(row.entry) then
-			ns.tooltips.text(self, "Slot in trade", "Puts the won item from your bags into the trade window.")
+			ns.tooltips.text(self, label .. " unavailable", "Unavailable in combat.")
+		elseif row._primaryEnabled then
+			if mode == "assign" then
+				ns.tooltips.text(
+					self,
+					"Assign",
+					"Assigns this item from the corpse directly to " .. bareWinner(row.entry) .. "."
+				)
+			else
+				ns.tooltips.text(self, "Slot in trade", "Puts the won item from your bags into the trade window.")
+			end
+		elseif
+			mode == "assign"
+			and row._primaryReason ~= nil
+			and row._primaryReason ~= "Item not in open loot window"
+			and row._primaryReason ~= "no such pending handoff"
+		then
+			ns.tooltips.text(self, "Assign unavailable", row._primaryReason)
+		elseif row._primarySelf then
+			ns.tooltips.text(self, "Assign unavailable", "Open corpse loot to assign to yourself")
 		else
-			ns.tooltips.text(self, "Slot in trade", "Open a trade with the winner to slot this item.")
+			ns.tooltips.text(self, "Slot unavailable", "Open corpse loot or trade with " .. bareWinner(row.entry))
 		end
 	end)
 	ns.tooltips.bind(row.doneBtn, function(self)
@@ -145,15 +188,35 @@ local function bindRow(row, entry)
 	local textW = 0
 	if row.GetWidth then
 		local rowW = row:GetWidth()
-		if rowW and rowW > 218 then
-			textW = rowW - 218
+		if rowW and rowW > 224 then
+			textW = rowW - 224
 		end
 	end
 	clipLine(row.title, ns.createRows.itemTitle(entry.link or entry.name or ""), textW)
 	clipLine(row.sub, view.rowSubtitle(entry), textW)
 	local locked = inCombat()
 	local drawOpen = ns.mut.drawOpen()
-	row.slotBtn:SetEnabled(view.tradingWith(entry) and not locked)
+	local selfWin = isSelf(entry)
+	local hit, reason = nil, nil
+	if ns.lootassign and ns.lootassign.findTarget then
+		hit, reason = ns.lootassign.findTarget(entry)
+	end
+	local mode, enabled
+	if hit then
+		mode, enabled = "assign", not locked
+	elseif not selfWin and view.tradingWith(entry) then
+		mode, enabled = "slot", not locked
+	elseif reason ~= nil and reason ~= "Item not in open loot window" and reason ~= "no such pending handoff" then
+		mode, enabled = "assign", false
+	else
+		mode, enabled = selfWin and "assign" or "slot", false
+	end
+	row._primaryMode = mode
+	row._primaryReason = reason
+	row._primaryEnabled = enabled
+	row._primarySelf = selfWin
+	UIStyle.SetButtonText(row.slotBtn, mode == "assign" and "Assign" or "Slot")
+	row.slotBtn:SetEnabled(enabled)
 	row.doneBtn:SetEnabled(not locked)
 	row.voidBtn:SetEnabled(not locked and not drawOpen)
 end
@@ -298,6 +361,24 @@ ns.on("HANDOFF_CHANGED", function(_, action)
 	end
 end)
 ns.on("HANDOFF_TRADE_CHANGED", function()
+	if view.frame then
+		view.refresh()
+	end
+end)
+ns.on("HANDOFF_LOOT_CHANGED", function(reason)
+	if
+		reason == "open"
+		and ns.canHost()
+		and not inCombat()
+		and ns.lootassign
+		and ns.lootassign.hasMatchingOpenSlot
+		and ns.lootassign.hasMatchingOpenSlot()
+	then
+		view._hiddenByUser = false
+		if view.frame then
+			view.frame:Show()
+		end
+	end
 	if view.frame then
 		view.refresh()
 	end

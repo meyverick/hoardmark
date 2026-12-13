@@ -7,6 +7,8 @@
 -- Chat commands that drive what the simulator cannot:
 --   /simcombat on|off   starts or ends a fight (InCombatLockdown plus the regen events)
 --   /simloot <id>...    opens a fresh loot window through the WowUiSim controls
+--   /simloot assign <slot> <candidate>  triggers the simulator-native GiveMasterLoot
+--                          (the Blizzard MasterLooterFrame path; trigger only, never a stand-in)
 --   /simtrade ...       shows/completes/closes a trade through the WowUiSim controls
 --   /simoffline <name> on|off  marks a group member disconnected for UnitIsConnected
 --   /simlink <id>       simulates a Shift-clicked chat item link (ChatFrameUtil.InsertLink)
@@ -211,6 +213,15 @@ end
 local simLootSeq = 0
 _G.SLASH_SIMLOOT1 = "/simloot"
 SlashCmdList["SIMLOOT"] = function(input)
+	local assignSlot, assignCandidate = string.match(input or "", "^%s*assign%s+(%d+)%s+(%d+)%s*$")
+	if assignSlot then
+		assert(
+			type(_G.GiveMasterLoot) == "function",
+			"/simloot assign needs the simulator-native GiveMasterLoot (no stand-in is defined here)"
+		)
+		GiveMasterLoot(tonumber(assignSlot), tonumber(assignCandidate))
+		return
+	end
 	local ids = {}
 	for id in string.gmatch(input or "", "%d+") do
 		ids[#ids + 1] = tonumber(id)

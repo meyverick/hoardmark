@@ -1,0 +1,456 @@
+# ML handoff hybrid Assign: Bob wins with the corpse still open and one-click Assign delivers
+# it (LOOT_SLOT_CLEARED FIFO removal); a corpse-origin Host self-win Assigns to self; the ML
+# self-bagging Bob's drop through Blizzard Master Loot (`/simloot assign`) flips the row to
+# the Slot trade fallback; PadNav (handoff-assign-padnav) hides with PAD2, corpse reopen
+# auto-unhides, and PAD1 activates Assign. Corpse/loot state is driven only through the
+# WowUiSim controls in sim/SimShim (`/simloot`, `/simtrade`); zero Forever-API stand-ins.
+#   wow-ui-sim run sim/scenarios/handoff-assign.toml --addon sim/SimShim --out <dir> --fail-on-error --fail-on-lint warning
+format_version = 1
+seed = 20261127
+start_epoch = 1794918600
+resolution = [1920, 1080]
+
+[group]
+kind = "raid"
+leader = "Host"
+loot_method = "master"
+master_looter = "Host"
+
+[[clients]]
+name = "Host"
+class = "WARRIOR"
+kind = "user"
+controller = true
+addons = ["SimShim", "Hoardmark"]
+bags = [19019]
+
+[[clients.items]]
+id = 19019
+item_level = 81
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients]]
+name = "Bob"
+class = "MAGE"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[steps]]
+action = "advance"
+seconds = 3.0
+
+# --- Phase A: Bob wins, corpse still open, one-click Assign delivers (LOOT_SLOT_CLEARED). ---
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.validate"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+[[steps]]
+action = "click"
+client = "Bob"
+path = "HoardmarkVoteCard.content.need"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkVoteCard.content.pass"
+
+[[steps]]
+action = "advance"
+seconds = 3.0
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "handoff-assign-overlay"
+frame = "HoardmarkHandoff"
+zoom = 2
+annotate = false
+backdrops = ["black", "grey", "white"]
+
+# Spec verifier capture (`human-vision:handoff-assign-2x.png`): same live-corpse Bob Assign row.
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "handoff-assign-2x"
+frame = "HoardmarkHandoff"
+zoom = 2
+annotate = false
+backdrops = ["black", "grey", "white"]
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkHandoff.list.row1.primaryBtn"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "handoff-assign-delivered"
+
+# --- Phase B: corpse-origin Host self-win enqueues and Assigns to self. ---
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.validate"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkVoteCard.content.need"
+
+[[steps]]
+action = "click"
+client = "Bob"
+path = "HoardmarkVoteCard.content.pass"
+
+[[steps]]
+action = "advance"
+seconds = 3.0
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "handoff-selfwin-overlay"
+frame = "HoardmarkHandoff"
+zoom = 2
+annotate = false
+backdrops = ["black", "grey", "white"]
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkHandoff.list.row1.primaryBtn"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "handoff-selfwin-delivered"
+
+# --- Phase C: ML self-bags Bob's corpse drop via Blizzard Master Loot; row flips to Slot. ---
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.validate"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+[[steps]]
+action = "click"
+client = "Bob"
+path = "HoardmarkVoteCard.content.need"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkVoteCard.content.pass"
+
+[[steps]]
+action = "advance"
+seconds = 3.0
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "handoff-selfbag-before"
+frame = "HoardmarkHandoff"
+zoom = 2
+annotate = false
+
+# Blizzard path: GiveMasterLoot(slot 1, candidate 1 = Host). Bob's handoff stays pending.
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot assign 1 1"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "handoff-selfbag-slot"
+frame = "HoardmarkHandoff"
+zoom = 2
+annotate = false
+backdrops = ["black", "grey", "white"]
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simtrade show Bob"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "handoff-selfbag-trade"
+frame = "HoardmarkHandoff"
+zoom = 2
+annotate = false
+
+# Slot-state variant of the spec verifier capture: enabled Slot while trading the winner.
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "handoff-assign-2x-slot"
+frame = "HoardmarkHandoff"
+zoom = 2
+annotate = false
+backdrops = ["black", "grey", "white"]
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkHandoff.list.row1.primaryBtn"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "handoff-selfbag-slotted"
+frame = "HoardmarkHandoff"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simtrade complete"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "handoff-selfbag-delivered"
+
+# --- Phase D: 150% UI scale capture of the live-corpse Assign row. ---
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simscale 1.5"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.validate"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+[[steps]]
+action = "click"
+client = "Bob"
+path = "HoardmarkVoteCard.content.need"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkVoteCard.content.pass"
+
+[[steps]]
+action = "advance"
+seconds = 3.0
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "handoff-assign-scale150"
+frame = "HoardmarkHandoff"
+zoom = 2
+annotate = false
+backdrops = ["black", "grey", "white"]
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simscale 1.0"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+# --- Phase E (handoff-assign-padnav): PAD2 hides, corpse reopen auto-unhides, PAD1 Assigns. ---
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkHandoff"
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDDOWN"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDRIGHT"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "handoff-assign-padnav"
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PAD2"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "handoff-assign-padnav-hidden"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "handoff-assign-reopened"
+frame = "HoardmarkHandoff"
+zoom = 2
+annotate = false
+backdrops = ["black", "grey", "white"]
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkHandoff"
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDDOWN"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDRIGHT"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PAD1"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "handoff-assign-padnav-delivered"
+
+[lint]
+allow_file = "lint-allow.toml"

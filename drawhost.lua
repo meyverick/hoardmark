@@ -141,6 +141,8 @@ function host.start(item)
 		requiredLevel = item.requiredLevel,
 		filter = item.filter,
 		note = item.note,
+		origin = item.origin,
+		sourceGuid = item.sourceGuid,
 		host = true,
 	})
 	d.openedAt = ns.now()
@@ -296,8 +298,9 @@ function host.lock()
 		d.remaining = math.max(0, d.remaining)
 		d.record = record
 		broadcast("CLOSE", closeFields)
-		-- IP already charged above; a non-self winner now owes physical delivery tracking.
-		if ns.handoff and ns.handoff.add and not ns.sameCharacter(result.winner, ns.playerName()) then
+		-- IP already charged above; physical delivery tracking follows (handoff.add skips
+		-- self-wins itself unless the drop is corpse-origin and not yet bagged to self).
+		if ns.handoff and ns.handoff.add then
 			ns.handoff.add({
 				drawId = d.id,
 				link = d.link,
@@ -307,6 +310,8 @@ function host.lock()
 				winner = result.winner,
 				tier = result.tier,
 				charged = awarded.charged,
+				origin = d.origin,
+				sourceGuid = d.sourceGuid,
 			})
 		end
 		broadcast("VALIDATE", ns.mutwire.validateFields(awarded, d.id, d.link))
@@ -370,6 +375,8 @@ local function cancelDraw(cause, nextRunState, message)
 		requiredLevel = d.requiredLevel,
 		filter = ns.filter.copy(d.filter),
 		note = d.note,
+		origin = d.origin,
+		sourceGuid = d.sourceGuid,
 	})
 	broadcast("CANCEL", { d.id, cause or "interrupted" })
 	if ns.sync and ns.sync.sendQueue then

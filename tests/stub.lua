@@ -290,6 +290,67 @@ GetLootSourceInfo = function(slot)
 	end
 	return "source-slot-" .. slot, 1
 end
+-- Master Loot fixtures: S.masterLootCandidates[slot] = { name-or-sealed, ... } in candidate
+-- index order; S.giveMasterLootCalls records { slot, candidateId } and GiveMasterLoot runs the
+-- registered "GiveMasterLoot" hooks after recording, without clearing the slot (the client clears
+-- asynchronously: tests fire LOOT_SLOT_CLEARED themselves, or LOOT_CLOSED for a failed assignment).
+-- MAX_RAID_MEMBERS mirrors the client constant.
+MAX_RAID_MEMBERS = 40
+S.masterLootCandidates, S.giveMasterLootCalls = {}, {}
+S._globalHooks = S._globalHooks or {}
+GetMasterLootCandidate = function(slot, index)
+	if type(slot) ~= "number" or type(index) ~= "number" or index < 1 or index > MAX_RAID_MEMBERS then
+		return nil
+	end
+	local candidates = S.masterLootCandidates[slot]
+	local name = candidates and candidates[index]
+	if name == nil or name == "" then
+		return nil
+	end
+	return name, "Warrior", "WARRIOR"
+end
+IsMasterLooter = function()
+	return S.isMasterLooter == true
+end
+GiveMasterLoot = function(slot, candidateId)
+	S.giveMasterLootCalls[#S.giveMasterLootCalls + 1] = { slot = slot, candidateId = candidateId }
+	local hooks = S._globalHooks["GiveMasterLoot"]
+	if hooks then
+		for _, hook in ipairs(hooks) do
+			hook(slot, candidateId)
+		end
+	end
+end
+-- hooksecurefunc(name, fn) queues a post-hook the named stub global runs after itself (only
+-- GiveMasterLoot dispatches today); hooksecurefunc(table, method, fn) wraps the method so fn
+-- runs after the original with the same arguments and the original's returns pass through.
+hooksecurefunc = function(target, method, fn)
+	if type(target) == "string" then
+		if type(method) ~= "function" then
+			return
+		end
+		local hooks = S._globalHooks[target]
+		if not hooks then
+			hooks = {}
+			S._globalHooks[target] = hooks
+		end
+		hooks[#hooks + 1] = method
+		return
+	end
+	if type(target) ~= "table" or type(method) ~= "string" or type(fn) ~= "function" then
+		return
+	end
+	local original = target[method]
+	if type(original) ~= "function" then
+		return
+	end
+	local spread = table.unpack or unpack
+	target[method] = function(self, ...)
+		local results = { original(self, ...) }
+		fn(self, ...)
+		return spread(results)
+	end
+end
 -- Trade completion fixtures: S.tradeCompleteType makes GetGameMessageInfo(that type)
 -- return "ERR_TRADE_COMPLETE"; the global message string matches UI_INFO_MESSAGE text.
 ERR_TRADE_COMPLETE = "Trade complete."

@@ -100,6 +100,17 @@ do
 		end,
 	}
 	_G.hooksecurefunc = function(tbl, name, fn)
+		if type(tbl) == "string" then
+			local globalName, hookFn = tbl, name
+			local globalOriginal = _G[globalName]
+			_G[globalName] = function(...)
+				if globalOriginal then
+					globalOriginal(...)
+				end
+				return hookFn(...)
+			end
+			return
+		end
 		local original = tbl[name]
 		tbl[name] = function(...)
 			if original then

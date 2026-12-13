@@ -46,6 +46,9 @@ function draw.open(fields)
 		requiredLevel = fields.requiredLevel,
 		filter = ns.filter.copy(fields.filter),
 		note = fields.note or "",
+		origin = type(fields.origin) == "string" and fields.origin or nil,
+		sourceGuid = (type(fields.sourceGuid) == "string" or type(fields.sourceGuid) == "number") and fields.sourceGuid
+			or nil,
 		phase = fields.phase or "open",
 		duration = fields.duration or draw.DURATION,
 		remaining = fields.remaining or fields.duration or draw.DURATION,

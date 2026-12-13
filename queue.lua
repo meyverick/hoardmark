@@ -96,6 +96,9 @@ function queue.add(item)
 		requiredLevel = item.requiredLevel,
 		filter = ns.filter.copy(item.filter or ns.filter.normalize(item.tags or {})),
 		note = item.note or "",
+		origin = type(item.origin) == "string" and item.origin or nil,
+		sourceGuid = (type(item.sourceGuid) == "string" or type(item.sourceGuid) == "number") and item.sourceGuid
+			or nil,
 	}
 	local list = items()
 	list[#list + 1] = entry

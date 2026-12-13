@@ -451,6 +451,41 @@ do
 			and handoffFrame.empty.scripts.OnReceiveDrag == nil
 			and handoffFrame.empty.scripts.OnMouseUp == nil
 	)
+	-- Hybrid Assign/Slot overlay layout: 376x220 dark overlay, 58u primary button aliased as
+	-- primaryBtn (Done/Void stay 52u, 6u gaps), text column ends 192u from the right edge
+	-- (textW = rowW - 224), so a worst-case English title clips inside that width.
+	local layoutLink = "|cffa335ee|Hitem:19019::::::::60:::::|h[Thunderfury, Blessed Blade of the Windseeker]|h|r"
+	assert(ns.handoff.add({
+		drawId = "layout1",
+		link = layoutLink,
+		itemId = 19019,
+		name = "Thunderfury, Blessed Blade of the Windseeker",
+		quality = 4,
+		winner = "Bob-Realm",
+		tier = "N",
+		charged = 42,
+	}))
+	local layoutRow = handoffFrame.list:RowForIndex(1)
+	local _, _, _, titleRightX = layoutRow.title:GetPoint(2)
+	local _, _, _, subRightX = layoutRow.sub:GetPoint(2)
+	check(
+		"handoff layout: 376x220 overlay, 58u primary aliased, Done/Void 52u, >=20u tall, textW=rowW-224",
+		ns.handoffView.WIDTH == 376
+			and ns.handoffView.HEIGHT == 220
+			and layoutRow.slotBtn == layoutRow.primaryBtn
+			and layoutRow.slotBtn:GetWidth() == 58
+			and layoutRow.doneBtn:GetWidth() == 52
+			and layoutRow.voidBtn:GetWidth() == 52
+			and layoutRow.slotBtn:GetHeight() >= 20
+			and layoutRow.doneBtn:GetHeight() >= 20
+			and layoutRow.voidBtn:GetHeight() >= 20
+			and titleRightX == -192
+			and subRightX == -192
+	)
+	check(
+		"handoff layout: worst-case title clips to textW (rowW-224) with no overflow",
+		layoutRow.title.text:sub(-3) == "..." and layoutRow.title:GetStringWidth() <= layoutRow:GetWidth() - 224
+	)
 	ns.tool.open("create")
 	S.combat = true
 	S.cursor = { kind = "item", id = 12345, link = AXE }

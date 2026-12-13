@@ -21,7 +21,7 @@ A small, native-looking vote card slides into the corner of every screen. Each p
 
 When the timer ends or everyone has voted, the draw settles itself. Whoever wins is announced in chat, the award is written to the log, and the next item opens. A whole boss's worth of loot takes about as long as it used to take to argue over one piece.
 
-Nobody has to wait on a missing player. Raiders who are offline are simply left out of the draw, and if a fight breaks out mid-vote the draw pauses and starts fresh the moment combat ends. Once an item is won, a small list reminds the Master Looter who is owed what, and it ticks items off by itself when the trade completes.
+Nobody has to wait on a missing player. Raiders who are offline are simply left out of the draw, and if a fight breaks out mid-vote the draw pauses and starts fresh the moment combat ends. Once an item is won, a small list reminds the Master Looter who is owed what, and it ticks items off by itself when the trade completes. While the corpse is still open, the Master Looter can even hand the item straight to its winner from that same list with a single click, and it ticks off as soon as the game confirms the hand-over.
 
 ## Why it feels fair
 

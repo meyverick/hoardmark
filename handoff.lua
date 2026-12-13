@@ -1,9 +1,12 @@
 -- handoff.lua -- persisted Master Looter delivery queue: every non-self award appends one
 -- pending entry to session.state.pendingHandoffs (SavedVariables-bound, survives reload).
 -- IP still charges at seal in drawhost.lock; this module only tracks physical delivery.
--- Trade completion (trade.lua) clears entries FIFO via verifyTrade; Done/Void are the
--- combat-locked manual escape hatches. Events: HANDOFF_CHANGED(entryOrCleared, action)
--- with action "add", "done", "void" or "trade" (the cleared array for "trade").
+-- Trade completion (trade.lua) clears entries FIFO via verifyTrade and corpse assignment
+-- (lootassign.lua) clears one entry FIFO via verifyAssign on LOOT_SLOT_CLEARED; Done/Void
+-- are the combat-locked manual escape hatches. Corpse-origin Master Looter self-wins carry
+-- origin/sourceGuid and enqueue unless lootassign already recorded the drop bagged to self.
+-- Events: HANDOFF_CHANGED(entryOrCleared, action) with action "add", "done", "void",
+-- "trade" (the cleared array) or "assign".
 
 local ns = _G.Hoardmark
 
@@ -43,7 +46,7 @@ local function fire(entry, action)
 end
 
 -- The live pending array on the saved profile (lazily created). Entries are plain
--- { uid, drawId, link, itemId, name, quality, winner, tier, charged, at } tables.
+-- { uid, drawId, link, itemId, name, quality, winner, tier, charged, at, origin?, sourceGuid? }.
 function handoff.pending()
 	return list()
 end
@@ -73,7 +76,10 @@ function handoff.find(target)
 	return nil
 end
 
--- Record one award for physical delivery. Self-awards need no handoff and are refused.
+-- Record one award for physical delivery. Self-awards need no handoff, except a corpse-origin
+-- Master Looter self-win still on the corpse: that one enqueues so Assign (or the Blizzard loot
+-- window) can clear it on LOOT_SLOT_CLEARED. Manual/bag-origin self-wins and corpse drops
+-- already bagged to the Master Looter before seal still skip.
 function handoff.add(fields)
 	if type(fields) ~= "table" then
 		return nil, "handoff fields are required"
@@ -82,12 +88,18 @@ function handoff.add(fields)
 	if type(winner) ~= "string" or winner == "" then
 		return nil, "handoff winner is required"
 	end
-	if ns.sameCharacter and ns.playerName and ns.sameCharacter(winner, ns.playerName()) then
-		return nil, "self award needs no handoff"
-	end
 	local itemId = tonumber(fields.itemId)
 	if not itemId or itemId <= 0 then
 		return nil, "handoff item id is required"
+	end
+	if ns.sameCharacter and ns.playerName and ns.sameCharacter(winner, ns.playerName()) then
+		local alreadyBagged = false
+		if fields.origin == "loot" and ns.lootassign and ns.lootassign.consumeSelfBagged then
+			alreadyBagged = ns.lootassign.consumeSelfBagged(math.floor(itemId), fields.sourceGuid) == true
+		end
+		if fields.origin ~= "loot" or alreadyBagged then
+			return nil, "self award needs no handoff"
+		end
 	end
 	counter = counter + 1
 	local entry = {
@@ -101,6 +113,9 @@ function handoff.add(fields)
 		tier = fields.tier or "",
 		charged = math.max(0, math.floor(tonumber(fields.charged) or 0)),
 		at = tonumber(fields.at) or (ns.now and ns.now()) or 0,
+		origin = type(fields.origin) == "string" and fields.origin or nil,
+		sourceGuid = (type(fields.sourceGuid) == "string" or type(fields.sourceGuid) == "number") and fields.sourceGuid
+			or nil,
 	}
 	local entries = list()
 	entries[#entries + 1] = entry
@@ -141,6 +156,46 @@ function handoff.verifyTrade(partner, offered)
 		fire(cleared, "trade")
 	end
 	return cleared
+end
+
+-- Corpse assignment confirmation: clear the first pending entry matching
+-- (recipient, itemId), preferring an exact (recipient, itemId, sourceGuid) match so
+-- duplicate drops from distinct corpses clear in origin order. Returns the cleared
+-- entry or nil; a repeat call only finds the next FIFO match, if any.
+function handoff.verifyAssign(recipient, itemId, sourceGuid)
+	if type(recipient) ~= "string" or recipient == "" then
+		return nil
+	end
+	itemId = tonumber(itemId)
+	if not itemId or itemId <= 0 then
+		return nil
+	end
+	itemId = math.floor(itemId)
+	local entries = list()
+	local function matches(entry, exactSource)
+		if entry.itemId ~= itemId or not (ns.sameCharacter and ns.sameCharacter(entry.winner, recipient)) then
+			return false
+		end
+		if exactSource then
+			return entry.sourceGuid ~= nil and sourceGuid ~= nil and tostring(entry.sourceGuid) == tostring(sourceGuid)
+		end
+		return true
+	end
+	for index, entry in ipairs(entries) do
+		if matches(entry, true) then
+			table.remove(entries, index)
+			fire(entry, "assign")
+			return entry
+		end
+	end
+	for index, entry in ipairs(entries) do
+		if matches(entry, false) then
+			table.remove(entries, index)
+			fire(entry, "assign")
+			return entry
+		end
+	end
+	return nil
 end
 
 -- Manual delivery confirmation: clear local tracking only, standings untouched.
