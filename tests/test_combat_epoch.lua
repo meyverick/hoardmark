@@ -122,6 +122,7 @@ check(
 check("the old host is no longer the host", not world.as("Me").canHost())
 check("the new host is offered recovery, not forced into it", world.as("Bob").recovery.state == "needed")
 check("non-hosts have no recovery to accept", world.as("Cat").recovery.accept() == false)
+local announcedBeforeTakeover = #S.announced
 check("one click starts the recovery", world.as("Bob").recovery.accept() == true)
 world.advance(4)
 local bob = world.as("Bob")
@@ -130,8 +131,8 @@ check("newest replica merged, standings persist", bob.session.row("Cat-Realm") ~
 check(
 	"announcement on takeover",
 	(function()
-		for _, line in ipairs(S.announced) do
-			if line.text:find("took over", 1, true) then
+		for index = announcedBeforeTakeover + 1, #S.announced do
+			if S.announced[index].text:find("took over", 1, true) then
 				return true
 			end
 		end
@@ -173,6 +174,28 @@ check(
 	"non-host clients never claimed",
 	world.as("Cat").recovery.state == "idle" and world.as("Me").recovery.state == "idle"
 )
+
+-- Zone-in re-claim (reason "reload"): the notice is local only, never group chat.
+do
+	world = group({ "Me", "Bob", "Cat" }, { Me = "WARRIOR", Bob = "MAGE", Cat = "PRIEST" })
+	local chatBeforeZoneIn = #S.chat
+	local announcedBeforeZoneIn = #S.announced
+	world.fire("Me", "PLAYER_ENTERING_WORLD", false, true)
+	world.advance(4)
+	local zoneInPrinted, zoneInAnnounced = false, false
+	for index = chatBeforeZoneIn + 1, #S.chat do
+		if S.chat[index]:find("took over", 1, true) then
+			zoneInPrinted = true
+		end
+	end
+	for index = announcedBeforeZoneIn + 1, #S.announced do
+		if S.announced[index].text:find("took over", 1, true) then
+			zoneInAnnounced = true
+		end
+	end
+	check("zone-in re-claim prints locally", zoneInPrinted)
+	check("zone-in re-claim sends no group announcement", not zoneInAnnounced)
+end
 
 -- Returning host reloads with a draw open: peers abort on the new epoch; newest replica merged first.
 world = group({ "Me", "Bob", "Cat" }, { Me = "WARRIOR", Bob = "MAGE", Cat = "PRIEST" })

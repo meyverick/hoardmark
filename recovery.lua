@@ -197,14 +197,13 @@ function recovery.finish()
 	if ns.session.isPartial() then
 		ns.print("recovered from a partial replica; absent members may be missing. Export soon.")
 	end
-	if ns.announcer then
-		ns.announcer.say(
-			"Hoardmark: "
-				.. (ns.playerName() or "the Master Looter")
-				.. " took over the standings (epoch "
-				.. epoch
-				.. ")"
-		)
+	local text = (ns.playerName() or "the Master Looter") .. " took over the standings (epoch " .. epoch .. ")"
+	if recovery.reason == "acquired" then
+		if ns.announcer then
+			ns.announcer.say("Hoardmark: " .. text)
+		end
+	else
+		ns.print(text)
 	end
 	ns.sync.sendStandings(nil)
 	ns.dispatch("RECOVERY_DONE", epoch)
