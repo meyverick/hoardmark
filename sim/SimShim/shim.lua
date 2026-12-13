@@ -6,6 +6,10 @@
 --
 -- Chat commands that drive what the simulator cannot:
 --   /simcombat on|off   starts or ends a fight (InCombatLockdown plus the regen events)
+--   /simloot <id>...    opens a fresh loot window through the WowUiSim controls
+--   /simtrade ...       shows/completes/closes a trade through the WowUiSim controls
+--   /simoffline <name> on|off  marks a group member disconnected for UnitIsConnected
+--   /simlink <id>       simulates a Shift-clicked chat item link (ChatFrameUtil.InsertLink)
 
 local shim = { combat = false, trial = false, flagged = {}, offline = {} }
 _G.HoardmarkSim = shim
@@ -121,15 +125,6 @@ _G.C_EncodingUtil = {
 	end,
 }
 
--- Inventory types the scenarios' items use (13 = one-hand); the simulator lacks the lookup.
-local INVENTORY = { [19019] = 13, [16922] = 7 }
-C_Item.GetItemInventoryTypeByID = function(id)
-	return INVENTORY[tonumber(id)] or 0
-end
-C_Item.GetItemIconByID = function(linkOrId)
-	return select(10, C_Item.GetItemInfo(linkOrId))
-end
-
 -- Widget methods the simulator may list without implementing.
 local ok, frameMeta = pcall(function()
 	return getmetatable(CreateFrame("Frame")).__index
@@ -180,7 +175,7 @@ end
 
 -- The simulator never fires the combat and loot-window events, so the shim remembers who
 -- registered them and delivers them itself.
-local LISTENERS = { PLAYER_REGEN_DISABLED = {}, PLAYER_REGEN_ENABLED = {}, LOOT_OPENED = {}, LOOT_CLOSED = {} }
+local LISTENERS = { PLAYER_REGEN_DISABLED = {}, PLAYER_REGEN_ENABLED = {} }
 if ok and type(frameMeta) == "table" then
 	local register = frameMeta.RegisterEvent
 	frameMeta.RegisterEvent = function(self, event, ...)
@@ -209,23 +204,118 @@ SlashCmdList["SIMCOMBAT"] = function(input)
 	end
 end
 
--- /simloot <id> <id> ... opens the loot window with those items; /simloot alone closes it.
-shim.loot = nil
-_G.GetNumLootItems = function()
-	return shim.loot and #shim.loot or 0
-end
-_G.GetLootSlotLink = function(slot)
-	return shim.loot and shim.loot[slot] or nil
-end
+-- /simloot <id> <id> ... opens the loot window with those items; /simloot alone closes it. This
+-- slash helper only drives the simulator's native per-client loot state through the WowUiSim
+-- controls (never a Forever API stand-in); every call is a fresh corpse with its own source
+-- fingerprint, so re-looting the same item stages it again.
+local simLootSeq = 0
 _G.SLASH_SIMLOOT1 = "/simloot"
 SlashCmdList["SIMLOOT"] = function(input)
-	local links = {}
+	local ids = {}
 	for id in string.gmatch(input or "", "%d+") do
-		local _, link = C_Item.GetItemInfo(tonumber(id))
-		links[#links + 1] = link or ("item:" .. id)
+		ids[#ids + 1] = tonumber(id)
 	end
-	shim.loot = #links > 0 and links or nil
-	fire(shim.loot and "LOOT_OPENED" or "LOOT_CLOSED")
+	local sim = _G.WowUiSim
+	assert(
+		sim and sim.SetLootSlot and sim.ClearLoot and sim.OpenLoot and sim.CloseLoot,
+		"/simloot needs the simulator loot controls (WowUiSim.SetLootSlot)"
+	)
+	if #ids == 0 then
+		sim.CloseLoot()
+		return
+	end
+	sim.ClearLoot()
+	simLootSeq = simLootSeq + 1
+	for slot, id in ipairs(ids) do
+		sim.SetLootSlot(slot, { item = id, source = "simloot-" .. simLootSeq .. "-" .. slot })
+	end
+	sim.OpenLoot()
+end
+
+-- /simtrade show <name> [id ...] opens a trade with <name> offering the given items;
+-- /simtrade complete fires trade completion then closes; /simtrade close just closes.
+-- Trigger only: state lives in the simulator's native trade controls.
+_G.SLASH_SIMTRADE1 = "/simtrade"
+SlashCmdList["SIMTRADE"] = function(input)
+	local sim = _G.WowUiSim
+	assert(
+		sim
+			and sim.SetTradePartner
+			and sim.SetTradePlayerItem
+			and sim.ShowTrade
+			and sim.CompleteTrade
+			and sim.CloseTrade,
+		"/simtrade needs the simulator trade controls (WowUiSim.SetTradePartner)"
+	)
+	local verb, rest = string.match(input or "", "^(%S+)%s*(.-)%s*$")
+	verb = string.lower(verb or "")
+	if verb == "complete" then
+		sim.CompleteTrade()
+	elseif verb == "close" then
+		sim.CloseTrade()
+	elseif verb == "show" then
+		local name, ids = string.match(rest or "", "^(%S+)%s*(.-)%s*$")
+		assert(name and name ~= "", "/simtrade show needs a partner name")
+		sim.SetTradePartner(name)
+		for slot = 1, 6 do
+			sim.SetTradePlayerItem(slot, nil)
+		end
+		local slot = 0
+		for id in string.gmatch(ids or "", "%d+") do
+			slot = slot + 1
+			if slot <= 6 then
+				sim.SetTradePlayerItem(slot, tonumber(id))
+			end
+		end
+		sim.ShowTrade()
+	else
+		assert(false, "/simtrade expects: show <name> [id ...] | complete | close")
+	end
+end
+
+-- /simoffline <name> on|off flips that group member's UnitIsConnected stand-in state.
+_G.SLASH_SIMOFFLINE1 = "/simoffline"
+SlashCmdList["SIMOFFLINE"] = function(input)
+	local name, state = string.match(string.lower(input or ""), "^%s*(%S+)%s+(%a+)")
+	assert(name and state, "/simoffline expects: <name> on|off")
+	local tokens = { "player" }
+	for i = 1, 40 do
+		tokens[#tokens + 1] = "party" .. i
+		tokens[#tokens + 1] = "raid" .. i
+	end
+	for _, token in ipairs(tokens) do
+		if _G.UnitName then
+			local unitName = UnitName(token)
+			if type(unitName) == "string" and string.lower(unitName:match("^[^%-]+") or "") == name then
+				shim.offline[token] = state == "on" or nil
+				return
+			end
+		end
+	end
+	assert(false, "/simoffline: no group member named " .. name)
+end
+
+-- /simlink <id> simulates Shift-clicking that item's chat link (the client calls
+-- ChatFrameUtil.InsertLink); Hoardmark's own hook decides what to capture.
+_G.SLASH_SIMLINK1 = "/simlink"
+SlashCmdList["SIMLINK"] = function(input)
+	local id = tonumber(string.match(input or "", "%d+"))
+	assert(id, "/simlink expects an item id")
+	local _, link = C_Item.GetItemInfo(id)
+	local chatUtil = _G.ChatFrameUtil
+	assert(chatUtil and chatUtil.InsertLink, "/simlink needs ChatFrameUtil.InsertLink")
+	chatUtil.InsertLink(link or ("item:" .. id))
+end
+
+-- /simscale <scale> sets the simulator UI scale through the WowUiSim control (a simulated
+-- reload constructs a fresh client at scale 1.0, so set it after load in scenario order).
+_G.SLASH_SIMSCALE1 = "/simscale"
+SlashCmdList["SIMSCALE"] = function(input)
+	local scale = tonumber(input)
+	assert(scale, "/simscale expects a numeric scale")
+	local sim = _G.WowUiSim
+	assert(sim and sim.SetUiScale, "/simscale needs the simulator control WowUiSim.SetUiScale")
+	sim.SetUiScale(scale)
 end
 
 fill("IsGamePadCursorControlEnabled", function()

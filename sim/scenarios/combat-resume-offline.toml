@@ -1,0 +1,151 @@
+# Combat pause + offline exclusion: Bob is offline and never blocks the start; combat cancels
+# the open draw into WAITING_COMBAT with Stop available; the ML stops auto-resume, combat
+# clears with no restart, and Validate & Roll starts it manually again.
+#   wow-ui-sim run sim/scenarios/combat-resume-offline.toml --addon sim/SimShim --out <dir> --fail-on-error
+format_version = 1
+seed = 20261127
+start_epoch = 1794918600
+resolution = [1920, 1080]
+
+[group]
+kind = "raid"
+leader = "Host"
+loot_method = "master"
+master_looter = "Host"
+
+[[clients]]
+name = "Host"
+class = "WARRIOR"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients]]
+name = "Bob"
+class = "MAGE"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[steps]]
+action = "advance"
+seconds = 3.0
+
+# Bob offline: excluded from the start gate and the respondent count, never a blocker.
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simoffline Bob on"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.validate"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+# Reopen the tool on Create before the fight (the slash verb will not open it in combat).
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+# Combat interrupts the open host draw: cancel, item back at the front, WAITING_COMBAT.
+[[steps]]
+action = "combat"
+client = "Host"
+active = true
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "waiting-combat-list"
+frame = "HoardmarkTool.create.leftPane"
+zoom = 2
+annotate = false
+backdrops = ["black", "white"]
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "waiting-combat-actions"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+annotate = false
+backdrops = ["black", "white"]
+
+# Stop cancels the auto-resume (works in combat), then combat clears with no restart.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.stop"
+
+[[steps]]
+action = "combat"
+client = "Host"
+active = false
+
+[[steps]]
+action = "advance"
+seconds = 1.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "stopped-no-restart"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+annotate = false
+
+# Manual Validate & Roll starts the front item again at a fresh timer.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.validate"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "manual-restart"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+backdrops = ["black", "grey", "white"]
+
+[lint]
+allow_file = "lint-allow.toml"

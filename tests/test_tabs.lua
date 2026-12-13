@@ -1,5 +1,5 @@
 -- test_tabs.lua -- Create and Config split-pane tabs: WowScrollBoxList rows, rarity sockets,
--- class icon chips in CLASS_SORT_ORDER, queueing, templates, and focus zones.
+-- class icon chips in CLASS_SORT_ORDER, the unified roll list, templates, and focus zones.
 -- ForeverDB attribution lives only in Settings.
 local S = assert(loadfile("tests/stub.lua"))()
 
@@ -34,11 +34,13 @@ local page = create.page
 
 -- Split-pane FlareUI dark bronze layout & empty states.
 check("create uses split dark bronze panes", create.split == true and page.leftPane ~= nil and page.rightPane ~= nil)
-check("empty loot text shown", page.lootEmpty.shown ~= false)
-check("empty queue text shown", page.queueEmpty.shown ~= false and page.queueLabel.text == "Roll queue (0 queued)")
-check("start is disabled with nothing socketed", page.start.enabled == false and page.start:GetText() == "Start")
-check("clear is hidden on an empty socket", page.clear.shown == false)
-check("empty socket hint", page.hint.text:find("to socket", 1, true) ~= nil)
+check("empty roll list text shown", page.queueEmpty.shown ~= false and page.queueLabel.text == "Roll List (0)")
+check(
+	"validate is disabled with an empty roll list",
+	page.validate.enabled == false and page.validate:GetText() == "Validate & Roll"
+)
+check("header carries no socket clear button", page.header.clear == nil)
+check("empty inspector hint", page.hint.text:find("Select an item", 1, true) ~= nil)
 check("Create carries no attribution field", page.attribution == nil)
 check("class chip attaches groupfinder-icon-class atlas", page.tags.specs.Warrior.icon ~= nil)
 check(
@@ -50,30 +52,33 @@ check(
 	end)()
 )
 
--- Open Loot snapshot feeds WowScrollBoxList; a row click sockets with rarity visuals.
+-- Automatic LOOT_OPENED intake queues the threshold drops and opens Create on the first entry.
 S.loot = { SWORD, false, AXE }
 S.fire("LOOT_OPENED")
-check("two loot rows (the coin slot is skipped)", #page.lootList.items == 2 and page.lootEmpty.shown == false)
-local lootRow1 = page.lootList:RowForIndex(1)
-check("loot row renders rarity socket icon", lootRow1 ~= nil and lootRow1.socket.icon.shown ~= false)
-lootRow1:Click()
+check("automatic intake queued the eligible drops", ns.queue.count() == 2)
 check(
-	"socketed with rarity icon and no cost cell",
-	create.socketed ~= nil
-		and create.socketed.itemId == 19019
-		and create.socketed.cost == nil
-		and page.socket.cost == nil
-		and page.socket.icon.icon.shown ~= false
-		and page.socket.icon.border.shown ~= false
+	"roll list renders both rows with the count header",
+	#page.queueList.items == 2 and page.queueEmpty.shown == false and page.queueLabel.text == "Roll List (2)"
 )
-check("socket shows the template badge with no cost", page.socket.badge.text == "Default")
+local lootRow1 = page.queueList:RowForIndex(1)
+check("roll row renders rarity socket icon", lootRow1 ~= nil and lootRow1.socket.icon.shown ~= false)
 check(
-	"start is blocked with a socketed item",
-	page.start.enabled == false
-		and page.start:GetText() == "Start"
-		and page.lock.text:find("Queue or clear", 1, true) ~= nil
+	"the first entry is selected into the inspector",
+	create.selectedEntry() ~= nil and create.selectedEntry().itemId == 19019
 )
-check("clear appears and queue roll is live", page.clear.shown ~= false and page.enqueue.enabled == true)
+check(
+	"inspector shows the default badge with no cost cell",
+	page.header.badge.text == "Default"
+		and page.header.cost == nil
+		and page.header.icon.icon.shown ~= false
+		and page.header.icon.border.shown ~= false
+)
+check(
+	"validate is live with the roll count",
+	page.validate.enabled == true and page.validate:GetText() == "Validate & Roll (2)"
+)
+assert(ns.queue.clear())
+create.refresh()
 
 -- Every socket size keeps the icon inside its quality border: the border is larger than the holder by
 -- the atlas padding ratio and centred on it, the icon is inset by at least the frame thickness.
@@ -119,7 +124,8 @@ do
 	end
 end
 
--- Tags and note save as the template when the roll is queued; sockets restore it later.
+-- Tags and note edit the selected entry live; the template saves only at Validate & Roll.
+local entry = assert(create.addItem(SWORD))
 page.tags.specs["Warrior:All"]:Click()
 page.tags.professions.Mining:Click()
 page.tags.note:SetText("tank first")
@@ -127,136 +133,146 @@ check(
 	"chips toggle and summarize",
 	page.tags:GetFilter().specs[1] == "Warrior:All" and page.tags.summary.text:find("Warrior", 1, true) ~= nil
 )
-local entry = assert(create.queueRoll())
 check(
-	"queued with the configuration",
+	"the entry carries the live configuration",
 	ns.queue.count() == 1 and entry.filter.specs[1] == "Warrior:All" and entry.note == "tank first"
 )
-check("the socket clears after queuing", create.socketed == nil and page.queueLabel.text == "Roll queue (1 queued)")
+check("no template is saved until validate", ns.templates.get(19019) == nil)
+assert(create.addItem(AXE))
+create.select(1)
 check(
-	"template saved",
-	ns.templates.get(19019).note == "tank first" and ns.templates.get(19019).professions[1] == "Mining"
-)
-page.lootList:RowForIndex(1):Click()
-check(
-	"the template restores on socket",
+	"reselecting restores the live edit",
 	page.tags:GetNote() == "tank first" and page.tags:GetFilter().specs[1] == "Warrior:All"
 )
-check("badge names the customized item", page.socket.badge.text == "Customized")
-for _, when in ipairs({ "bound", "repainted" }) do -- loot, queue and socket names, then after a repaint
-	local l1, l2, q1 = page.lootList:RowForIndex(1), page.lootList:RowForIndex(2), page.queueList:RowForIndex(1)
-	local l1ok = named(l1.text, 4) and l1.text.text:sub(1, 2) == "Th"
-	local ok = l1ok and named(l2.text, 2, "Axe") and named(q1.text, 4) and q1.cost == nil
-	check("names drop brackets and wear quality when " .. when, ok and named(page.socket.name, 4, "Thunderfury"))
+check("badge names the customized edit", page.header.badge.text == "Customized")
+for _, when in ipairs({ "bound", "repainted" }) do -- roll rows and header, then after a repaint
+	local q1, q2 = page.queueList:RowForIndex(1), page.queueList:RowForIndex(2)
+	local q1ok = named(q1.text, 4) and q1.text.text:sub(1, 2) == "Th"
+	local ok = q1ok and named(q2.text, 2, "Axe") and q1.cost == nil
+	check("names drop brackets and wear quality when " .. when, ok and named(page.header.name, 4, "Thunderfury"))
+	create.refresh()
 end
 local long = CreateFrame("Frame", nil, UIParent)
 long:SetSize(160, 28)
-ns.createRows.buildLoot(long)
-ns.createRows.bindLoot(long, { link = SWORD:gsub("Thunderfury", "Thunderfury, Blessed Blade of the Windseeker") })
+ns.createRows.buildRollRow(long)
+ns.createRows.bindRollRow(long, { link = SWORD:gsub("Thunderfury", "Thunderfury, Blessed Blade of the Windseeker") }, 1)
 check("a long name cuts with ... and no bracket", named(long.text, 4) and long.text.text:sub(-3) == "...")
-check(
-	"start label shows the queue count while blocked",
-	page.start:GetText() == "Start Queue (1)" and page.start.enabled == false
-)
-do
-	local pad = ns.UIStyle.BUTTON_PAD or 16
-	local width = page.start:GetWidth()
-	local fs = page.start.Text or page.start:GetFontString()
-	check("start button fits its queue label", width >= fs:GetStringWidth() + 2 * pad and width >= 124 and width <= 220)
-end
-create.clear()
-check("clear resets the socket and tags", create.socketed == nil and #page.tags:GetFilter().specs == 0)
 
--- Gamepad ScrollList focus moves across loot rows seamlessly.
+-- The Validate & Roll button follows its label across roll counts and returns to the resting width.
 do
-	ns.toolfocus.rebuild("create")
-	check("loot ScrollList renders both rows", #page.lootList.items == 2 and page.lootList:RowForIndex(2) ~= nil)
-end
-
--- The Start button follows its label across queue counts and returns to the resting width.
-do
-	local pad, count, widths = ns.UIStyle.BUTTON_PAD or 16, ns.queue.count, {}
+	local pad, widths = ns.UIStyle.BUTTON_PAD or 16, {}
 	for _, n in ipairs({ 0, 1, 9, 12 }) do
-		ns.queue.count = function()
-			return n
+		create.clearList()
+		for _ = 1, n do
+			assert(create.addItem(SWORD))
 		end
 		create.refresh()
-		local width, text = page.start:GetWidth(), page.start:GetText()
-		local fs = page.start.Text or page.start:GetFontString()
+		local width, text = page.validate:GetWidth(), page.validate:GetText()
+		local fs = page.validate.Text or page.validate:GetFontString()
 		widths[n] = width
 		check(
-			"start fits at queue count " .. n,
-			width >= fs:GetStringWidth() + 2 * pad and width >= 124 and width <= 220
+			"validate fits at roll count " .. n,
+			width >= fs:GetStringWidth() + 2 * pad and width >= 150 and width <= 260
 		)
-		local point = page.enqueue.points[#page.enqueue.points]
+		local point = page.stop.points[#page.stop.points]
 		check(
-			"queue roll stays left of start at " .. n,
-			point[1] == "RIGHT" and point[2] == page.start and point[4] == -6
+			"stop stays left of validate at " .. n,
+			point[1] == "RIGHT" and point[2] == page.validate and point[4] == -6
 		)
-		check("label matches count " .. n, n == 0 and text == "Start" or text == "Start Queue (" .. n .. ")")
+		check(
+			"label matches count " .. n,
+			n == 0 and text == "Validate & Roll" or text == "Validate & Roll (" .. n .. ")"
+		)
 	end
-	check("start widens with the count and shrinks back", widths[12] > widths[1] and widths[0] == 124)
-	ns.queue.count = count
-	create.refresh()
+	check("validate widens with the count and shrinks back", widths[12] > widths[1] and widths[0] == 150)
+	create.clearList()
 end
 
--- Duplicates queue separately; remove and clear work; the cursor stages too.
-page.lootList:RowForIndex(1):Click()
-create.queueRoll()
+-- create-validate-geometry + primary-states-stable: the Validate/Stop pair shares one height,
+-- and the primary plate keeps identical size across disabled/hover/enabled with its gold
+-- border shown only while enabled.
+do
+	assert(create.addItem(SWORD))
+	create.refresh()
+	check(
+		"create-validate-geometry: Validate and Stop share the baseline height",
+		page.validate:GetHeight() == 22 and page.stop:GetHeight() == page.validate:GetHeight()
+	)
+	local w, h = page.validate:GetWidth(), page.validate:GetHeight()
+	page.validate:SetEnabled(false)
+	check(
+		"primary-disabled-no-accent + primary-states-stable: disabled hides the gold border, size unchanged",
+		page.validate.primaryEdge ~= nil
+			and page.validate.primaryEdge.shown == false
+			and page.validate:GetWidth() == w
+			and page.validate:GetHeight() == h
+	)
+	if page.validate.scripts.OnEnter then
+		page.validate.scripts.OnEnter(page.validate)
+	end
+	if page.validate.scripts.OnLeave then
+		page.validate.scripts.OnLeave(page.validate)
+	end
+	check(
+		"primary-states-stable: hover keeps the plate size",
+		page.validate:GetWidth() == w and page.validate:GetHeight() == h
+	)
+	page.validate:SetEnabled(true)
+	check(
+		"primary-states-stable: enabled restores the gold border at the same size",
+		page.validate.primaryEdge.shown ~= false and page.validate:GetWidth() == w and page.validate:GetHeight() == h
+	)
+	create.clearList()
+end
+
+-- Duplicates queue separately; remove, clear, and the bag drop work.
+assert(create.addItem(SWORD))
+assert(create.addItem(SWORD))
 check("duplicate items queue separately", ns.queue.count() == 2 and ns.queue.list()[1].uid ~= ns.queue.list()[2].uid)
 S.cursorX = (S.cursorX or 0) + 10
 local qrow1 = page.queueList:RowForIndex(1)
 qrow1:GetScript("OnEnter")(qrow1)
-check("every queued row washes on hover, first through last", qrow1.hover ~= nil and GameTooltip.visible == true)
-create.clear()
+check(
+	"every queued row washes on hover, first through last",
+	qrow1.hover ~= nil and GameTooltip.visible == true and qrow1.remove.shown ~= false
+)
 page.queueList:RowForIndex(1):Click()
 check(
-	"queue row body re-sockets for edit without deleting",
-	create.socketed ~= nil and create.socketed.itemId == 19019 and ns.queue.count() == 2
+	"roll row body selects for edit without deleting",
+	create.selectedEntry() ~= nil and create.selectedEntry().itemId == 19019 and ns.queue.count() == 2
 )
 S.cursor = { kind = "item", id = 12345, link = AXE }
 S.cursorX, S.cursorY = (S.cursorX or 0) + 10, (S.cursorY or 0) + 10
-page.socket.scripts.OnEnter(page.socket)
-check("drag-over highlights the socket", page.socket.highlight.shown ~= false)
-page.socket.scripts.OnReceiveDrag()
-check("the cursor sockets the item", create.socketed and create.socketed.itemId == 12345)
-page.socket.scripts.OnLeave(page.socket)
-check("leaving drops the highlight", page.socket.highlight.shown == false)
+page.queueList.scripts.OnReceiveDrag()
+check("the bag drop adds and selects the item", create.selectedEntry() and create.selectedEntry().itemId == 12345)
 S.cursor = {}
 page.queueList:RowForIndex(1).remove:Click()
-check("queue remove button removes item", ns.queue.count() == 1)
+check("roll remove button removes item", ns.queue.count() == 2)
 page.clearQueue:Click()
-check("clear queue", ns.queue.count() == 0)
+check("clear empties the roll list", ns.queue.count() == 0)
 check(
 	"an unreadable item says so",
 	(function()
 		S.items[AXE] = false
-		create.clear()
-		local item, why = create.socketItem(AXE)
+		local item, why = create.addItem(AXE)
 		S.items[AXE] = nil
-		return item == nil and why:find("not cached", 1, true) ~= nil and page.hint.text:find("loading", 1, true) ~= nil
+		return item == nil and why:find("not cached", 1, true) ~= nil and page.lock.text:find("loading", 1, true) ~= nil
 	end)()
 )
 
--- Start stays blocked while an item is staged; the socket must queue (or clear) first.
-page.lootList:RowForIndex(1):Click()
+-- Validate & Roll saves the changed override, opens the first draw, and collapses behind the lock.
+assert(create.addItem(SWORD))
 page.tags.note:SetText("go")
-page.start:Click()
-check(
-	"staged socket blocks Start with its reason",
-	ns.draw.current == nil and page.start.enabled == false and page.lock.text:find("Queue or clear", 1, true) ~= nil
-)
-create.queueRoll()
-check("the template was saved on queue", ns.templates.get(19019).note == "go")
-page.start:Click()
-check("the draw opened from the queue", ns.draw.current and ns.draw.current.note == "go" and create.socketed == nil)
+page.validate:Click()
+check("the draw opened from the roll list", ns.draw.current and ns.draw.current.note == "go")
+check("the template was saved on validate", ns.templates.get(19019).note == "go")
 tool.open("create")
 check(
 	"controls disable behind the lock banner",
-	page.start.enabled == false and page.enqueue.enabled == false and page.lock.text:find("locked", 1, true) ~= nil
+	page.validate.enabled == false and page.lock.text:find("locked", 1, true) ~= nil
 )
-check("socketing refused during a draw", select(2, create.socketItem(SWORD)) == "a draw is open")
-check("queueing refused during a draw", create.queueRoll() == nil)
+check("adding refused during a draw", select(2, create.addItem(SWORD)) == "a draw is open")
+check("adding returns nothing during a draw", create.addItem(SWORD) == nil)
 ns.draw.clear()
 
 -- Config editor: split panes, WowScrollBoxList selection, header preview, save, forget.
@@ -280,15 +296,18 @@ check(
 	cpage.tags:GetNote() == "go" and cpage.save.enabled == true and cpage.header.icon.icon.shown ~= false
 )
 check("config names wear quality", named(cfgRow1.text, 4) and named(cpage.header.name, 4, "Test Item"))
-create.socketItem(SWORD)
+assert(create.addItem(SWORD))
 cpage.tags.specs["Mage:All"]:Click()
 cpage.tags.note:SetText("mages")
 cpage.save:Click()
 check("save overwrites the template", ns.templates.get(19019).note == "mages" and cpage.toast.text == "Saved")
-check("save syncs the matching socket", create.socketed.note == "mages" and create.page.tags:GetNote() == "mages")
+check(
+	"save syncs the matching selected entry",
+	create.socketed.note == "mages" and create.page.tags:GetNote() == "mages"
+)
 cpage.forget:Click()
 check("forget clears the template", ns.templates.get(19019) == nil and cpage.toast.text == "Forgotten")
-check("forget resets the matching socket", create.socketed.note == "" and #create.socketed.filter.specs == 0)
+check("forget resets the matching selected entry", create.socketed.note == "" and #create.socketed.filter.specs == 0)
 cpage.scripts.OnUpdate(cpage, 4)
 check("toast fades", cpage.toast.text == "")
 cfg.selected = nil

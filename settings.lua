@@ -120,6 +120,11 @@ function settings.resetPlacements()
 			default = ns.recoveryPrompt and ns.recoveryPrompt.DEFAULT_POS,
 		},
 		{
+			name = "handoff",
+			frame = ns.handoffView and (ns.handoffView.frame or ns.handoffView.window),
+			default = ns.handoffView and ns.handoffView.DEFAULT_POS,
+		},
+		{
 			name = "minimap",
 			frame = ns.minimapButton and ns.minimapButton.frame,
 			default = ns.minimapButton and { angle = ns.minimapButton.DEFAULT_ANGLE },

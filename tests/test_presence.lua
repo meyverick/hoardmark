@@ -175,4 +175,161 @@ do
 	)
 end
 
+-- 7. Leaver and offline pruned: a disconnect prunes the respondent and tally, a leaver
+-- prunes the respondent, and neither cancels the draw while online respondents remain;
+-- quorum recounts over the current online respondents.
+do
+	S.combatNames, S.offlineNames = {}, {}
+	local world = makeWorld({ "Me", "Bob", "Cat" })
+	local host, d = startDraw(world, "Me")
+	world.flush()
+	world.as("Bob").peerstate.declare("N")
+	world.flush()
+	host = world.as("Me")
+	check("disconnect setup tally recorded", host.draw.current.tally["Bob-Realm"] ~= nil)
+	S.offlineNames = { Bob = true }
+	world.fire("Me", "GROUP_ROSTER_UPDATE")
+	world.flush()
+	host = world.as("Me")
+	check(
+		"offline respondent pruned, draw stays open",
+		host.draw.current ~= nil
+			and host.draw.current.id == d.id
+			and host.draw.respondents["Bob-Realm"] == nil
+			and host.draw.current.tally["Bob-Realm"] == nil
+	)
+	local names = host.draw.respondentNames()
+	check(
+		"quorum recounts over online respondents only",
+		#names == 2 and names[1] == "Cat-Realm" and names[2] == "Me-Realm"
+	)
+	S.offlineNames = {}
+	local world2 = makeWorld({ "Me", "Bob", "Cat" })
+	local host2, d2 = startDraw(world2, "Me")
+	world2.flush()
+	for index, name in ipairs(world2.names) do
+		if name == "Bob" then
+			table.remove(world2.names, index)
+			break
+		end
+	end
+	world2.fire("Me", "GROUP_ROSTER_UPDATE")
+	world2.flush()
+	host2 = world2.as("Me")
+	check(
+		"leaver_and_offline_pruned: leaver pruned, draw stays open for remaining respondents",
+		host2.draw.current ~= nil
+			and host2.draw.current.id == d2.id
+			and host2.draw.respondents["Bob-Realm"] == nil
+			and #host2.draw.respondentNames() == 2
+	)
+end
+
+-- 8. Unknown names wait: a respondent name that resolves as unknown counts as absent
+-- from respondentNames/quorum until a roster update names that player.
+do
+	S.offlineNames = {}
+	local world = makeWorld({ "Me", "Bob" })
+	local host = world.as("Me")
+	host.draw.respondents = { [host.playerName()] = true }
+	local _, d = startDraw(world, "Me")
+	world.flush()
+	host = world.as("Me")
+	-- A presence entry for a name the roster cannot resolve (Cat is not in the group yet).
+	host.draw.respondents["Cat-Realm"] = true
+	local names = host.draw.respondentNames()
+	check(
+		"unknown_names_wait: unknown name treated as absent from respondents",
+		host.draw.current ~= nil and #names == 2 and names[1] == "Bob-Realm" and names[2] == "Me-Realm"
+	)
+	check("unknown name does not count toward quorum", host.draw.allDeclared() == false)
+	-- The roster update naming Cat makes the same respondent entry count.
+	world.names[#world.names + 1] = "Cat"
+	world.fire("Me", "GROUP_ROSTER_UPDATE")
+	world.flush()
+	host = world.as("Me")
+	local named = host.draw.respondentNames()
+	check(
+		"unknown_names_wait: roster update naming the player admits the respondent",
+		host.draw.current ~= nil
+			and host.draw.current.id == d.id
+			and #named == 3
+			and named[1] == "Bob-Realm"
+			and named[2] == "Cat-Realm"
+			and named[3] == "Me-Realm"
+	)
+end
+
+-- 9. Non-addon member excluded: a group member who never handshakes does not block the
+-- lock, and is listed as a non-voter rather than a respondent.
+do
+	S.offlineNames = {}
+	local world = makeWorld({ "Me", "Bob", "Cat" })
+	local host = world.as("Me")
+	host.draw.respondents = { [host.playerName()] = true }
+	-- Cat presents as a member without the addon: nothing Cat sends ever reaches the host.
+	world.drop = function(entry, to)
+		return to == "Me" and entry.sender == "Cat-Realm"
+	end
+	startDraw(world, "Me")
+	world.flush()
+	world.drop = nil
+	host = world.as("Me")
+	local nonVoters = host.draw.nonVoters()
+	check(
+		"non_addon_excluded: member without the addon is not a respondent and listed as non-voter",
+		host.draw.respondents["Cat-Realm"] == nil
+			and #nonVoters == 1
+			and nonVoters[1] == "Cat-Realm"
+			and host.draw.respondents["Bob-Realm"] == true
+	)
+	-- The draw does not wait for Cat: Me+Bob declaring seals it past the settle window.
+	world.as("Me").peerstate.declare("R")
+	world.as("Bob").peerstate.declare("R")
+	world.flush()
+	world.advance(4)
+	host = world.as("Me")
+	check("non_addon_excluded: quorum seals over addon respondents without the non-voter", host.draw.current == nil)
+end
+
+-- 10. Late joiner mid-draw: a player with the addon joining (or rejoining) while a draw
+-- collects receives the open draw with its tags and may declare on it.
+do
+	S.offlineNames = {}
+	local world = makeWorld({ "Me", "Bob", "Cat" })
+	local host = world.as("Me")
+	local staged =
+		assert(host.lootintake.stage(CHEST, { specs = { "Warrior:All" }, professions = { "Mining" } }, "tank first"))
+	assert(host.queue.add(staged))
+	local d = assert(host.drawhost.startQueue())
+	world.flush()
+	world.advance(1)
+	-- Bob loses his local draw state (fresh join), then a roster update re-syncs him.
+	local bob = world.as("Bob")
+	bob.draw.clear()
+	bob.draw.respondents = {}
+	world.fire("Bob", "GROUP_ROSTER_UPDATE")
+	world.advance(2)
+	bob = world.as("Bob")
+	check(
+		"late_joiner_receives_draw: open draw arrives with its filter tags and note intact",
+		bob.draw.current ~= nil
+			and bob.draw.current.id == d.id
+			and bob.draw.current.phase == "open"
+			and bob.draw.current.filter.specs[1] == "Warrior:All"
+			and bob.draw.current.filter.professions[1] == "Mining"
+			and bob.draw.current.note == "tank first"
+			and next(bob.draw.current.tally) == nil
+	)
+	check("late joiner declares while collecting", bob.peerstate.declare("N") == true)
+	world.flush()
+	host = world.as("Me")
+	check(
+		"late_joiner_receives_draw: host accepts the late declaration",
+		host.draw.current ~= nil
+			and host.draw.current.tally["Bob-Realm"] ~= nil
+			and host.draw.current.tally["Bob-Realm"].tier == "N"
+	)
+end
+
 S.realPrint("test_presence ok")

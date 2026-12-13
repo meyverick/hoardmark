@@ -1,105 +1,30 @@
--- create_view.lua -- FlareUI split Vote Creation tab: left dark bronze pane holding
--- WowScrollBoxList Open Loot + Roll Queue + Clear Queue; right dark bronze pane holding
--- rarity item socket, Class:Spec (with class icons) and Profession tagpanel, and
--- Queue / Start controls.
+-- create_view.lua -- FlareUI split Vote Creation tab (unified 2-column roll list): left dark
+-- bronze pane holding one full-height reorderable Roll List plus an Add/Up/Down/Clear toolbar;
+-- right dark bronze pane holding the selected entry's header card, live tagpanel editor, lock
+-- line, and the primary Validate & Roll action (with Stop while waiting on combat).
 
 local ns = _G.Hoardmark
 local UIStyle = ns.UIStyle
 
--- The Start button never narrows below its resting width and never grows past the ceiling.
-local START_MIN, START_MAX = 124, 220
+-- The Validate & Roll button never narrows below its resting width and never grows past the ceiling.
+local VALIDATE_MIN, VALIDATE_MAX = 150, 260
+local ROW_H, ROW_SPACING = 26, 4
 
-local view = { socketed = nil, split = true, LOOT_ROWS = 4, QUEUE_ROWS = 4 }
+local view = {
+	selectedIndex = nil,
+	socketed = nil, -- compatibility alias for the selected queue entry (Config sync reads it)
+	split = true,
+	_pendingManual = {},
+	_drag = nil,
+	_syncedEntry = nil,
+	_syncedUid = nil,
+}
+view.VALIDATE_MIN, view.VALIDATE_MAX = VALIDATE_MIN, VALIDATE_MAX
+view.ROW_H, view.ROW_SPACING = ROW_H, ROW_SPACING
 ns.createView = view
 
 local function frozen()
 	return ns.mut.drawOpen()
-end
-
--- The label the start control shows, whether it is live, and why not.
--- The all-clear gate names the blocker so the ML knows what to wait for.
-function view.startState()
-	local count = ns.queue.count()
-	if frozen() or not ns.canHost() then
-		return count > 0 and ("Start Queue (" .. count .. ")") or "Start", false, nil
-	end
-	if view.socketed ~= nil then
-		local label = count > 0 and ("Start Queue (" .. count .. ")") or "Start"
-		return label, false, "Queue or clear the socketed item first"
-	end
-	if count > 0 then
-		local gate = ns.drawhost.clearToStart()
-		if gate then
-			return "Start Queue (" .. count .. ")", false, gate
-		end
-		return "Start Queue (" .. count .. ")", true, nil
-	end
-	return "Start", false, nil
-end
-
-local function badgeText()
-	if not view.socketed then
-		return ""
-	end
-	return ns.filterDefaults.isCustomized(view.socketed.itemId) and "Customized" or "Default"
-end
-
--- Socket an item: stage it (resolved filter) and show its filter and note.
-function view.socketItem(link)
-	if frozen() then
-		return nil, "a draw is open"
-	end
-	local item, why = ns.lootintake.stage(link, nil, nil)
-	if not item then
-		view.page.hint:SetText("Item data is loading... try again in a moment.")
-		return nil, why
-	end
-	view.socketed = item
-	view.page.tags:Set(item.filter, item.note, item.itemId)
-	view.refresh()
-	return item
-end
-
-function view.clear()
-	view.socketed = nil
-	view.page.tags:Set(ns.filter.empty(), "")
-	view.refresh()
-end
-
--- Freeze the socket's filter and note on the item and save them as the item's override, but only when
--- they differ from what the item started with; then return the configured item.
-local function configured()
-	local item = view.socketed
-	local page = view.page
-	item.filter, item.note = page.tags:GetFilter(), page:GetNoteText()
-	if ns.filterDefaults.changed(item.itemId, ns.filterDefaults.factsFor(item), item.filter, item.note) then
-		local override = ns.filter.copy(item.filter)
-		override.note = item.note
-		ns.templates.save(item.itemId, override)
-	end
-	return item
-end
-
-function view.queueRoll()
-	if not view.socketed then
-		return nil, "socket an item first"
-	end
-	local entry, why = ns.queue.add(configured())
-	if not entry then
-		return nil, why
-	end
-	view.clear()
-	return entry
-end
-
-function view.startNow()
-	if view.socketed ~= nil then
-		return nil, "queue or clear the socketed item first"
-	end
-	if ns.queue.count() > 0 then
-		return ns.actions.start()
-	end
-	return nil, "socket an item first"
 end
 
 local function say(why)
@@ -108,10 +33,498 @@ local function say(why)
 	end
 end
 
+function view.selectedEntry()
+	local index = view.selectedIndex
+	if index == nil then
+		return nil
+	end
+	return ns.queue.list()[index]
+end
+
+local function badgeText(entry)
+	entry = entry or view.selectedEntry()
+	if not entry then
+		return ""
+	end
+	if ns.filterDefaults.isCustomized(entry.itemId) then
+		return "Customized"
+	end
+	local facts = ns.filterDefaults.factsFor(entry)
+	if facts and ns.filterDefaults.changed(entry.itemId, facts, entry.filter, entry.note) then
+		return "Customized"
+	end
+	return "Default"
+end
+
+view.badgeText = badgeText
+
+local function syncInspector(force)
+	local page = view.page
+	if not page then
+		return
+	end
+	local entry = view.selectedEntry()
+	if not entry then
+		if force or view._syncedEntry ~= nil then
+			page.tags:Set(ns.filter.empty(), "")
+		end
+		view._syncedEntry, view._syncedUid = nil, nil
+		return
+	end
+	if force or view._syncedEntry ~= entry or view._syncedUid ~= entry.uid then
+		page.tags:Set(entry.filter, entry.note, entry.itemId)
+		view._syncedEntry, view._syncedUid = entry, entry.uid
+	end
+end
+
+-- Live right-pane edits write straight back onto the selected roll-list entry.
+local function writeLive()
+	local page = view.page
+	local entry = view.selectedEntry()
+	if not page or not entry then
+		return
+	end
+	entry.filter = page.tags:GetFilter()
+	entry.note = page.tags:GetNote()
+	if page.header and page.header.badge then
+		page.header.badge:SetText(badgeText(entry))
+	end
+end
+
+view.writeLive = writeLive
+
+-- The validate control's label, whether it is live, and why not. The all-clear gate names the
+-- blocker so the Master Looter knows what to wait for.
+local function validateState()
+	local count = ns.queue.count()
+	local label = count > 0 and ("Validate & Roll (" .. count .. ")") or "Validate & Roll"
+	if frozen() or not ns.canHost() then
+		return label, false, nil
+	end
+	if count == 0 then
+		return label, false, nil
+	end
+	local gate = ns.drawhost.clearToStart()
+	if gate then
+		return label, false, gate
+	end
+	return label, true, nil
+end
+
+view.validateState = validateState
+view.startState = validateState
+
+function view.select(index)
+	local list = ns.queue.list()
+	if #list == 0 then
+		view.selectedIndex = nil
+	else
+		view.selectedIndex = math.max(1, math.min(#list, index or 1))
+	end
+	view.refresh()
+	return view.selectedEntry()
+end
+
+function view.addStaged(item)
+	if frozen() then
+		return nil, "a draw is open"
+	end
+	local entry, why = ns.queue.add(item)
+	if not entry then
+		return nil, why
+	end
+	view.selectedIndex = ns.queue.count()
+	view._syncedEntry, view._syncedUid = nil, nil
+	view.refresh()
+	return entry
+end
+
+-- Stage a link (open loot or bag) and append it to the roll list, selecting it. A cache miss
+-- waits for GET_ITEM_INFO_RECEIVED and then joins through lootintake.onReady.
+function view.addItem(link)
+	if frozen() then
+		return nil, "a draw is open"
+	end
+	local item, why = ns.lootintake.stage(link, nil, nil)
+	if not item then
+		view._pendingManual[link] = true
+		if view.page and view.page.lock then
+			view.page.lock:SetText("Item data is loading... try again in a moment.")
+		end
+		return nil, why
+	end
+	return view.addStaged(item)
+end
+
+-- Bag drag-drop receive: whatever the cursor holds joins the roll list.
+function view.receiveBag()
+	if frozen() then
+		return nil
+	end
+	local link = ns.lootintake.cursorItem()
+	if not link then
+		return nil
+	end
+	local entry = view.addItem(link)
+	if entry and _G.ClearCursor then
+		ClearCursor()
+	end
+	return entry
+end
+
+-- Picker sources: every open-loot slot (including below-threshold items the Master Looter adds
+-- by hand) plus tradable bag items from bags 0..4, deduplicated by link.
+function view.pickerEntries()
+	local entries, seenLink = {}, {}
+	local function push(link)
+		if link and not seenLink[link] then
+			seenLink[link] = true
+			entries[#entries + 1] = { text = ns.createRows.itemTitle(link), link = link }
+		end
+	end
+	for _, entry in ipairs(ns.lootintake.list or {}) do
+		push(entry.link)
+	end
+	local container = _G.C_Container
+	if
+		container
+		and type(container.GetContainerNumSlots) == "function"
+		and type(container.GetContainerItemLink) == "function"
+	then
+		for bag = 0, 4 do
+			local ok, count = pcall(container.GetContainerNumSlots, bag)
+			if ok and type(count) == "number" then
+				for slot = 1, count do
+					local lok, link = pcall(container.GetContainerItemLink, bag, slot)
+					if lok then
+						push(link)
+					end
+				end
+			end
+		end
+	end
+	return entries
+end
+
+function view.openPicker()
+	if frozen() then
+		return
+	end
+	local page = view.page
+	if not (page and page.add and ns.PadNav and ns.PadNav.OpenList) then
+		return
+	end
+	local entries = {}
+	for _, entry in ipairs(view.pickerEntries()) do
+		local link = entry.link
+		entries[#entries + 1] = {
+			text = entry.text,
+			pick = function()
+				view.addItem(link)
+			end,
+		}
+	end
+	if #entries == 0 then
+		entries[1] = { text = "No items available" }
+	end
+	ns.PadNav.OpenList(page.add, entries)
+end
+
+function view.moveSelected(delta)
+	local index = view.selectedIndex
+	local count = ns.queue.count()
+	if frozen() or index == nil then
+		return nil
+	end
+	local target = math.max(1, math.min(count, index + (delta or 0)))
+	if target == index then
+		return nil
+	end
+	local ok, why = ns.queue.move(index, target)
+	if not ok then
+		say(why)
+		return nil, why
+	end
+	view.selectedIndex = target
+	if ns.sound then
+		ns.sound.play("step")
+	end
+	view.refresh()
+	return target
+end
+
+function view.removeAt(index)
+	if frozen() then
+		return nil, "a draw is open"
+	end
+	local removed, why = ns.queue.remove(index)
+	if not removed then
+		say(why)
+		return nil, why
+	end
+	local count = ns.queue.count()
+	if count == 0 then
+		view.selectedIndex = nil
+	elseif view.selectedIndex == nil then
+		view.selectedIndex = 1
+	elseif index < view.selectedIndex then
+		view.selectedIndex = view.selectedIndex - 1
+	elseif index == view.selectedIndex then
+		view.selectedIndex = math.min(index, count)
+	end
+	view._syncedEntry, view._syncedUid = nil, nil
+	view.refresh()
+	return removed
+end
+
+function view.clearList()
+	local ok, why = ns.queue.clear()
+	if not ok then
+		say(why)
+		return nil, why
+	end
+	view.selectedIndex = nil
+	view._syncedEntry, view._syncedUid = nil, nil
+	view.refresh()
+	return true
+end
+
+view.clear = view.clearList
+
+-- Save only the entries edited away from their baseline (saved override else shipped default,
+-- exactly the untouched-default invariant), then start the sequential roll chain.
+function view.validateAndRoll()
+	if frozen() then
+		return nil, "a draw is open"
+	end
+	writeLive()
+	local list = ns.queue.list()
+	if #list == 0 then
+		return nil, "roll list is empty"
+	end
+	local gate = ns.drawhost.clearToStart()
+	if gate then
+		return nil, gate
+	end
+	for _, entry in ipairs(list) do
+		local facts = ns.filterDefaults.factsFor(entry)
+		if facts and ns.filterDefaults.changed(entry.itemId, facts, entry.filter, entry.note) then
+			local override = ns.filter.copy(entry.filter)
+			override.note = entry.note or ""
+			ns.templates.save(entry.itemId, override)
+		end
+	end
+	return ns.actions.start()
+end
+
+view.startNow = view.validateAndRoll
+
+function view.stopWaiting()
+	local ok, why = ns.actions.stop()
+	if not ok then
+		say(why)
+	end
+	view.refresh()
+	return ok, why
+end
+
+local function rowCenterY(row)
+	if not row then
+		return nil
+	end
+	local cx, cy
+	if row.GetCenter then
+		cx, cy = row:GetCenter()
+	end
+	if cy and not (cx == 0 and cy == 0) then
+		return cy
+	end
+	local bottom = row.GetBottom and row:GetBottom()
+	if bottom then
+		local height = row.GetHeight and row:GetHeight() or ROW_H
+		return bottom + height / 2
+	end
+	return cy
+end
+
+local function cursorY()
+	if _G.GetCursorPosition then
+		local _, y = GetCursorPosition()
+		return y
+	end
+	return nil
+end
+
+local function effectiveY(row)
+	local drag = view._drag
+	local cy = rowCenterY(row)
+	local startCenter = drag and drag.startCenterY
+	if cy and startCenter and math.abs(cy - startCenter) > 0.5 then
+		return cy
+	end
+	local y = cursorY()
+	if y and drag and drag.startCursorY and startCenter then
+		return startCenter + (y - drag.startCursorY)
+	end
+	return cy or startCenter
+end
+
+local function insertionFor(y)
+	local drag = view._drag
+	if not drag then
+		return nil
+	end
+	local list = ns.queue.list()
+	local count = #list
+	local page = view.page
+	local boundary = count + 1
+	for index = 1, count do
+		if index ~= drag.from and y then
+			local row = page and page.queueList and page.queueList:RowForIndex(index)
+			local cy = rowCenterY(row)
+			if cy and y >= cy then
+				boundary = index
+				break
+			end
+		end
+	end
+	local final
+	if boundary > count then
+		final = count
+	elseif boundary < drag.from then
+		final = boundary
+	else
+		final = boundary - 1
+	end
+	drag.target, drag.boundary = final, boundary
+	return final, boundary
+end
+
+local function showDropMark()
+	local page, drag = view.page, view._drag
+	if not page or not drag or not page.dropMark then
+		return
+	end
+	local mark = page.dropMark
+	mark.targetIndex, mark.boundary = drag.target, drag.boundary
+	local count = ns.queue.count()
+	local boundary = drag.boundary or (count + 1)
+	local listFrame = page.queueList
+	local row = boundary >= 1 and boundary <= count and listFrame and listFrame:RowForIndex(boundary) or nil
+	mark:ClearAllPoints()
+	if row then
+		if boundary > count then
+			mark:SetPoint("TOPLEFT", row, "BOTTOMLEFT", 4, -2)
+			mark:SetPoint("TOPRIGHT", row, "BOTTOMRIGHT", -4, -2)
+		else
+			mark:SetPoint("TOPLEFT", row, "TOPLEFT", 4, 2)
+			mark:SetPoint("TOPRIGHT", row, "TOPRIGHT", -4, 2)
+		end
+	else
+		local offset = -(4 + (boundary - 1) * (ROW_H + ROW_SPACING)) + 2
+		mark:SetPoint("TOPLEFT", listFrame, "TOPLEFT", 8, offset)
+		mark:SetPoint("TOPRIGHT", listFrame, "TOPRIGHT", -8, offset)
+	end
+	mark:SetShown(true)
+end
+
+local function hideDropMark()
+	local page = view.page
+	if page and page.dropMark then
+		page.dropMark:SetShown(false)
+		page.dropMark.targetIndex, page.dropMark.boundary = nil, nil
+	end
+end
+
+function view.dragStart(row)
+	if frozen() or UIStyle.InCombat() then
+		return
+	end
+	local from = row and row.index
+	if not from then
+		return
+	end
+	view._drag = {
+		row = row,
+		from = from,
+		startCenterY = rowCenterY(row),
+		startCursorY = cursorY(),
+		target = from,
+		boundary = from,
+	}
+	view.selectedIndex = from
+	-- parity-ok: Up/Down buttons and PadNav reach reorder without a mouse drag
+	if row.StartMoving then
+		row:StartMoving() -- parity-ok: Up/Down buttons and PadNav reach reorder without a mouse drag
+	end
+	insertionFor(effectiveY(row))
+	showDropMark()
+end
+
+function view.dragUpdate(row)
+	if not view._drag then
+		return
+	end
+	if UIStyle.InCombat() then
+		view.dragCancel()
+		return
+	end
+	insertionFor(effectiveY(row))
+	showDropMark()
+end
+
+function view.dragStop(row)
+	local drag = view._drag
+	if not drag then
+		return
+	end
+	insertionFor(effectiveY(row))
+	local final = drag.target
+	view._drag = nil
+	if row and row.StopMovingOrSizing then
+		row:StopMovingOrSizing()
+	end
+	hideDropMark()
+	if frozen() or UIStyle.InCombat() then
+		return
+	end
+	if final and final ~= drag.from and final >= 1 and final <= ns.queue.count() then
+		local ok, why = ns.queue.move(drag.from, final)
+		if ok then
+			view.selectedIndex = final
+			if ns.sound then
+				ns.sound.play("step")
+			end
+		else
+			say(why)
+		end
+	end
+	view._syncedEntry, view._syncedUid = nil, nil
+	view.refresh()
+end
+
+function view.dragCancel()
+	local drag = view._drag
+	if not drag then
+		return
+	end
+	view._drag = nil
+	if drag.row and drag.row.StopMovingOrSizing then
+		drag.row:StopMovingOrSizing()
+	end
+	hideDropMark()
+end
+
+function view.bagHot(hot)
+	local page = view.page
+	if not page or not page.dropOutline then
+		return
+	end
+	page.dropOutline:SetShown(hot == true and not frozen() and ns.lootintake.cursorItem() ~= nil)
+end
+
 local function layoutCreate(page)
 	ns.tool.layoutSplit(page.leftPane, page.rightPane, page, 0.39)
-	local leftH = math.max(240, (page.leftPane:GetHeight() or 434))
-	page.lootList:SetHeight(math.max(96, math.floor((leftH - 104) * 0.45)))
 	local rightW = math.max(260, (page.rightPane:GetWidth() or 465) - 20)
 	page.tags:Resize(rightW)
 end
@@ -121,86 +534,97 @@ function view.build(page)
 	local left, right = ns.tool.createSplitPanes(page, ns.tool.window)
 	page.leftPane, page.rightPane = left, right
 
-	page.lootList, page.lootLabel, page.lootEmpty =
-		ns.createRows.makeList(left, "Open Loot", "Open loot or pick an item up.", {
-			buildRow = ns.createRows.buildLoot,
-			isSelected = function(entry)
-				return ns.createRows.isPicked(entry, view.socketed)
-			end,
-			bindRow = function(row, entry)
-				ns.createRows.bindLoot(row, entry, view.socketed)
-			end,
-			onSelect = function(entry)
-				if entry and entry.link then
-					say(select(2, view.socketItem(entry.link)))
-				end
-			end,
-		})
-	page.lootLabel:SetPoint("TOPLEFT", left, "TOPLEFT", 10, -10)
-	page.lootList:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -26)
-	page.lootList:SetPoint("TOPRIGHT", left, "TOPRIGHT", -8, -26)
-	page.lootList:SetHeight(140)
-
 	page.queueList, page.queueLabel, page.queueEmpty =
-		ns.createRows.makeList(left, "Roll queue (0 queued)", "The queue is empty.", {
-			isSelected = function(entry)
-				return ns.createRows.isPicked(entry, view.socketed)
+		ns.createRows.makeList(left, "Roll List (0)", "Drop a bag item here, or press Add to build the roll list.", {
+			rowHeight = ROW_H,
+			spacing = ROW_SPACING,
+			padding = 4,
+			barGap = 16,
+			isSelected = function(_, index)
+				return index == view.selectedIndex
 			end,
 			buildRow = function(row)
-				ns.createRows.buildQueue(row, function(idx)
-					say(select(2, ns.queue.remove(idx)))
-					view.refresh()
-				end)
+				ns.createRows.buildRollRow(row, {
+					onRemove = function(index)
+						view.removeAt(index)
+					end,
+					-- parity-ok: Up/Down buttons and PadNav reach reorder without a mouse drag
+					onDragStart = function(dragRow)
+						view.dragStart(dragRow)
+					end,
+					onDragStop = function(dragRow)
+						view.dragStop(dragRow)
+					end,
+					onDragUpdate = function(dragRow)
+						view.dragUpdate(dragRow)
+					end,
+					onBagHot = function(_, hot)
+						view.bagHot(hot)
+					end,
+				})
 			end,
 			bindRow = function(row, entry, index)
-				ns.createRows.bindQueue(row, entry, index, frozen(), view.socketed)
+				ns.createRows.bindRollRow(row, entry, index, frozen())
 			end,
 			onSelect = function(_, index)
 				if frozen() then
 					return
 				end
-				local entry = ns.queue.list()[index]
-				if entry then
-					view.socketed = {
-						link = entry.link,
-						itemId = entry.itemId,
-						name = entry.name,
-						quality = entry.quality,
-						itemLevel = entry.itemLevel,
-						requiredLevel = entry.requiredLevel,
-						filter = entry.filter or ns.filter.empty(),
-						note = entry.note or "",
-					}
-					view.page.tags:Set(view.socketed.filter, view.socketed.note, view.socketed.itemId)
-					view.refresh()
-				end
+				view.select(index)
 			end,
 		})
-	page.queueLabel:SetPoint("TOPLEFT", page.lootList, "BOTTOMLEFT", 2, -8)
-	page.queueList:SetPoint("TOPLEFT", page.queueLabel, "BOTTOMLEFT", -2, -4)
-	page.queueList:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -8, 42)
+	page.queueLabel:SetPoint("TOPLEFT", left, "TOPLEFT", 10, -10)
+	page.queueList:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -28)
+	page.queueList:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -8, 38)
 
-	page.clearQueue = UIStyle.CreateButton(left, "Clear Queue", 104, function()
-		say(select(2, ns.queue.clear()))
-		view.refresh()
+	page.dropMark = UIStyle.Mark(page.queueList, "OVERLAY", "goldHighlight", 1)
+	page.dropMark:SetHeight(3)
+	page.dropMark:Hide()
+	page.dropOutline = UIStyle.Mark(page.queueList, "BACKGROUND", "goldHighlight", 0.18)
+	if page.queueList.scrollBox then
+		page.dropOutline:SetPoint("TOPLEFT", page.queueList.scrollBox, "TOPLEFT", 2, -2)
+		page.dropOutline:SetPoint("BOTTOMRIGHT", page.queueList.scrollBox, "BOTTOMRIGHT", -2, 2)
+	end
+	page.dropOutline:Hide()
+	page.queueList:SetScript("OnReceiveDrag", function()
+		view.receiveBag()
 	end)
-	page.clearQueue:SetPoint("BOTTOMLEFT", left, "BOTTOMLEFT", 10, 8)
+	if page.queueList.scrollBox then
+		page.queueList.scrollBox:SetScript("OnReceiveDrag", function()
+			view.receiveBag()
+		end)
+	end
 
-	local socketCard, socketPanel = ns.createRows.buildHeader(right, view.clear)
-	page.socket, page.clear, page.hint = socketCard, socketCard.clear, socketCard.hint
-	ns.createRows.bindSocket(socketCard, socketPanel, right, function(link)
-		say(select(2, view.socketItem(link)))
-	end, function()
-		return view.socketed
+	page.add = UIStyle.CreateButton(left, "Add", 52, function()
+		view.openPicker()
 	end)
+	page.up = UIStyle.CreateButton(left, "Up", 40, function()
+		view.moveSelected(-1)
+	end)
+	page.down = UIStyle.CreateButton(left, "Down", 56, function()
+		view.moveSelected(1)
+	end)
+	page.clearQueue = UIStyle.CreateButton(left, "Clear", 60, function()
+		view.clearList()
+	end)
+	page.add:SetPoint("BOTTOMLEFT", left, "BOTTOMLEFT", 8, 8)
+	page.up:SetPoint("BOTTOMLEFT", page.add, "BOTTOMRIGHT", UIStyle.Size("gap"), 0)
+	page.down:SetPoint("BOTTOMLEFT", page.up, "BOTTOMRIGHT", UIStyle.Size("gap"), 0)
+	page.clearQueue:SetPoint("BOTTOMLEFT", page.down, "BOTTOMRIGHT", UIStyle.Size("gap"), 0)
+
+	local headerCard, headerPanel = ns.createRows.buildHeader(right)
+	headerPanel:ClearAllPoints()
+	headerPanel:SetPoint("TOPLEFT", right, "TOPLEFT", 10, -10)
+	headerPanel:SetPoint("TOPRIGHT", right, "TOPRIGHT", -10, -10)
+	page.header, page.hint = headerCard, headerCard.hint
 
 	page.tags = ns.tagpanel.create(right, 445, {
 		rows = 3,
 		onChange = function()
-			view.refresh()
+			writeLive()
 		end,
 	})
-	page.tags:SetPoint("TOPLEFT", socketPanel, "BOTTOMLEFT", 0, -6)
+	page.tags:SetPoint("TOPLEFT", headerPanel, "BOTTOMLEFT", 0, -6)
 	function page:GetNoteText()
 		return self.tags:GetNote()
 	end
@@ -211,26 +635,28 @@ function view.build(page)
 	page.lock:SetPoint("TOPRIGHT", page.tags, "BOTTOMRIGHT", 0, -6)
 	page.lock:SetWordWrap(false)
 
-	page.start = UIStyle.CreateButton(right, "Start", START_MIN, function()
-		say(select(2, view.startNow()))
+	page.validate = UIStyle.CreateButton(right, "Validate & Roll", VALIDATE_MIN, function()
+		say(select(2, view.validateAndRoll()))
 		view.refresh()
-	end, { primary = true })
-	page.enqueue = UIStyle.CreateButton(right, "Queue Roll", 94, function()
-		say(select(2, view.queueRoll()))
-	end)
-	UIStyle.ActionRow(right, page.start, page.enqueue, {
+	end, { primary = true, minWidth = VALIDATE_MIN, maxWidth = VALIDATE_MAX })
+	page.stop = UIStyle.CreateButton(right, "Stop", 64, function()
+		view.stopWaiting()
+	end, { combat = true })
+	UIStyle.ActionRow(right, page.validate, { page.stop }, {
 		gap = UIStyle.Size("gap"),
 		right = -10,
 		bottom = 8,
 		height = UIStyle.Size("target"),
-		minWidth = START_MIN,
-		maxWidth = START_MAX,
+		minWidth = VALIDATE_MIN,
+		maxWidth = VALIDATE_MAX,
 	})
+	page.stop:Hide()
 	layoutCreate(page)
 
 	ns.lootintake.onReady = function(item)
-		if view.page and view.page:IsShown() then
-			view.socketItem(item.link)
+		if item and view._pendingManual[item.link] then
+			view._pendingManual[item.link] = nil
+			view.addStaged(item)
 		end
 	end
 end
@@ -246,32 +672,45 @@ function view.refresh()
 	if not page then
 		return
 	end
-	local list = ns.lootintake.list
-	page.lootList:SetItems(list, true)
-	page.lootEmpty:SetShown(#list == 0)
-
-	local item, locked = view.socketed, frozen()
-	page.socket:SetEntry(
-		item and (item.link or item.itemId) or nil,
-		item and (item.link or item.name) or "",
-		badgeText(),
-		"Click loot or drop item here to socket.",
-		item and item.quality
-	)
-
 	local queue = ns.queue.list()
-	view.lastQueueCount = #queue
-	page.queueList:SetItems(queue, true)
-	page.queueEmpty:SetShown(#queue == 0)
-	page.queueLabel:SetText("Roll queue (" .. #queue .. " queued)")
+	local count = #queue
+	if count == 0 then
+		view.selectedIndex = nil
+	elseif view.selectedIndex == nil then
+		view.selectedIndex = 1
+	else
+		view.selectedIndex = math.max(1, math.min(count, view.selectedIndex))
+	end
+	local entry = view.selectedEntry()
+	view.socketed = entry
 
-	local label, live, reason = view.startState()
-	UIStyle.SetButtonText(page.start, label)
-	UIStyle.FitButton(page.start, START_MIN, START_MAX)
-	page.start:SetEnabled(live)
-	page.enqueue:SetEnabled(item ~= nil and not locked)
-	page.clearQueue:SetEnabled(#queue > 0 and not locked)
-	page.tags:SetEditable(item ~= nil and not locked)
+	page.queueList:SetItems(queue, true)
+	page.queueEmpty:SetShown(count == 0)
+	page.queueLabel:SetText("Roll List (" .. count .. ")")
+
+	local locked = frozen()
+	page.header:SetEntry(
+		entry and (entry.link or entry.itemId) or nil,
+		entry and (entry.link or entry.name) or "",
+		entry and badgeText(entry) or "",
+		"Select an item in the roll list to edit it.",
+		entry and entry.quality
+	)
+	syncInspector(false)
+
+	local label, live, reason = validateState()
+	UIStyle.SetButtonText(page.validate, label)
+	UIStyle.FitButton(page.validate, VALIDATE_MIN, VALIDATE_MAX)
+	page.validate:SetEnabled(live)
+	local waiting = ns.queue.runState() == "WAITING_COMBAT"
+	page.stop:SetShown(waiting)
+	page.stop:SetEnabled(waiting)
+
+	page.add:SetEnabled(not locked)
+	page.up:SetEnabled(not locked and view.selectedIndex ~= nil and view.selectedIndex > 1)
+	page.down:SetEnabled(not locked and view.selectedIndex ~= nil and view.selectedIndex < count)
+	page.clearQueue:SetEnabled(count > 0 and not locked)
+	page.tags:SetEditable(entry ~= nil and not locked)
 	page.lock:SetText(locked and "Editing locked: a draw is open" or (reason or ""))
 	if ns.toolfocus then
 		ns.toolfocus.rebuild("create", true)
@@ -281,3 +720,11 @@ end
 ns.tool.register("create", view)
 ns.on("LOOT_OPENED", view.refresh)
 ns.on("LOOT_CLOSED", view.refresh)
+ns.on("RECOVERY_DONE", view.refresh)
+ns.on("DRAW_CANCELLED", view.refresh)
+ns.on("PLAYER_REGEN_DISABLED", function()
+	view.dragCancel()
+	view.refresh()
+end)
+ns.on("PLAYER_REGEN_ENABLED", view.refresh)
+ns.on("COMBAT_UNFREEZE", view.refresh)

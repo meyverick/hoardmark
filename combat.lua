@@ -81,14 +81,32 @@ function combat.poll()
 	end
 	combat.flagged = live
 	combat.apply(#live > 0)
+	if #live == 0 then
+		-- Combat cleared: restart a combat-interrupted draw with a fresh timer, unless
+		-- the Master Looter stopped auto-resume. Buffered loot flushes when no restart
+		-- is armed (flushBuffer itself refuses while busy, queued, or locked).
+		local queue = ns.queue
+		if
+			ns.canHost()
+			and queue
+			and queue.runState() == "WAITING_COMBAT"
+			and not ns.draw.isOpen()
+			and queue.count() > 0
+		then
+			ns.drawhost.startQueue()
+		elseif queue and queue.runState() ~= "WAITING_COMBAT" and ns.lootintake and ns.lootintake.flushBuffer then
+			ns.lootintake.flushBuffer()
+		end
+	end
 end
 
 function combat.apply(state)
 	if state == combat.frozen then
 		return
 	end
-	-- Combat start with an open host draw cancels it (re-queued, STOPPED) instead of
-	-- freezing: the ML restarts via Start once all clear. No frozen draw ever resumes.
+	-- Combat start with an open host draw cancels it (re-queued, WAITING_COMBAT) instead of
+	-- freezing: poll auto-restarts the front item at a fresh 60s once all clear, unless the
+	-- ML stopped auto-resume. No frozen host draw ever resumes mid-countdown.
 	if state and ns.drawhost and ns.drawhost.cancelIfOpen and ns.drawhost.cancelIfOpen() then
 		return
 	end
@@ -136,8 +154,8 @@ local function notice()
 	end
 end
 
--- Retired: combat cancels the open draw instead of freezing it, so there is no frozen
--- draw to resume. The ML restarts via Start once all clear.
+-- Retired: combat cancels the open host draw into WAITING_COMBAT instead of freezing it,
+-- so there is no frozen draw to resume; poll starts a fresh 60s draw once combat clears.
 
 -- Host-authenticated forced all-clear: apply the logged reason, resume from the published remaining.
 function combat.onResume(_, fields)

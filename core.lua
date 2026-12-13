@@ -39,6 +39,11 @@ ns.OPTIONAL_EVENTS = {
 	"GAME_PAD_ACTIVE_CHANGED",
 	"GAME_PAD_CONNECTED",
 	"GAME_PAD_DISCONNECTED",
+	"TRADE_SHOW",
+	"TRADE_PLAYER_ITEM_CHANGED",
+	"TRADE_ACCEPT_UPDATE",
+	"TRADE_CLOSED",
+	"UI_INFO_MESSAGE",
 }
 
 function ns.now()
@@ -139,7 +144,7 @@ ns.frame = frame
 
 _G.SLASH_HOARDMARK1 = "/hoardmark"
 ns.commands = {}
-local COMBAT_SAFE = { hide = true, debug = true, resume = true }
+local COMBAT_SAFE = { hide = true, debug = true, resume = true, stop = true, handoff = true }
 local PASS_COMBAT = { start = true, validate = true, reroll = true, dismiss = true }
 local function parseSlash(input)
 	local text = (input or ""):match("^%s*(.-)%s*$")

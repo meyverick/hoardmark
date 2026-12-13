@@ -68,17 +68,7 @@ seconds = 0.5
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.create.lootList.row1"
-
-[[steps]]
-action = "click"
-client = "Host"
 path = "HoardmarkTool.create.tags.specs.Mage"
-
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.create.enqueue"
 
 [[steps]]
 action = "advance"
@@ -87,7 +77,7 @@ seconds = 0.3
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.create.start"
+path = "HoardmarkTool.create.validate"
 
 [[steps]]
 action = "advance"

@@ -57,11 +57,6 @@ path = "HoardmarkTool.body.leftBox.nav.create"
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.create.lootList.row1"
-
-[[steps]]
-action = "click"
-client = "Host"
 path = "HoardmarkTool.body.leftBox.nav.config"
 
 [[steps]]

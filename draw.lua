@@ -99,11 +99,28 @@ function draw.counts()
 	return counts
 end
 
--- Handshake respondents still in the group (leavers pruned). Unknown names count as absent.
+-- True when this respondent's live unit token reads connected. A missing API or an
+-- unreadable (secret) read fails closed as connected: only an explicit `false` excludes,
+-- so a sealed read never prunes or errors.
+local function connected(name)
+	if not _G.UnitIsConnected then
+		return true
+	end
+	local token = ns.senderToken and ns.senderToken(name)
+	if not token then
+		return true
+	end
+	local value = ns.readable and ns.readable(UnitIsConnected(token)) or UnitIsConnected(token)
+	return value ~= false
+end
+draw.connected = connected
+
+-- Handshake respondents still in the group and online (leavers and offline members pruned
+-- from the count). Unknown names count as absent.
 function draw.respondentNames()
 	local names = {}
 	for name in pairs(draw.respondents) do
-		if ns.isGroupMember(name) then
+		if ns.isGroupMember(name) and connected(name) then
 			names[#names + 1] = name
 		end
 	end
@@ -140,24 +157,28 @@ function draw.allDeclared()
 	return true
 end
 
--- Drop declarations and facts from voters who left the group.
+-- Drop declarations and facts from voters who left the group or went offline. Offline
+-- respondents prune exactly like leavers, so quorum recounts over whoever remains online.
 function draw.pruneLeavers()
 	local current = draw.current
 	if not current then
 		return
 	end
+	local function gone(voter)
+		return not ns.isGroupMember(voter) or not connected(voter)
+	end
 	for voter in pairs(current.tally) do
-		if not ns.isGroupMember(voter) then
+		if gone(voter) then
 			current.tally[voter] = nil
 		end
 	end
 	for voter in pairs(current.facts or {}) do
-		if not ns.isGroupMember(voter) then
+		if gone(voter) then
 			current.facts[voter] = nil
 		end
 	end
 	for name in pairs(draw.respondents) do
-		if not ns.isGroupMember(name) then
+		if gone(name) then
 			draw.respondents[name] = nil
 		end
 	end

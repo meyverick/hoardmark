@@ -64,11 +64,6 @@ text = "/simloot 19021"
 action = "advance"
 seconds = 0.5
 
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.create.lootList.row1"
-
 # The item check cycles None, Mount, Toy, Heirloom, Wearable now.
 [[steps]]
 action = "click"
@@ -96,18 +91,13 @@ client = "Host"
 name = "wear-rule-set"
 
 [[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.create.enqueue"
-
-[[steps]]
 action = "advance"
 seconds = 0.3
 
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.create.start"
+path = "HoardmarkTool.create.validate"
 
 # The card is up on Bob's client; the item has not loaded yet, so Need is still being checked.
 [[steps]]

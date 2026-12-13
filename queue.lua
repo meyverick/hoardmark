@@ -30,9 +30,11 @@ local function frozen()
 end
 
 -- Run state: the queue is STOPPED (editable) until the ML starts, RUNNING while a draw is
--- open or the chain auto-advances, ENDED when the last draw seals with nothing left. The state
--- is transient: every fresh load starts STOPPED and the ML restarts by pressing Start.
-local RUN_STATES = { STOPPED = true, RUNNING = true, ENDED = true }
+-- open or the chain auto-advances, WAITING_COMBAT while combat auto-resume is armed (the
+-- interrupted item sits at the front), ENDED when the last draw seals with nothing left. The
+-- state is transient: every fresh load starts STOPPED and the ML restarts by pressing Start.
+local RUN_STATES = { STOPPED = true, RUNNING = true, WAITING_COMBAT = true, ENDED = true }
+queue.WAITING_COMBAT = "WAITING_COMBAT"
 local runState = "STOPPED"
 
 function queue.runState()

@@ -33,7 +33,8 @@ tickets.lua
 logs.lua
 mutations.lua
 mutwire.lua
-data/items.lua
+itemcatalog.lua
+data/items_1.lua
 templates.lua
 importexport.lua
 backups.lua
@@ -62,6 +63,9 @@ recovery.lua
 sound.lua
 settings.lua
 actions.lua
+handoff.lua
+trade.lua
+handoff_view.lua
 standings_rows.lua
 toolwindow_rail.lua
 toolwindow.lua

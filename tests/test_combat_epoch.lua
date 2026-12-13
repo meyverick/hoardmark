@@ -46,24 +46,78 @@ for _, name in ipairs({ "Me", "Bob" }) do
 	end)
 end
 
--- Combat with an open host draw cancels it unsealed instead of freezing: the item re-queues
--- at head, the queue stops, and the ML restarts via Start once all clear.
+-- Combat with an open host draw cancels it unsealed instead of freezing: the item returns
+-- to the front and the queue waits on combat; clearing combat auto-restarts it fresh at 60s
+-- (combat_auto_resumes_fresh_60s below), unless the ML stopped auto-resume.
 local d = startDraw(world)
 S.combatNames = { Cat = true }
 world.advance(1)
 local ns = world.as("Me")
 check("combat cancels the open draw", ns.draw.current == nil and ns.queue.count() == 1)
-check("queue stopped", ns.queue.runState() == "STOPPED")
-check("cancel names combat", S.announced[#S.announced].text:find("combat", 1, true) ~= nil)
+check("queue waits on combat", ns.queue.runState() == "WAITING_COMBAT")
+check(
+	"cancel names the combat pause",
+	S.announced[#S.announced].text:find("Draw paused for combat; will restart at 60s when combat clears", 1, true)
+		~= nil
+)
 check("peers cleared on CANCEL", world.as("Bob").draw.current == nil)
 ns = world.as("Me")
 check("start locked while in combat", select(2, ns.drawhost.startQueue()):find("waiting on combat", 1, true) ~= nil)
+world.advance(2)
+check("no draw opens while combat lasts", world.as("Me").draw.current == nil)
 S.combatNames = {}
+world.advance(1)
 ns = world.as("Me")
-check("restart works once clear", ns.drawhost.startQueue() ~= nil)
+check(
+	"combat_auto_resumes_fresh_60s: front item restarts at a fresh 60 seconds once combat clears",
+	ns.draw.current ~= nil
+		and ns.draw.current.itemId == d.itemId
+		and ns.draw.current.duration == 60
+		and ns.draw.current.remaining > 58
+		and ns.queue.runState() == "RUNNING"
+)
 world.flush()
 world.advance(1)
 check("restart reopens for peers", world.as("Bob").draw.current ~= nil)
+
+-- Manual Stop prevents auto-resume: stopAutoResume drops WAITING_COMBAT to STOPPED, the
+-- `/hoardmark stop` verb does the same in combat, and clearing combat then starts nothing.
+do
+	local sw = group({ "Me", "Bob", "Cat" }, { Me = "WARRIOR", Bob = "MAGE", Cat = "PRIEST" })
+	S.combatNames, S.offlineNames = {}, {}
+	startDraw(sw)
+	S.combatNames = { Cat = true }
+	sw.advance(1)
+	local sns = sw.as("Me")
+	check("waiting again for the manual-stop check", sns.queue.runState() == "WAITING_COMBAT")
+	check(
+		"manual_stop_cancels_auto_resume: stopAutoResume drops WAITING_COMBAT to STOPPED",
+		sns.drawhost.stopAutoResume() == true and sns.queue.runState() == "STOPPED" and sns.queue.count() == 1
+	)
+	check("stopAutoResume is a no-op once stopped", sns.drawhost.stopAutoResume() == false)
+	S.combatNames = {}
+	sw.advance(2)
+	sns = sw.as("Me")
+	check("nothing auto-starts after a manual stop", sns.draw.current == nil and sns.queue.runState() == "STOPPED")
+	-- The slash verb stops a fresh wait as well, while combat is still running.
+	check("manual restart works after a stop", sns.drawhost.startQueue() ~= nil)
+	sw.flush()
+	sw.advance(1)
+	S.combatNames = { Bob = true }
+	sw.advance(1)
+	sns = sw.as("Me")
+	check("waiting again for the slash stop check", sns.queue.runState() == "WAITING_COMBAT")
+	S.chat = {}
+	sw.byName.Me.slash("stop")
+	check(
+		"manual_stop_cancels_auto_resume: /hoardmark stop stops auto-resume in combat",
+		sns.queue.runState() == "STOPPED" and S.chat[#S.chat]:find("auto-resume stopped", 1, true) ~= nil
+	)
+	S.combatNames = {}
+	sw.advance(2)
+	sns = sw.as("Me")
+	check("slash stop also prevents the restart", sns.draw.current == nil and sns.queue.count() == 1)
+end
 
 -- Sealed combat reads neither freeze nor error.
 S.sealedCombat = true

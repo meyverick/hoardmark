@@ -1,0 +1,580 @@
+# Create PadNav parity: an exhaustive controller walk reaches every roll-list row and remove
+# button, the Add/Up/Down/Clear toolbar, every right-pane filter control, and Validate & Roll
+# (delta verifier create-padnav-parity). The press sequence is the spatial walk PadNav itself
+# chooses from the row-1 start; snapshots land on each named region.
+#   wow-ui-sim run sim/scenarios/create-padnav.toml --addon sim/SimShim --out <dir> --fail-on-error
+format_version = 1
+seed = 20261127
+start_epoch = 1794918600
+resolution = [1920, 1080]
+
+[class_specs]
+WARRIOR = ["Arms", "Fury", "Protection"]
+MAGE = ["Arcane", "Fire", "Frost"]
+
+[group]
+kind = "raid"
+leader = "Host"
+loot_method = "master"
+master_looter = "Host"
+
+[[clients]]
+name = "Host"
+class = "WARRIOR"
+kind = "user"
+controller = true
+addons = ["SimShim", "Hoardmark"]
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients.items]]
+id = 18803
+name = "Second Test Blade"
+quality = "rare"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients.items]]
+id = 17001
+name = "Third Test Blade"
+quality = "rare"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[steps]]
+action = "advance"
+seconds = 3.5
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019 18803 17001"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+# Step in (focus lands on the header card), step LEFT onto the first roll-list row,
+# then walk the planner-verified spatial sequence (41 presses) through every Create control.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "pad-start"
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDLEFT"
+
+[[steps]]
+action = "advance"
+seconds = 0.4
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "pad-warriorstep"
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDLEFT"
+
+[[steps]]
+action = "advance"
+seconds = 0.4
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "pad-row1"
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDUP"
+
+[[steps]]
+action = "advance"
+seconds = 0.4
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "pad-row2step"
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDUP"
+
+[[steps]]
+action = "advance"
+seconds = 0.4
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "pad-row1start"
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDRIGHT"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "pad-remove1"
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDRIGHT"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "pad-warrior"
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PAD1"
+
+[[steps]]
+action = "advance"
+seconds = 0.6
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDLEFT"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "pad-row3"
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDDOWN"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "pad-down"
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDLEFT"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "pad-add"
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDLEFT"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDRIGHT"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDRIGHT"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDRIGHT"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDRIGHT"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "pad-tailoring"
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDDOWN"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "pad-validate"
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDLEFT"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "pad-clearlate"
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDUP"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDRIGHT"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "pad-remove3late"
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDDOWN"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "pad-shaman"
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDRIGHT"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "pad-remove3"
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDRIGHT"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDDOWN"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDDOWN"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDDOWN"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDLEFT"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDDOWN"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDLEFT"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDUP"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDUP"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDRIGHT"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDUP"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDLEFT"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDLEFT"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDUP"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "pad-row2"
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PAD1"
+
+[[steps]]
+action = "advance"
+seconds = 0.6
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDRIGHT"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "pad-remove3b"
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDRIGHT"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDRIGHT"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDRIGHT"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDLEFT"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDLEFT"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDLEFT"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDDOWN"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDLEFT"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "pad-up"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "pad-final"
+
+
+[lint]
+allow_file = "lint-allow.toml"

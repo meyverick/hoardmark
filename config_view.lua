@@ -5,7 +5,7 @@
 local ns = _G.Hoardmark
 local UIStyle = ns.UIStyle
 
-local view = { selected = nil, split = true, ROWS = 8, toast = 0 }
+local view = { selected = nil, split = true, ROWS = 8, toast = 0, query = "", _pendingIds = {} }
 ns.configView = view
 
 local function itemId(link)
@@ -70,16 +70,107 @@ local function facts(id, link)
 	return { name = source.name, quality = source.quality }
 end
 
-function view.entries()
+local function activeEntries()
 	local active = {}
-	for _, entry in ipairs(ns.lootintake.list) do
+	for _, entry in ipairs(ns.lootintake.list or {}) do
 		active[#active + 1] = entry
 	end
-	local create = ns.createView.socketed
-	if create then
-		active[#active + 1] = create
+	if ns.createView and ns.createView.socketed then
+		active[#active + 1] = ns.createView.socketed
 	end
-	return view.buildEntries(ns.items, ns.templates.all(), active, facts)
+	if ns.queue then
+		for _, entry in ipairs(ns.queue.list()) do
+			active[#active + 1] = entry
+		end
+	end
+	return active
+end
+
+view.activeEntries = activeEntries
+
+-- Filter saved overrides (first), active loot/queue items, and up to 100 catalog matches by
+-- case-insensitive name substring or numeric-id prefix. An empty query is the plain list.
+function view.filterEntries(query)
+	local savedAll = ns.templates.all()
+	if not query or query == "" then
+		return view.buildEntries(ns.items, savedAll, activeEntries(), facts)
+	end
+	local needle = query:lower()
+	local numeric = query:match("^%d+$") ~= nil
+	local function matches(id, name)
+		if name and name:lower():find(needle, 1, true) then
+			return true
+		end
+		return numeric and tostring(id):sub(1, #query) == query
+	end
+	local saved = {}
+	for id in pairs(savedAll) do
+		if matches(id, facts(id).name) then
+			saved[id] = savedAll[id]
+		end
+	end
+	local active = {}
+	for _, entry in ipairs(activeEntries()) do
+		local id = entry.itemId or itemId(entry.link)
+		if id and matches(id, facts(id, entry.link).name or entry.name) then
+			active[#active + 1] = entry
+		end
+	end
+	local catalog = {}
+	for _, entry in ipairs(ns.itemCatalog.search(query, 100)) do
+		catalog[#catalog + 1] = { id = entry.id }
+	end
+	return view.buildEntries(catalog, saved, active, facts)
+end
+
+function view.entries()
+	return view.filterEntries(view.query)
+end
+
+-- A pure numeric query with no known item requests its data from the client once; the arrival
+-- handler below then selects it. Already-known ids (catalog, saved, active) never request.
+function view.maybeRequestId(query)
+	if type(query) ~= "string" or not query:match("^%d+$") then
+		return nil
+	end
+	local id = tonumber(query)
+	if not id or view._pendingIds[id] then
+		return id
+	end
+	if ns.itemCatalog.get(id) or ns.templates.get(id) then
+		return id
+	end
+	for _, entry in ipairs(activeEntries()) do
+		if (entry.itemId or itemId(entry.link)) == id then
+			return id
+		end
+	end
+	local citem = _G.C_Item
+	if citem and type(citem.RequestLoadItemDataByID) == "function" then
+		if type(citem.DoesItemExistByID) ~= "function" or citem.DoesItemExistByID(id) ~= false then
+			view._pendingIds[id] = true
+			citem.RequestLoadItemDataByID(id)
+		end
+	end
+	return id
+end
+
+function view.onItemInfo(id, success)
+	if success == false then
+		return
+	end
+	id = tonumber(id)
+	if not id or not view._pendingIds[id] then
+		return
+	end
+	view._pendingIds[id] = nil
+	view.selectById(id)
+end
+
+function view.setQuery(text)
+	view.query = text or ""
+	view.maybeRequestId(view.query)
+	view.refresh()
 end
 
 local function say(text)
@@ -100,6 +191,18 @@ local function syncHeaderAndButtons(page)
 	page.tags:SetEditable(sel ~= nil and not locked)
 	page.save:SetEnabled(sel ~= nil and not locked)
 	page.forget:SetEnabled(sel ~= nil and isSaved and not locked)
+end
+
+function view.selectById(id, link)
+	id = tonumber(id)
+	if not id then
+		return nil
+	end
+	local info = facts(id, link)
+	local entry = { itemId = id, link = link or ("item:" .. id), name = info.name, quality = info.quality }
+	view.select(entry)
+	view.refresh()
+	return entry
 end
 
 function view.select(entry)
@@ -168,6 +271,9 @@ local function layoutConfig(page)
 end
 
 function view.build(page)
+	if view.installLinkHook then
+		view.installLinkHook()
+	end
 	view.page = page
 	local left, right = ns.tool.createSplitPanes(page, ns.tool.window)
 	page.leftPane, page.rightPane = left, right
@@ -175,6 +281,29 @@ function view.build(page)
 	page.count = UIStyle.Text(left, "small", "LEFT")
 	page.count:SetTextColor(UIStyle.Color("dim"))
 	page.count:SetPoint("TOPLEFT", left, "TOPLEFT", 10, -10)
+	-- keyboard-task: item name, item ID, or Shift-clicked item link
+	page.search = UIStyle.CreateSearchBox(left, 266, {
+		placeholder = "Search name or Item ID...",
+		onSearch = function(text)
+			view.setQuery(text)
+		end,
+	})
+	local clearBtn = page.search.clearButton
+	if type(clearBtn) == "table" and clearBtn.SetSize then
+		clearBtn:SetSize(20, 20)
+	end
+	-- The template's XML TextInsets (left 16, right 20) clear the search icon and clear button;
+	-- set them explicitly so typed text never slides under the icon.
+	if page.search.SetTextInsets then
+		page.search:SetTextInsets(16, 24, 0, 0)
+	end
+	page.search:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -30)
+	page.search:SetPoint("TOPRIGHT", left, "TOPRIGHT", -8, -30)
+	page.search:HookScript("OnGamePadButtonDown", function(self, key)
+		if key == "PAD2" then
+			self:ClearFocus()
+		end
+	end)
 	page.itemList = UIStyle.CreateScrollList(left, {
 		rowHeight = 30,
 		spacing = 4,
@@ -193,7 +322,7 @@ function view.build(page)
 			end
 		end,
 	})
-	page.itemList:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -26)
+	page.itemList:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -58)
 	page.itemList:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -8, 8)
 	page.empty = UIStyle.Text(page.itemList, "small", "CENTER")
 	page.empty:SetTextColor(UIStyle.Color("dim"))
@@ -227,6 +356,9 @@ function view.build(page)
 	layoutConfig(page)
 
 	local function receive()
+		if UIStyle.Locked() then
+			return
+		end
 		local link = ns.lootintake.cursorItem()
 		local id = itemId(link)
 		if id then
@@ -262,6 +394,9 @@ function view.refresh()
 	local entries = view.entries()
 	page.itemList:SetItems(entries, true)
 	page.empty:SetShown(#entries == 0)
+	page.empty:SetText(
+		view.query and view.query ~= "" and "No matching items." or "No saved items yet. Pick one from the loot window."
+	)
 	page.count:SetText(view.savedCountText(ns.templates.count()))
 	syncHeaderAndButtons(page)
 	if ns.toolfocus then
@@ -269,4 +404,47 @@ function view.refresh()
 	end
 end
 
+-- Shift-click capture: while Config is shown out of combat, a Shift-clicked chat item link
+-- selects that item instead of inserting it. Guarded hooksecurefunc on ChatFrameUtil.InsertLink
+-- (ChatEdit_InsertLink fallback only when present); installing is idempotent and retried on build.
+local function installLinkHook()
+	if view._linkHooked then
+		return
+	end
+	local function handler(link)
+		local page = view.page
+		if not page or not page:IsShown() then
+			return
+		end
+		if not (ns.tool and ns.tool.window and ns.tool.window:IsShown() and ns.tool.active == "config") then
+			return
+		end
+		if UIStyle.Locked() then
+			return
+		end
+		local id = type(link) == "string" and tonumber(link:match("item:(%d+)")) or nil
+		if id then
+			view.selectById(id, link)
+		end
+	end
+	local chatUtil = _G.ChatFrameUtil
+	if _G.hooksecurefunc and chatUtil and chatUtil.InsertLink then
+		hooksecurefunc(chatUtil, "InsertLink", handler)
+		view._linkHooked = true
+	elseif _G.ChatEdit_InsertLink then
+		local original = _G.ChatEdit_InsertLink
+		_G.ChatEdit_InsertLink = function(link, ...)
+			handler(link)
+			return original(link, ...)
+		end
+		view._linkHooked = true
+	end
+end
+
+view.installLinkHook = installLinkHook
+installLinkHook()
+
 ns.tool.register("config", view)
+ns.on("GET_ITEM_INFO_RECEIVED", function(id, success)
+	view.onItemInfo(id, success)
+end)

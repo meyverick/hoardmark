@@ -97,11 +97,6 @@ text = "/simloot 19019"
 action = "advance"
 seconds = 0.5
 
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.create.lootList.row1"
-
 # The Master Looter limits the item to Mages: Need and Greed then close for everyone else.
 [[steps]]
 action = "click"
@@ -113,12 +108,6 @@ action = "snapshot"
 client = "Host"
 name = "socketed"
 
-# Staged socket blocks Start: queue the socketed item first, then start the queue.
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.create.enqueue"
-
 [[steps]]
 action = "advance"
 seconds = 0.3
@@ -126,7 +115,7 @@ seconds = 0.3
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.create.start"
+path = "HoardmarkTool.create.validate"
 
 [[steps]]
 action = "advance"
@@ -322,23 +311,13 @@ action = "advance"
 seconds = 0.5
 
 [[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.create.lootList.row1"
-
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.create.enqueue"
-
-[[steps]]
 action = "advance"
 seconds = 0.3
 
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.create.start"
+path = "HoardmarkTool.create.validate"
 
 [[steps]]
 action = "advance"

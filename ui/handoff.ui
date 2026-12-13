@@ -1,0 +1,28 @@
+<Frame id="HoardmarkHandoff" width="360" height="220" template="plain" layout="column" padding="12" gap="8" frame-strata="DIALOG">
+  <Frame id="titleStrip" width="336" height="28" layout="row" justify="space-between" align="center">
+    <FontString id="title" text="Pending Handoffs (2)" font-size="13" text-align="left" width="290" height="20" />
+    <Button id="close" width="28" height="28" template="close" />
+  </Frame>
+  <Frame id="handoffList" width="344" height="164" layout="column" gap="4">
+    <Frame id="row1" width="344" height="40" layout="row" gap="6" align="center">
+      <Frame id="itemSocket" width="20" height="20" template="inset" />
+      <Frame id="itemTexts" width="150" height="40" layout="column" gap="2">
+        <FontString id="itemName" text="Thunderfury, Blessed Blade..." font-size="11" text-align="left" width="150" height="16" />
+        <FontString id="itemSub" text="Alice - Need (42 IP)" font-size="11" text-align="left" width="150" height="16" />
+      </Frame>
+      <Button id="slot1" text="Slot" width="52" height="22" template="button" />
+      <Button id="done1" text="Done" width="52" height="22" template="button" />
+      <Button id="void1" text="Void" width="52" height="22" template="button" />
+    </Frame>
+    <Frame id="row2" width="344" height="40" layout="row" gap="6" align="center">
+      <Frame id="itemSocket" width="20" height="20" template="inset" />
+      <Frame id="itemTexts" width="150" height="40" layout="column" gap="2">
+        <FontString id="itemName" text="Second Test Blade" font-size="11" text-align="left" width="150" height="16" />
+        <FontString id="itemSub" text="Bob - Greed (0 IP)" font-size="11" text-align="left" width="150" height="16" />
+      </Frame>
+      <Button id="slot2" text="Slot" width="52" height="22" template="button" />
+      <Button id="done2" text="Done" width="52" height="22" template="button" />
+      <Button id="void2" text="Void" width="52" height="22" template="button" />
+    </Frame>
+  </Frame>
+</Frame>

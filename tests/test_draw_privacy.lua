@@ -115,7 +115,8 @@ do
 	)
 end
 
--- Leaver mid-draw cancels unsealed, re-queues head, and stops.
+-- Leaver mid-draw prunes like a disconnect: the draw stays open for the remaining
+-- online respondents (only losing every online respondent keeps the cancel).
 local world = group({ "Me", "Bob", "Cat" }, { Me = "WARRIOR", Bob = "MAGE", Cat = "PRIEST" })
 S.combatNames, S.offlineNames = {}, {}
 stageAndStart(world, CHEST)
@@ -133,31 +134,61 @@ world.flush()
 world.advance(1)
 local ns = world.as("Me")
 check(
-	"leave cancels the open draw and requeues",
-	ns.draw.current == nil and ns.queue.count() == 1 and ns.queue.runState() == "STOPPED"
+	"leaver pruned without cancelling the open draw",
+	ns.draw.current ~= nil and ns.queue.count() == 0 and ns.queue.runState() == "RUNNING"
 )
-check("peers cleared on CANCEL", world.as("Bob").draw.current == nil)
+check("leaver leaves the respondent set", ns.draw.respondents["Cat-Realm"] == nil and not (function()
+	for _, name in ipairs(ns.draw.respondentNames()) do
+		if name == "Cat-Realm" then
+			return true
+		end
+	end
+	return false
+end)())
+check("remaining peer keeps the open draw", world.as("Bob").draw.current ~= nil)
 
--- Offline mid-draw cancels; combat mid-draw cancels.
+-- Offline mid-draw prunes without cancelling; combat mid-draw cancels to WAITING_COMBAT.
 world = group({ "Me", "Bob", "Cat" }, { Me = "WARRIOR", Bob = "MAGE", Cat = "PRIEST" })
 S.combatNames, S.offlineNames = {}, {}
-stageAndStart(world, CHEST)
+local _, offlineDraw = stageAndStart(world, CHEST)
+world.as("Bob").peerstate.declare("N")
+world.flush()
 S.offlineNames = { Bob = true }
 world.fire("Me", "GROUP_ROSTER_UPDATE")
 world.flush()
 world.advance(1)
 ns = world.as("Me")
-check("offline cancels open draw", ns.draw.current == nil and ns.queue.count() == 1)
-check("start locked while offline", select(2, ns.drawhost.startQueue()):find("waiting on offline", 1, true) ~= nil)
-S.offlineNames = {}
-check("restart works once all connected", ns.drawhost.startQueue() ~= nil)
+check(
+	"offline pruned without cancelling open draw",
+	ns.draw.current ~= nil and ns.draw.current.id == offlineDraw.id and ns.queue.count() == 0
+)
+check(
+	"disconnected respondent and tally pruned",
+	ns.draw.respondents["Bob-Realm"] == nil and ns.draw.current.tally["Bob-Realm"] == nil
+)
+check("no offline waiting message on start refusal", select(2, ns.drawhost.startQueue()) == "a draw is already open")
+-- Expiry seals the pruned draw; a fresh start then ignores the still-offline member.
+world.advance(61)
+ns = world.as("Me")
+check("pruned draw seals on expiry", ns.draw.current == nil)
+ns.queue.add(assert(ns.lootintake.stage(CHEST, { specs = {}, professions = {} }, "")))
+check("start ignores the offline member", ns.drawhost.startQueue() ~= nil and ns.draw.current ~= nil)
 world.flush()
 world.advance(1)
+S.offlineNames = {}
 S.combatNames = { Cat = true }
 world.advance(1)
 ns = world.as("Me")
-check("combat cancels open draw", ns.draw.current == nil and ns.queue.count() == 1)
+check(
+	"combat cancels open draw into waiting",
+	ns.draw.current == nil and ns.queue.count() == 1 and ns.queue.runState() == "WAITING_COMBAT"
+)
 check("start locked while in combat", select(2, ns.drawhost.startQueue()):find("waiting on combat", 1, true) ~= nil)
+S.combatNames = {}
+world.advance(1)
+ns = world.as("Me")
+check("combat clear auto-restarts the draw", ns.draw.current ~= nil and ns.queue.runState() == "RUNNING")
+world.flush()
 S.combatNames = {}
 
 -- Host hold: unreadable or sealed roster class is held until readable or dropped at lock.

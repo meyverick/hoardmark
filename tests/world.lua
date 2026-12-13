@@ -57,6 +57,30 @@ return function(S)
 			S.trial = client.trial == true
 			S.sender = client.name .. "-Realm"
 			S.secretClass = client.secretClass
+			-- Per-client loot fixtures (only clients a test sets them on are specialised;
+			-- untouched clients keep the shared S.loot* globals historical tests rely on).
+			if client.loot ~= nil then
+				S.loot = client.loot
+			end
+			if client.lootQualities ~= nil then
+				S.lootQualities = client.lootQualities
+			end
+			if client.lootSources ~= nil then
+				S.lootSources = client.lootSources
+			end
+			if client.lootThreshold ~= nil then
+				S.lootThreshold = client.lootThreshold
+			end
+			if client.lootSourceAvailable ~= nil then
+				S.lootSourceAvailable = client.lootSourceAvailable
+			end
+			if client.offlineNames ~= nil then
+				S.offlineNames = client.offlineNames
+			end
+			-- Trade partner fixture: name (or sealed value) read as the NPC unit.
+			if client.tradePartner ~= nil then
+				S.members.NPC = client.tradePartner
+			end
 		end
 
 		for _, name in ipairs(names) do

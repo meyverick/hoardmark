@@ -15,7 +15,7 @@ spec queries (`C_SpecializationInfo`, `GetSpecializationInfoForClassID`), and th
 queries come from the simulator, answering from the per-client `spec`, `professions`, `known_spells`, and
 `collected` fields, the item `collectible` kind, and the scenario `class_specs` table. Also closed: `IsInGuild`
 and `GetGuildInfo` now come from the simulator (answering guildless as a named approximation below; `GetGuildInfo`
-stand-in removed from `shim.lua`). The new `ui-layout.toml` and `ui-layout-nospec.toml` scenarios declare `class_specs` (including the class-named entry case), carrying no new shim data.
+stand-in removed from `shim.lua`). The new `ui-layout.toml` and `ui-layout-nospec.toml` scenarios declare `class_specs` (including the class-named entry case), carrying no new shim data. Also closed: the loot window reads (`GetNumLootItems`, `GetLootSlotLink`, `GetLootSlotInfo`, `GetLootSlotType`, `GetLootSourceInfo`, `GetLootThreshold`, `LOOT_OPENED`/`LOOT_CLOSED`) now come from the simulator's per-client loot state; `/simloot` only drives it through the `WowUiSim` controls and the shim stand-ins are deleted.
 
 ## Approximations (class C)
 
@@ -33,11 +33,10 @@ stand-in removed from `shim.lua`). The new `ui-layout.toml` and `ui-layout-nospe
 
 | Area | Gap | Class | Next step |
 | --- | --- | --- | --- |
-| Items | `C_Item.GetItemInfo` dummies, `C_Item.GetItemInventoryTypeByID`, `C_Item.GetItemIconByID`, `C_Item.GetItemInfoInstant` stat overrides, `GET_ITEM_INFO_RECEIVED` | B | extend the item fixtures (a new fixture field is a contract change: propose it) |
+| Items | `C_Item.GetItemInfo` dummies, `C_Item.GetItemInfoInstant` stat overrides, `GET_ITEM_INFO_RECEIVED` | B | extend the item fixtures (a new fixture field is a contract change: propose it) |
 | Chat | `INSTANCE_CHAT`, `IsInGroup(category)` arguments | A | implement in the simulator, delete the `IsInGroup` stand-in |
 | Codec | `C_EncodingUtil` | A | implement in the simulator, delete the shim table |
 | Professions | `C_SkillInfo`, `C_TradeSkillUI.GetProfessionSkillLineID`, `SKILL_LINES_CHANGED` | B | derive from the client's declared professions (`GetProfessions` and `GetProfessionInfo` now come from the simulator) |
-| Loot window | `GetNumLootItems`, `GetLootSlotLink`, `LOOT_OPENED`, `LOOT_CLOSED` | B | loot fixtures (contract change: propose); `/simloot` stays as a test control |
 | Combat state | `UnitAffectingCombat`, `InCombatLockdown` state, `PLAYER_REGEN_*` | B | derive from scenario state; `/simcombat` stays as a test control |
 | Identity | `GetRaidRosterInfo`, `UnitIsConnected`, `UnitGroupRolesAssigned`, `UnitFactionGroup`, `IsTrialAccount`, `IsVeteranTrialAccount` | B | derive from the roster and client spec |
 | Loot method events | `PARTY_LOOT_METHOD_CHANGED`, `ADDON_RESTRICTION_STATE_CHANGED` | B | dispatch from the scenario |

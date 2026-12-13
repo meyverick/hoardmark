@@ -93,3 +93,13 @@ function actions.start()
 	end
 	return ns.drawhost.startQueue()
 end
+
+-- Stop combat auto-resume (the Create Stop action and `/hoardmark stop`). Deliberately not
+-- combat-gated: WAITING_COMBAT only exists while combat interrupted a draw. Returns true
+-- only when WAITING_COMBAT actually dropped to STOPPED.
+function actions.stop()
+	if not ns.canHost() then
+		return false, "only the Master Looter can do that"
+	end
+	return ns.drawhost.stopAutoResume()
+end

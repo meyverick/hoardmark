@@ -1,4 +1,5 @@
-# Start button fit: the Start button across queue counts 0, 1, 9 and 12 (issue #9).
+# Validate & Roll label fit: the primary button across roll counts 0, 1, 9 and 12. Each
+# /simloot call is a fresh corpse staging one more distinct drop into the roll list.
 #   wow-ui-sim run sim/scenarios/start-button.toml --addon sim/SimShim --out <dir> --fail-on-error
 format_version = 1
 seed = 20261116
@@ -31,6 +32,76 @@ quality = "rare"
 icon = "Interface\\Icons\\INV_Sword_39"
 tooltip = ["Binds when picked up", "One-Hand Sword"]
 
+[[clients.items]]
+id = 17001
+name = "Test Blade 17001"
+quality = "rare"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients.items]]
+id = 17002
+name = "Test Blade 17002"
+quality = "rare"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients.items]]
+id = 17003
+name = "Test Blade 17003"
+quality = "rare"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients.items]]
+id = 17004
+name = "Test Blade 17004"
+quality = "rare"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients.items]]
+id = 17005
+name = "Test Blade 17005"
+quality = "rare"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients.items]]
+id = 17006
+name = "Test Blade 17006"
+quality = "rare"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients.items]]
+id = 17007
+name = "Test Blade 17007"
+quality = "rare"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients.items]]
+id = 17008
+name = "Test Blade 17008"
+quality = "rare"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients.items]]
+id = 17009
+name = "Test Blade 17009"
+quality = "rare"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients.items]]
+id = 17010
+name = "Test Blade 17010"
+quality = "rare"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
 [[steps]]
 action = "advance"
 seconds = 3.0
@@ -41,11 +112,6 @@ client = "Host"
 text = "/hoardmark"
 
 [[steps]]
-action = "slash"
-client = "Host"
-text = "/simloot 19019"
-
-[[steps]]
 action = "click"
 client = "Host"
 path = "HoardmarkTool.body.leftBox.nav.create"
@@ -53,43 +119,6 @@ path = "HoardmarkTool.body.leftBox.nav.create"
 [[steps]]
 action = "advance"
 seconds = 0.5
-
-# Force repeated refreshes with nothing queued: open and close loot twice.
-[[steps]]
-action = "slash"
-client = "Host"
-text = "/simloot"
-
-[[steps]]
-action = "advance"
-seconds = 0.2
-
-[[steps]]
-action = "slash"
-client = "Host"
-text = "/simloot 19019"
-
-[[steps]]
-action = "advance"
-seconds = 0.2
-
-[[steps]]
-action = "slash"
-client = "Host"
-text = "/simloot"
-
-[[steps]]
-action = "advance"
-seconds = 0.2
-
-[[steps]]
-action = "slash"
-client = "Host"
-text = "/simloot 19019"
-
-[[steps]]
-action = "advance"
-seconds = 0.2
 
 [[steps]]
 action = "snapshot"
@@ -101,18 +130,27 @@ annotate = true
 backdrops = ["black", "white"]
 
 [[steps]]
-action = "click"
+action = "snapshot"
 client = "Host"
-path = "HoardmarkTool.create.lootList.row1"
+name = "create-empty-validate-disabled"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+annotate = false
+backdrops = ["black", "white"]
 
 [[steps]]
-action = "click"
+action = "snapshot"
 client = "Host"
-path = "HoardmarkTool.create.enqueue"
+name = "primary-disabled-no-accent"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+annotate = false
+backdrops = ["black", "white"]
 
 [[steps]]
-action = "advance"
-seconds = 0.2
+action = "slash"
+client = "Host"
+text = "/simloot 19019"
 
 [[steps]]
 action = "advance"
@@ -128,116 +166,72 @@ annotate = true
 backdrops = ["black", "white"]
 
 [[steps]]
-action = "click"
+action = "slash"
 client = "Host"
-path = "HoardmarkTool.create.lootList.row1"
-
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.create.enqueue"
+text = "/simloot 18803"
 
 [[steps]]
 action = "advance"
-seconds = 0.2
+seconds = 0.3
 
 [[steps]]
-action = "click"
+action = "slash"
 client = "Host"
-path = "HoardmarkTool.create.lootList.row1"
-
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.create.enqueue"
+text = "/simloot 17001"
 
 [[steps]]
 action = "advance"
-seconds = 0.2
+seconds = 0.3
 
 [[steps]]
-action = "click"
+action = "slash"
 client = "Host"
-path = "HoardmarkTool.create.lootList.row1"
-
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.create.enqueue"
+text = "/simloot 17002"
 
 [[steps]]
 action = "advance"
-seconds = 0.2
+seconds = 0.3
 
 [[steps]]
-action = "click"
+action = "slash"
 client = "Host"
-path = "HoardmarkTool.create.lootList.row1"
-
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.create.enqueue"
+text = "/simloot 17003"
 
 [[steps]]
 action = "advance"
-seconds = 0.2
+seconds = 0.3
 
 [[steps]]
-action = "click"
+action = "slash"
 client = "Host"
-path = "HoardmarkTool.create.lootList.row1"
-
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.create.enqueue"
+text = "/simloot 17004"
 
 [[steps]]
 action = "advance"
-seconds = 0.2
+seconds = 0.3
 
 [[steps]]
-action = "click"
+action = "slash"
 client = "Host"
-path = "HoardmarkTool.create.lootList.row1"
-
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.create.enqueue"
+text = "/simloot 17005"
 
 [[steps]]
 action = "advance"
-seconds = 0.2
+seconds = 0.3
 
 [[steps]]
-action = "click"
+action = "slash"
 client = "Host"
-path = "HoardmarkTool.create.lootList.row1"
-
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.create.enqueue"
+text = "/simloot 17006"
 
 [[steps]]
 action = "advance"
-seconds = 0.2
+seconds = 0.3
 
 [[steps]]
-action = "click"
+action = "slash"
 client = "Host"
-path = "HoardmarkTool.create.lootList.row1"
-
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.create.enqueue"
-
-[[steps]]
-action = "advance"
-seconds = 0.2
+text = "/simloot 17007"
 
 [[steps]]
 action = "advance"
@@ -253,46 +247,27 @@ annotate = true
 backdrops = ["black", "white"]
 
 [[steps]]
-action = "click"
+action = "slash"
 client = "Host"
-path = "HoardmarkTool.create.lootList.row1"
-
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.create.enqueue"
+text = "/simloot 17008"
 
 [[steps]]
 action = "advance"
-seconds = 0.2
+seconds = 0.3
 
 [[steps]]
-action = "click"
+action = "slash"
 client = "Host"
-path = "HoardmarkTool.create.lootList.row1"
-
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.create.enqueue"
+text = "/simloot 17009"
 
 [[steps]]
 action = "advance"
-seconds = 0.2
+seconds = 0.3
 
 [[steps]]
-action = "click"
+action = "slash"
 client = "Host"
-path = "HoardmarkTool.create.lootList.row1"
-
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.create.enqueue"
-
-[[steps]]
-action = "advance"
-seconds = 0.2
+text = "/simloot 17010"
 
 [[steps]]
 action = "advance"
@@ -302,6 +277,24 @@ seconds = 0.3
 action = "snapshot"
 client = "Host"
 name = "start-12"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+annotate = true
+backdrops = ["black", "white"]
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.clearQueue"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "start-shrunk"
 frame = "HoardmarkTool.create.rightPane"
 zoom = 2
 annotate = true

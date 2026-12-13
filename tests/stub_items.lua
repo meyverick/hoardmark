@@ -2,6 +2,41 @@
 
 return function(S)
 	S.items, S.loot, S.cursor = {}, {}, {}
+	-- Trade fixtures: S.tradeItems[slot]={id,link,name,quality,count}; calls record into
+	-- S.tradeClicks / S.pickups. PickupContainerItem records only (does not move the item).
+	S.tradeItems, S.tradeClicks, S.pickups = {}, {}, {}
+	GetTradePlayerItemInfo = function(slot)
+		local entry = S.tradeItems[slot]
+		if not entry then
+			return nil
+		end
+		local id = entry.id or (entry.link and tonumber(entry.link:match("item:(%d+)")))
+		return entry.name or "Item",
+			entry.texture or "Interface\\Icons\\INV_Misc_QuestionMark",
+			entry.count or 1,
+			entry.quality or 4,
+			nil,
+			false,
+			false,
+			id
+	end
+	GetTradePlayerItemLink = function(slot)
+		local entry = S.tradeItems[slot]
+		if not entry then
+			return nil
+		end
+		if entry.link then
+			return entry.link
+		end
+		if entry.id then
+			return "|Hitem:" .. tostring(entry.id) .. "|h[" .. (entry.name or ("Item " .. tostring(entry.id))) .. "]|h"
+		end
+		return nil
+	end
+	ClickTradeButton = function(slot)
+		S.tradeClicks[#S.tradeClicks + 1] = { slot = slot }
+		return true
+	end
 	S.equipment, S.bags, S.bagSlots, S.unusable, S.dualWield = {}, {}, {}, {}, false
 	-- The player can use every item unless a test sets S.canUse to false or nil-valued "unknown"
 	-- or marks a specific item id in S.unusable.
@@ -82,6 +117,18 @@ return function(S)
 				return 16
 			end
 			return 0
+		end,
+		GetContainerItemID = function(bag, slot)
+			local entry = S.bags[bag] and S.bags[bag][slot]
+			return entry and entry.id or nil
+		end,
+		GetContainerItemLink = function(bag, slot)
+			local entry = S.bags[bag] and S.bags[bag][slot]
+			return entry and itemLocationLink(entry) or nil
+		end,
+		PickupContainerItem = function(bag, slot)
+			S.pickups[#S.pickups + 1] = { bag = bag, slot = slot }
+			return true
 		end,
 		GetContainerItemInfo = function(bag, slot)
 			local entry = S.bags[bag] and S.bags[bag][slot]

@@ -36,6 +36,7 @@ end
 
 Enum = {
 	LootMethod = { Masterlooter = 2 },
+	LootSlotType = { None = 0, Item = 1, Money = 2, Currency = 3 },
 	SendAddonMessageResult = {
 		Success = 0,
 		InvalidPrefix = 1,
@@ -237,6 +238,66 @@ GetNumLootItems = function()
 end
 GetLootSlotLink = function(slot)
 	return S.loot[slot] or nil
+end
+-- Loot threshold/source fixtures: S.lootThreshold (default 1), S.lootQualities[slot],
+-- S.lootTypes[slot], S.lootSources[slot] (string guid), S.lootSourceAvailable=false for nil.
+GetLootThreshold = function()
+	return S.lootThreshold or 1
+end
+GetLootSlotType = function(slot)
+	if S.lootTypes and S.lootTypes[slot] ~= nil then
+		return S.lootTypes[slot]
+	end
+	local link = S.loot[slot]
+	if link then
+		return Enum.LootSlotType.Item
+	end
+	if link == false then
+		return Enum.LootSlotType.Money
+	end
+	return Enum.LootSlotType.None
+end
+GetLootSlotInfo = function(slot)
+	local link = S.loot[slot]
+	if not link then
+		return "Interface\\Icons\\INV_Misc_Coin_01", nil, 1, nil, 0, false, false, nil, false, true
+	end
+	local info = S.items[link]
+	if info == false then
+		info = nil
+	end
+	if info == nil then
+		local id = tonumber(link:match("item:(%d+)"))
+		info = id and S.items[id] or nil
+		if info == false then
+			info = nil
+		end
+	end
+	local quality = (S.lootQualities and S.lootQualities[slot]) or (info and info.quality) or 4
+	local name = (info and info.name) or link:match("%[(.-)%]") or "Test Item"
+	return "Interface\\Icons\\INV_Misc_QuestionMark", name, 1, nil, quality, false, false, nil, true, false
+end
+GetLootSourceInfo = function(slot)
+	if S.lootSourceAvailable == false then
+		return nil
+	end
+	local source = S.lootSources and S.lootSources[slot]
+	if source ~= nil then
+		if type(source) == "table" then
+			return source[1], 1
+		end
+		return source, 1
+	end
+	return "source-slot-" .. slot, 1
+end
+-- Trade completion fixtures: S.tradeCompleteType makes GetGameMessageInfo(that type)
+-- return "ERR_TRADE_COMPLETE"; the global message string matches UI_INFO_MESSAGE text.
+ERR_TRADE_COMPLETE = "Trade complete."
+GetGameMessageInfo = function(errorType)
+	if S.tradeCompleteType ~= nil and errorType == S.tradeCompleteType then
+		return "ERR_TRADE_COMPLETE"
+	end
+	return nil
 end
 GetCursorInfo = function()
 	return S.cursor.kind, S.cursor.id, S.cursor.link

@@ -93,19 +93,8 @@ function host.clearUnits()
 	if #inCombat > 0 then
 		return "waiting on combat: " .. table.concat(inCombat, ", ")
 	end
-	local offline = {}
-	local me = ns.playerName()
-	if me and _G.UnitIsConnected and UnitIsConnected("player") == false then
-		offline[#offline + 1] = me
-	end
-	for _, member in ipairs(ns.roster()) do
-		if member.name ~= me and _G.UnitIsConnected and UnitIsConnected(member.token) == false then
-			offline[#offline + 1] = member.name
-		end
-	end
-	if #offline > 0 then
-		return "waiting on offline: " .. table.concat(offline, ", ")
-	end
+	-- Offline members never block starting: they are excluded from respondent
+	-- counts and quorum instead (draw.respondentNames).
 	return nil
 end
 
@@ -307,6 +296,19 @@ function host.lock()
 		d.remaining = math.max(0, d.remaining)
 		d.record = record
 		broadcast("CLOSE", closeFields)
+		-- IP already charged above; a non-self winner now owes physical delivery tracking.
+		if ns.handoff and ns.handoff.add and not ns.sameCharacter(result.winner, ns.playerName()) then
+			ns.handoff.add({
+				drawId = d.id,
+				link = d.link,
+				itemId = d.itemId,
+				name = d.name,
+				quality = d.quality,
+				winner = result.winner,
+				tier = result.tier,
+				charged = awarded.charged,
+			})
+		end
 		broadcast("VALIDATE", ns.mutwire.validateFields(awarded, d.id, d.link))
 		if ns.announcer then
 			say(ns.announcer.awardLine(d.winner, d.link, TIER_NAME[d.winnerTier], awarded.charged))
@@ -331,11 +333,17 @@ end
 
 function advance()
 	ns.draw.clear()
+	-- Whether the chain had queued items at finish decides what follows: DRAW_FINISHED
+	-- handlers (lootintake.flushBuffer) may fill the queue with preview drops, and those
+	-- must wait for Validate & Roll instead of auto-opening as the next draw.
+	local queuedBefore = ns.queue.count()
 	if ns.dispatch then
 		ns.dispatch("DRAW_FINISHED")
 	end
-	if ns.queue.count() == 0 then
-		ns.queue.setRunState("ENDED")
+	if queuedBefore == 0 then
+		if ns.queue.count() == 0 then
+			ns.queue.setRunState("ENDED")
+		end
 		return
 	end
 	local why = host.clearToStart()
@@ -347,7 +355,7 @@ function advance()
 	host.startQueue()
 end
 
-function host.cancel(cause)
+local function cancelDraw(cause, nextRunState, message)
 	local d = ns.draw.current
 	if not d or not d.host then
 		return nil, "no open draw to cancel"
@@ -367,13 +375,27 @@ function host.cancel(cause)
 	if ns.sync and ns.sync.sendQueue then
 		ns.sync.sendQueue(nil)
 	end
-	say("Draw cancelled (" .. (cause or "interrupted") .. "): " .. d.link .. " re-queued")
+	say(message or ("Draw cancelled (" .. (cause or "interrupted") .. "): " .. d.link .. " re-queued"))
 	ns.draw.clear()
-	ns.queue.setRunState("STOPPED")
+	ns.queue.setRunState(nextRunState)
 	if ns.dispatch then
 		ns.dispatch("DRAW_CANCELLED", d)
 	end
 	return true
+end
+
+function host.cancel(cause)
+	return cancelDraw(cause, "STOPPED")
+end
+
+-- Combat interruption of an open host draw: cancel unsealed, return the item to the front
+-- and arm auto-resume (WAITING_COMBAT) for a fresh 60s restart once combat clears.
+function host.cancelForCombat()
+	local d = ns.draw.current
+	if not d or not d.host or d.phase ~= "open" then
+		return nil, "no open draw to cancel"
+	end
+	return cancelDraw("combat", "WAITING_COMBAT", "Draw paused for combat; will restart at 60s when combat clears")
 end
 
 function host.cancelIfOpen()
@@ -381,9 +403,19 @@ function host.cancelIfOpen()
 	if not d or not d.host or d.phase ~= "open" then
 		return false
 	end
-	local flagged = ns.combat and ns.combat.flagged or {}
-	local cause = #flagged > 0 and ("combat: " .. table.concat(flagged, ", ")) or "combat"
-	host.cancel(cause)
+	return host.cancelForCombat() == true
+end
+
+-- Manual escape from combat auto-resume: WAITING_COMBAT drops to STOPPED so no draw
+-- restarts automatically when combat clears. Returns true only on that transition.
+function host.stopAutoResume()
+	if not ns.canHost() then
+		return false
+	end
+	if ns.queue.runState() ~= "WAITING_COMBAT" then
+		return false
+	end
+	ns.queue.setRunState("STOPPED")
 	return true
 end
 
@@ -392,17 +424,12 @@ function host.checkRoster()
 	if not d or not d.host or d.phase ~= "open" then
 		return
 	end
-	local gone = {}
-	for name in pairs(ns.draw.respondents) do
-		local token = ns.senderToken(name)
-		if not ns.isGroupMember(name) then
-			gone[#gone + 1] = name .. " left"
-		elseif token and _G.UnitIsConnected and UnitIsConnected(token) == false then
-			gone[#gone + 1] = name .. " offline"
-		end
-	end
-	if #gone > 0 then
-		host.cancel(table.concat(gone, ", "))
+	-- Leavers and offline respondents prune without cancelling; remaining online
+	-- respondents finish the draw and quorum recounts over them. Only losing every
+	-- online respondent keeps today's cancel semantics (requeue + DRAW_CANCELLED).
+	ns.draw.pruneLeavers()
+	if #ns.draw.respondentNames() == 0 then
+		host.cancel("no respondents remain")
 	end
 end
 

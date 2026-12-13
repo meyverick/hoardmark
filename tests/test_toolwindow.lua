@@ -197,6 +197,75 @@ local saveTool = ns.settings.windowSave("tool")
 saveTool.point, saveTool.x, saveTool.y = "CENTER", 99, 99
 check("reset placements clears saved positions", ns.settings.resetPlacements() == true and saveTool.point == nil)
 
+-- Paired-button geometry on the real surfaces.
+do
+	ns.tool.open("standings")
+	ns.standingsInspector.arm({ kind = "adjust", target = "Alice-Realm", delta = 1 })
+	local confirm = ns.standingsConfirm
+	check(
+		"standings-apply-cancel-geometry: paired heights match",
+		confirm.apply:GetHeight() == confirm.back:GetHeight() and confirm.apply:GetHeight() >= 20
+	)
+	local gap
+	for i = 1, confirm.back:GetNumPoints() do
+		local pt, rel, _, x = confirm.back:GetPoint(i)
+		if pt == "RIGHT" and rel == confirm.apply then
+			gap = x
+		end
+	end
+	check("standings-apply-cancel-geometry: Cancel sits one gap left of Apply", gap == -6)
+	confirm.cancel()
+	ns.iowindow.open("export")
+	local apply = ns.iowindow.window.apply
+	check("lone-primary-geometry: lone Import plate keeps the shared height", apply:GetHeight() == 22)
+	local agap
+	for i = 1, apply:GetNumPoints() do
+		local pt, rel, _, x = apply:GetPoint(i)
+		if pt == "RIGHT" and rel == ns.iowindow.window.close then
+			agap = x
+		end
+	end
+	check("lone-primary-geometry: Import anchors beside the close plate with one gap", agap == -6)
+	ns.tool.closeSubpage(false)
+end
+
+-- padnav-reaches-all-actions (headless collect): Config search/list/Save/Forget and the
+-- standings rows are in the PadNav spatial collectable set; the exhaustive Create walk and
+-- Handoff walk are covered by create-padnav.toml / handoff-trade.toml in the simulator.
+do
+	local function collectable(obj)
+		for _, o in ipairs(ns.tool.window.padNav:Controls()) do
+			if o == obj then
+				return true
+			end
+		end
+		return false
+	end
+	ns.tool.open("config")
+	local cfg, cpage = ns.configView, ns.configView.page
+	ns.itemCatalog.get(19019) -- lazily decode the shipped catalog so entries exist
+	cfg.refresh()
+	if cpage.itemList.items[1] then
+		cfg.select(cpage.itemList.items[1])
+	end
+	cfg.save()
+	check(
+		"padnav-reaches-all-actions: Config search, list row, Save and Forget are collectable",
+		collectable(cpage.search)
+			and collectable(cpage.itemList:RowForIndex(1))
+			and collectable(cpage.save)
+			and collectable(cpage.forget)
+	)
+	ns.tool.open("create")
+	assert(ns.createView.addItem("|cffa335ee|Hitem:19019::::::::60:::::|h[Thunderfury]|h|r"))
+	check("padnav-reaches-all-actions: Create Validate & Roll is collectable", collectable(ns.createView.page.validate))
+	ns.tool.open("standings")
+	check(
+		"padnav-reaches-all-actions: Standings list row is collectable",
+		collectable(ns.standingsView.page.list:RowForIndex(1))
+	)
+end
+
 -- Action pairs share one visual baseline.
 do
 	local UIStyle = ns.UIStyle

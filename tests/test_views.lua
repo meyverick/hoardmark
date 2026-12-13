@@ -216,5 +216,124 @@ check(
 	ok and report:find("rows ready", 1, true) ~= nil and report:find("archived log", 1, true) ~= nil
 )
 
+-- Unified Create roll list: selection, hover remove, drag/button reorder, bag/picker adds.
+do
+	local SWORD = "|cffa335ee|Hitem:19019::::::::60:::::|h[Thunderfury]|h|r"
+	local AXE = "|cffa335ee|Hitem:12345::::::::60:::::|h[Axe]|h|r"
+	local function centerY(row)
+		local cx, cy = row:GetCenter()
+		if cy and not (cx == 0 and cy == 0) then
+			return cy
+		end
+		return row:GetBottom() + row:GetHeight() / 2
+	end
+	S.login()
+	ns.tool.open("create")
+	local create, page = ns.createView, ns.createView.page
+	create.clearList()
+	local first = assert(create.addItem(SWORD))
+	assert(create.addItem(AXE))
+	local third = assert(create.addItem(SWORD))
+	check("duplicate items queue separately", ns.queue.count() == 3 and first.uid ~= third.uid)
+
+	-- row_body_selects_without_delete
+	page.queueList:RowForIndex(2):Click()
+	check(
+		"row_body_selects_without_delete: body selects, count unchanged",
+		create.selectedEntry() ~= nil and create.selectedEntry().itemId == 12345 and ns.queue.count() == 3
+	)
+	check(
+		"create_inspector_shows_no_price: no IP cost on the inspector",
+		create.selectedEntry() ~= nil and page.header.cost == nil
+	)
+
+	-- hover_remove_deletes_single_entry: hidden at rest, revealed on hover, stays while the
+	-- pointer moves onto it, and only the remove button deletes.
+	local row2 = page.queueList:RowForIndex(2)
+	check("remove is hidden at rest", row2.remove.shown == false)
+	row2.scripts.OnEnter(row2)
+	check("remove reveals on row hover", row2.remove.shown ~= false)
+	row2.remove.scripts.OnEnter(row2.remove)
+	row2.scripts.OnLeave(row2)
+	check("remove stays while the pointer is on it", row2.remove.shown ~= false)
+	row2.remove:Click()
+	check(
+		"hover_remove_deletes_single_entry: only that entry leaves",
+		ns.queue.count() == 2
+			and ns.queue.list()[1].itemId == 19019
+			and ns.queue.list()[2].itemId == 19019
+			and create.selectedEntry() == ns.queue.list()[2]
+	)
+
+	-- reorder_drag_and_buttons: Up/Down and vertical drag land on the same move.
+	assert(create.addItem(AXE))
+	create.select(3)
+	page.up:Click()
+	check("Up moves the selected entry", ns.queue.list()[2].itemId == 12345 and create.selectedIndex == 2)
+	page.down:Click()
+	check("Down moves it back", ns.queue.list()[3].itemId == 12345 and create.selectedIndex == 3)
+	local dragRow = page.queueList:RowForIndex(3)
+	S.cursorY = centerY(dragRow)
+	dragRow.scripts.OnDragStart(dragRow, "LeftButton")
+	check("drag starts with a drop indicator", create._drag ~= nil and page.dropMark.shown ~= false)
+	S.cursorY = centerY(page.queueList:RowForIndex(1)) + 2
+	dragRow.scripts.OnUpdate(dragRow)
+	check("drop indicator targets the first position", page.dropMark.targetIndex == 1)
+	dragRow.scripts.OnDragStop(dragRow)
+	check(
+		"reorder_drag_and_buttons: drag to the top reorders and selects",
+		ns.queue.list()[1].itemId == 12345 and create.selectedIndex == 1 and create._drag == nil
+	)
+	dragRow = page.queueList:RowForIndex(1)
+	dragRow.scripts.OnDragStart(dragRow, "LeftButton")
+	S.combat = true
+	create.dragCancel()
+	S.combat = false
+	check("combat aborts an in-progress drag", create._drag == nil and ns.queue.list()[1].itemId == 12345)
+
+	-- manual_add_from_bags_and_picker: picker lists open loot plus bag items 0..4 (deduped),
+	-- bag cursor drops append, and a drop onto the empty list works too.
+	local CHARM = "|cffffffff|Hitem:777::::::::60:::::|h[Bag Charm]|h|r"
+	ns.lootintake.list = { { slot = 1, link = CHARM, itemId = 777 } }
+	S.bags[0] = { [1] = { id = 12345, link = AXE }, [2] = { id = 19019, link = SWORD } }
+	S.bags[1] = { [1] = { id = 12345, link = AXE } }
+	local entries = create.pickerEntries()
+	local axeCount, sawCharm, sawSword = 0, false, false
+	for _, entry in ipairs(entries) do
+		if entry.link == AXE then
+			axeCount = axeCount + 1
+		end
+		if entry.link == CHARM then
+			sawCharm = true
+		end
+		if entry.link == SWORD then
+			sawSword = true
+		end
+	end
+	check("picker lists open loot and bag items once", sawCharm and sawSword and axeCount == 1)
+	create.openPicker()
+	check("Add opens the picker list", ns.PadNav.list ~= nil and ns.PadNav.list.shown ~= false)
+	ns.PadNav.CloseList()
+	local before = ns.queue.count()
+	assert(create.addItem(AXE))
+	check("picker add appends and selects", ns.queue.count() == before + 1 and create.selectedEntry().itemId == 12345)
+	S.cursor = { kind = "item", id = 19019, link = SWORD }
+	local dropped = assert(create.receiveBag())
+	check("bag drop appends and clears the cursor", dropped.itemId == 19019 and S.cursor.link == nil)
+	create.clearList()
+	check(
+		"empty list disables Validate & Roll",
+		page.validate.enabled == false
+			and page.validate:GetText() == "Validate & Roll"
+			and page.queueEmpty.shown ~= false
+	)
+	S.cursor = { kind = "item", id = 12345, link = AXE }
+	assert(create.receiveBag())
+	check("drop onto the empty area queues", ns.queue.count() == 1 and create.selectedEntry().itemId == 12345)
+	create.clearList()
+	S.bags[0], S.bags[1], S.cursor = {}, {}, {}
+	ns.lootintake.list = {}
+end
+
 print = S.realPrint
 io.write("test_views ok\n")

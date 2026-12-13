@@ -73,11 +73,6 @@ action = "advance"
 seconds = 0.3
 
 [[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.create.lootList.row1"
-
-[[steps]]
 action = "advance"
 seconds = 0.25
 
@@ -89,18 +84,13 @@ frame = "HoardmarkTool"
 annotate = true
 
 [[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.create.enqueue"
-
-[[steps]]
 action = "advance"
 seconds = 0.25
 
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.create.start"
+path = "HoardmarkTool.create.validate"
 
 [[steps]]
 action = "advance"

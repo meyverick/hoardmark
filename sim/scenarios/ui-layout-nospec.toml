@@ -57,11 +57,6 @@ action = "advance"
 seconds = 0.5
 
 [[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.create.lootList.row1"
-
-[[steps]]
 action = "advance"
 seconds = 0.5
 

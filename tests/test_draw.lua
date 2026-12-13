@@ -507,4 +507,213 @@ do
 	)
 end
 
+-- Automatic LOOT_OPENED intake: threshold filter, corpse dedup, cache-miss retry and
+-- mid-draw buffering (engine side; the revamped Create surface consumes this in wave 2).
+local EPIC_A = "|cffa335ee|Hitem:20001::::::::60:::::|h[Epic A]|h|r"
+local EPIC_B = "|cffa335ee|Hitem:20002::::::::60:::::|h[Epic B]|h|r"
+local COMMON_C = "|cff9d9d9d|Hitem:20003::::::::60:::::|h[Common C]|h|r"
+local RARE_MISS = "|cff0070dd|Hitem:20004::::::::60:::::|h[Rare Miss]|h|r"
+local EPIC_C = "|cffa335ee|Hitem:20005::::::::60:::::|h[Epic C]|h|r"
+S.items[EPIC_A] = { name = "Epic A", quality = 4, equipLoc = "", ilvl = 80, req = 60, class = 15, subclass = 0 }
+S.items[20001] = S.items[EPIC_A]
+S.items[EPIC_B] = { name = "Epic B", quality = 5, equipLoc = "", ilvl = 80, req = 60, class = 15, subclass = 0 }
+S.items[20002] = S.items[EPIC_B]
+S.items[COMMON_C] = { name = "Common C", quality = 1, equipLoc = "", ilvl = 10, req = 60, class = 15, subclass = 0 }
+S.items[20003] = S.items[COMMON_C]
+S.items[EPIC_C] = { name = "Epic C", quality = 4, equipLoc = "", ilvl = 80, req = 60, class = 15, subclass = 0 }
+S.items[20005] = S.items[EPIC_C]
+local function resetLootWorld()
+	S.combat, S.sealedCombat = false, false
+	S.combatNames, S.offlineNames = {}, {}
+	S.lootThreshold, S.lootQualities, S.lootSources, S.lootTypes = 3, {}, {}, {}
+	S.lootSourceAvailable = nil
+end
+
+do
+	resetLootWorld()
+	local lw = group({ "Me", "Bob", "Cat" }, { Me = "WARRIOR", Bob = "MAGE", Cat = "PRIEST" })
+	S.loot = { EPIC_A, false, EPIC_B, COMMON_C }
+	S.lootQualities = { 4, 0, 5, 1 }
+	S.lootSources = { "corpse-1", "coin", "corpse-1", "corpse-1" }
+	local lns = lw.as("Me")
+	lns.lootintake.onLootOpened()
+	check(
+		"loot_opened_threshold_opens_preview: only at-threshold item drops populate the roll list and open Create",
+		lns.queue.count() == 2
+			and lns.queue.list()[1].itemId == 20001
+			and lns.queue.list()[2].itemId == 20002
+			and lns.queue.list()[1].filter ~= nil
+			and lns.tool.window ~= nil
+			and lns.tool.window:IsShown()
+			and lns.tool.active == "create"
+	)
+	-- Layer 2: queue.move preserves the queued multiset.
+	assert(lns.queue.move(2, 1))
+	check("queue move preserves the multiset", lns.queue.list()[1].itemId == 20002 and lns.queue.count() == 2)
+	assert(lns.queue.move(2, 1))
+	-- Re-opening the same corpse dedups by source fingerprint and never re-opens the preview.
+	lns.tool.window:Hide()
+	lns.lootintake.onLootOpened()
+	lns.lootintake.onLootOpened()
+	check(
+		"corpse_reopen_deduped: reopening the same corpse adds nothing and does not re-pop the preview",
+		lns.queue.count() == 2 and not lns.tool.window:IsShown()
+	)
+end
+
+do
+	resetLootWorld()
+	S.items[RARE_MISS] = false
+	S.items[20004] = false
+	local mw = group({ "Me", "Bob" }, { Me = "WARRIOR", Bob = "MAGE" })
+	S.loot = { RARE_MISS, EPIC_A }
+	S.lootQualities = { 3, 4 }
+	S.lootSources = { "corpse-miss", "corpse-miss" }
+	local mns = mw.as("Me")
+	mns.lootintake.onLootOpened()
+	check(
+		"cache miss never stages blind",
+		mns.queue.count() == 1 and mns.queue.list()[1].itemId == 20001 and mns.lootintake.pending[20004] ~= nil
+	)
+	S.items[RARE_MISS] =
+		{ name = "Rare Miss", quality = 3, equipLoc = "", ilvl = 60, req = 60, class = 15, subclass = 0 }
+	S.items[20004] = S.items[RARE_MISS]
+	mns.lootintake.onItemInfo(20004, true)
+	check(
+		"cache_miss_retries_into_preview: item data arrival resolves the filter and appends without staging blind",
+		mns.queue.count() == 2 and mns.queue.list()[2].itemId == 20004 and mns.queue.list()[2].filter ~= nil
+	)
+end
+
+do
+	resetLootWorld()
+	local bw = group({ "Me", "Bob", "Cat" }, { Me = "WARRIOR", Bob = "MAGE", Cat = "PRIEST" })
+	local bns = bw.as("Me")
+	assert(bns.queue.add(assert(bns.lootintake.stage(CHEST, { specs = {}, professions = {} }, ""))))
+	assert(bns.queue.add(assert(bns.lootintake.stage(EPIC_A, { specs = {}, professions = {} }, ""))))
+	local firstDraw = assert(bns.drawhost.startQueue())
+	bw.flush()
+	bw.advance(1)
+	S.loot = { EPIC_B, EPIC_C }
+	S.lootQualities = { 5, 4 }
+	S.lootSources = { "corpse-2", "corpse-2" }
+	bns = bw.as("Me")
+	bns.lootintake.onLootOpened()
+	check(
+		"mid-draw loot buffers unseen drops without mutating the frozen queue",
+		#bns.lootintake.buffered == 2 and bns.queue.count() == 1 and bns.draw.current.id == firstDraw.id
+	)
+	bw.advance(61)
+	bns = bw.as("Me")
+	check(
+		"buffered drops stay buffered while the chain still has queued items",
+		#bns.lootintake.buffered == 2 and bns.draw.current ~= nil and bns.draw.current.id ~= firstDraw.id
+	)
+	bw.advance(61)
+	bns = bw.as("Me")
+	check(
+		"mid_draw_loot_buffers_then_previews: chain end flushes buffered drops into the roll list and opens Create",
+		bns.draw.current == nil
+			and #bns.lootintake.buffered == 0
+			and bns.queue.count() == 2
+			and bns.queue.list()[1].itemId == 20002
+			and bns.queue.list()[2].itemId == 20005
+			and bns.queue.runState() == "STOPPED"
+			and bns.tool.window:IsShown()
+			and bns.tool.active == "create"
+	)
+	-- Layer 2: flushed drops equal the unseen eligible set, and flushing again is a no-op.
+	check(
+		"flushBuffer is idempotent on an empty buffer",
+		bns.lootintake.flushBuffer() == false and bns.queue.count() == 2
+	)
+end
+
+do
+	resetLootWorld()
+	local ow = group({ "Me", "Bob", "Cat" }, { Me = "WARRIOR", Bob = "MAGE", Cat = "PRIEST" })
+	S.offlineNames = { Cat = true }
+	local ons = ow.as("Me")
+	assert(ons.queue.add(assert(ons.lootintake.stage(EPIC_A, { specs = {}, professions = {} }, ""))))
+	local od, owhy = ons.drawhost.startQueue()
+	ow.flush()
+	ow.advance(1)
+	ons = ow.as("Me")
+	local catListed = false
+	for _, name in ipairs(ons.draw.respondentNames()) do
+		if name == "Cat-Realm" then
+			catListed = true
+		end
+	end
+	check(
+		"start_ignores_offline_member: start succeeds with an offline member excluded from respondents",
+		od ~= nil and owhy == nil and ons.draw.current ~= nil and not catListed
+	)
+	S.offlineNames = {}
+end
+
+do
+	resetLootWorld()
+	local dw2 = group({ "Me", "Bob", "Cat" }, { Me = "WARRIOR", Bob = "MAGE", Cat = "PRIEST" })
+	local dns, dd = stageAndStart(dw2, CHEST)
+	dw2.as("Cat").peerstate.declare("R")
+	dw2.flush()
+	check("Cat tally recorded before disconnect", dw2.as("Me").draw.current.tally["Cat-Realm"] ~= nil)
+	S.offlineNames = { Cat = true }
+	dw2.fire("Me", "GROUP_ROSTER_UPDATE")
+	dw2.flush()
+	dns = dw2.as("Me")
+	check(
+		"disconnect_prunes_without_cancel: draw stays open, offline respondent and tally pruned",
+		dns.draw.current ~= nil
+			and dns.draw.current.id == dd.id
+			and dns.draw.respondents["Cat-Realm"] == nil
+			and dns.draw.current.tally["Cat-Realm"] == nil
+			and #dns.draw.respondentNames() == 2
+	)
+	-- Layer 2: quorum recounts over the remaining online respondents only, so Me+Bob seal it.
+	dw2.as("Me").peerstate.declare("R")
+	dw2.as("Bob").peerstate.declare("R")
+	dw2.flush()
+	dw2.advance(3)
+	check("quorum recount seals over remaining respondents", dw2.as("Me").draw.current == nil)
+	S.offlineNames = {}
+end
+
+do
+	resetLootWorld()
+	local vw = group({ "Me", "Bob" }, { Me = "WARRIOR", Bob = "MAGE" })
+	local vns = vw.as("Me")
+	local dup = assert(vns.lootintake.stage(EPIC_A, { specs = {}, professions = {} }, ""))
+	assert(vns.queue.add(dup))
+	assert(vns.queue.add(dup))
+	local first = assert(vns.actions.start())
+	check(
+		"validate_and_roll_runs_chain: first entry opens a 60s draw immediately and leaves the queue",
+		first.duration == 60 and vns.draw.current.id == first.id and vns.queue.count() == 1
+	)
+	vw.flush()
+	vw.as("Me").peerstate.declare("R")
+	vw.as("Bob").peerstate.declare("R")
+	vw.flush()
+	vw.advance(3)
+	vns = vw.as("Me")
+	local secondId = vns.draw.current and vns.draw.current.id or nil
+	check(
+		"chain auto-advances to the second entry after the first seals",
+		secondId ~= nil and secondId ~= first.id and vns.queue.count() == 0
+	)
+	vw.as("Me").peerstate.declare("R")
+	vw.as("Bob").peerstate.declare("R")
+	vw.flush()
+	vw.advance(3)
+	vns = vw.as("Me")
+	check(
+		"duplicate_items_draw_independently: both copies run as independent sequential draws",
+		vns.draw.current == nil and vns.queue.count() == 0 and vns.queue.runState() == "ENDED"
+	)
+end
+
+S.lootThreshold = 1
+S.lootQualities, S.lootSources, S.lootTypes = {}, {}, {}
 S.realPrint("test_draw ok")

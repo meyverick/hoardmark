@@ -75,26 +75,22 @@ text = "/simloot 12361 19019"
 action = "advance"
 seconds = 0.5
 
-# Loot rows: 20-unit sockets of two qualities keep their icons inside their borders.
+# Roll rows: 20-unit sockets of two qualities keep their icons inside their borders.
 [[steps]]
 action = "snapshot"
 client = "Host"
-name = "loot-rows"
-frame = "HoardmarkTool.create.lootList"
+name = "roll-rows"
+frame = "HoardmarkTool.create.queueList"
 zoom = 4
 annotate = true
 backdrops = ["black", "grey", "white"]
 
+# The draw under test is the Citrine alone: hover-reveal row 2's remove button and take the
+# Thunderfury back out of the roll list.
 [[steps]]
-action = "click"
+action = "hover"
 client = "Host"
-path = "HoardmarkTool.create.lootList.row1"
-
-# Staged socket blocks Start: queue the socketed item first, then start the queue.
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.create.enqueue"
+path = "HoardmarkTool.create.queueList.row2"
 
 [[steps]]
 action = "advance"
@@ -103,7 +99,16 @@ seconds = 0.3
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.create.start"
+path = "HoardmarkTool.create.queueList.row2.remove"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.validate"
 
 [[steps]]
 action = "advance"
@@ -222,23 +227,13 @@ action = "advance"
 seconds = 0.5
 
 [[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.create.lootList.row1"
-
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.create.enqueue"
-
-[[steps]]
 action = "advance"
 seconds = 0.3
 
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.create.start"
+path = "HoardmarkTool.create.validate"
 
 [[steps]]
 action = "advance"

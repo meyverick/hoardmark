@@ -1,0 +1,215 @@
+# Config search: name substring over the catalog, numeric Item ID load-on-demand for an
+# uncached item, Shift-click link capture, combat blur, and PadNav typing pause.
+#   wow-ui-sim run sim/scenarios/config-search.toml --addon sim/SimShim --out <dir> --fail-on-error
+format_version = 1
+seed = 20261127
+start_epoch = 1794918600
+resolution = [1920, 1080]
+
+[group]
+kind = "raid"
+leader = "Host"
+loot_method = "master"
+master_looter = "Host"
+
+[[clients]]
+name = "Host"
+class = "WARRIOR"
+kind = "user"
+controller = true
+addons = ["SimShim", "Hoardmark"]
+uncached_items = [18803]
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients.items]]
+id = 18803
+name = "Second Test Blade"
+quality = "rare"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients]]
+name = "Bob"
+class = "MAGE"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+
+[[steps]]
+action = "advance"
+seconds = 3.0
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.config"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+# Name substring: the shipped catalog lists Thunderfury, and the list narrows to it.
+[[steps]]
+action = "type"
+client = "Host"
+path = "HoardmarkTool.config.search"
+text = "Thunder"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "config-search-name"
+frame = "HoardmarkTool.config.leftPane"
+zoom = 2
+annotate = false
+backdrops = ["black", "white"]
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.config.itemList.row1"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "config-search-selected"
+frame = "HoardmarkTool.config.rightPane"
+zoom = 2
+annotate = false
+
+# Clear the query, then a pure numeric unknown id loads on demand and selects on arrival.
+[[steps]]
+action = "key"
+client = "Host"
+key = "BACKSPACE"
+
+[[steps]]
+action = "key"
+client = "Host"
+key = "BACKSPACE"
+
+[[steps]]
+action = "key"
+client = "Host"
+key = "BACKSPACE"
+
+[[steps]]
+action = "key"
+client = "Host"
+key = "BACKSPACE"
+
+[[steps]]
+action = "key"
+client = "Host"
+key = "BACKSPACE"
+
+[[steps]]
+action = "key"
+client = "Host"
+key = "BACKSPACE"
+
+[[steps]]
+action = "key"
+client = "Host"
+key = "BACKSPACE"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "type"
+client = "Host"
+path = "HoardmarkTool.config.search"
+text = "18803"
+
+[[steps]]
+action = "advance"
+seconds = 1.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "config-search-numeric"
+frame = "HoardmarkTool.config.rightPane"
+zoom = 2
+annotate = false
+
+# Shift-click simulation: the link hook selects Thunderfury while Config is shown.
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simlink 19019"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "config-search-shiftclick"
+frame = "HoardmarkTool.config.rightPane"
+zoom = 2
+annotate = false
+
+# PadNav typing pause: focus the search box, then a pad press must not move focus.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.config.search"
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDDOWN"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "config-search-pad-paused"
+
+# Combat start blurs the search box with no error.
+[[steps]]
+action = "combat"
+client = "Host"
+active = true
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "config-search-combat"
+
+[[steps]]
+action = "combat"
+client = "Host"
+active = false
+
+[lint]
+allow_file = "lint-allow.toml"

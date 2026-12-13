@@ -125,17 +125,7 @@ path = "HoardmarkTool.body.leftBox.nav.create"
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.create.lootList.row1"
-
-[[steps]]
-action = "click"
-client = "Host"
 path = "HoardmarkTool.create.tags.specs.Warrior"
-
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.create.enqueue"
 
 [[steps]]
 action = "advance"
@@ -144,7 +134,7 @@ seconds = 0.3
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.create.start"
+path = "HoardmarkTool.create.validate"
 
 [[steps]]
 action = "advance"

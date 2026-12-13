@@ -1,5 +1,5 @@
 -- create_rows.lua -- Shared rarity item sockets, ForeverDB attribution link, and ScrollBox
--- row builders/binders for Create (loot & queue lists) and Config (item template list).
+-- row builders/binders for Create (unified roll list) and Config (item template list).
 
 local ns = _G.Hoardmark
 local UIStyle = ns.UIStyle
@@ -139,21 +139,91 @@ end
 
 rows.isPicked = isPicked
 
-function rows.buildLoot(row)
+local function refreshRemove(row)
+	if row.remove then
+		row.remove:SetShown(row._hot == true or row._removeHot == true or row.padFocused == true)
+	end
+end
+
+rows.refreshRemove = refreshRemove
+
+-- Unified roll-list row: position index, 20x20 rarity socket, bracket-less quality title, and a
+-- 26x22 bronze-plate remove button that stays hidden at rest and reveals only while the row or
+-- its remove button is hovered or PadNav-focused. The row registers for vertical drag reorder;
+-- Up/Down buttons and PadNav focus give the same reorder without a mouse drag.
+function rows.buildRollRow(row, handlers)
+	if type(handlers) == "function" then
+		handlers = { onRemove = handlers }
+	end
+	handlers = handlers or {}
+	row.padChildren = true
+	row.position = UIStyle.Text(row, "disableSmall", "RIGHT")
+	row.position:SetWidth(16)
+	row.position:SetPoint("LEFT", 10, 0)
 	row.socket = rows.createSocketIcon(row, 20)
-	row.socket:SetPoint("LEFT", 10, 0)
+	row.socket:SetPoint("LEFT", 30, 0)
 	row.text = rows.nameText(row, "small")
-	row.text:SetPoint("LEFT", row.socket, "RIGHT", 6, 0)
-	row.text:SetPoint("RIGHT", -6, 0)
+	row.text:SetPoint("LEFT", row.socket, "RIGHT", 4, 0)
+	row.text:SetPoint("RIGHT", -34, 0)
 	row.text:SetJustifyH("LEFT")
 	row.text:SetWordWrap(false)
+	row.remove = UIStyle.CreateButton(row, "x", 26, function()
+		if handlers.onRemove then
+			handlers.onRemove(row.index)
+		end
+	end)
+	row.remove:SetSize(26, 22)
+	row.remove:SetPoint("RIGHT", -4, 0)
+	if row.remove.HookScript then
+		row.remove:HookScript("OnEnter", function()
+			row._removeHot = true
+			refreshRemove(row)
+		end)
+		row.remove:HookScript("OnLeave", function()
+			row._removeHot = nil
+			refreshRemove(row)
+		end)
+	end
+	ns.tooltips.bind(row.remove, function(self)
+		ns.tooltips.text(self, "Remove from roll list", "Removes this item from the roll list.")
+	end)
+	refreshRemove(row)
 	row.onHot = function(self, hot)
+		self._hot = hot or nil
+		refreshRemove(self)
 		if hot then
-			ns.tooltips.item(self, self.link)
+			ns.tooltips.queue(self, self.entry)
 		else
 			GameTooltip:Hide()
 		end
+		if handlers.onBagHot then
+			handlers.onBagHot(self, hot)
+		end
 	end
+	if row.RegisterForDrag then -- parity-ok: Up/Down buttons and PadNav reach reorder without a mouse drag
+		row:RegisterForDrag("LeftButton") -- parity-ok: Up/Down buttons and PadNav reach reorder without a mouse drag
+	end
+	if row.SetMovable then
+		row:SetMovable(true)
+	end
+	row:SetScript( -- parity-ok: Up/Down buttons and PadNav reach reorder without a mouse drag
+		"OnDragStart",
+		function(self, button)
+			if handlers.onDragStart then -- parity-ok: Up/Down buttons and PadNav reach reorder without a mouse drag
+				handlers.onDragStart(self, button)
+			end
+		end
+	)
+	row:SetScript("OnDragStop", function(self)
+		if handlers.onDragStop then
+			handlers.onDragStop(self)
+		end
+	end)
+	row:SetScript("OnUpdate", function(self)
+		if handlers.onDragUpdate then
+			handlers.onDragUpdate(self)
+		end
+	end)
 end
 
 local function clipLine(fs, text, row, reserve)
@@ -172,51 +242,21 @@ local function clipLine(fs, text, row, reserve)
 	end
 end
 
-function rows.bindLoot(row, entry, _socketed)
-	row.link = entry.link
-	row.socket:SetItem(entry.link)
-	rows.setQuality(row.text, row.socket.quality)
-	clipLine(row.text, rows.itemTitle(entry.link), row, 46)
-end
-
-function rows.buildQueue(row, onRemove)
-	row.padChildren = true
-	row.position = UIStyle.Text(row, "disableSmall", "RIGHT")
-	row.position:SetWidth(16)
-	row.position:SetPoint("LEFT", 10, 0)
-	row.socket = rows.createSocketIcon(row, 20)
-	row.socket:SetPoint("LEFT", 30, 0)
-	row.text = rows.nameText(row, "small")
-	row.text:SetPoint("LEFT", row.socket, "RIGHT", 4, 0)
-	row.text:SetPoint("RIGHT", -34, 0)
-	row.text:SetJustifyH("LEFT")
-	row.text:SetWordWrap(false)
-	row.remove = UIStyle.CreateButton(row, "x", 28, function()
-		if onRemove then
-			onRemove(row.index)
-		end
-	end)
-	row.remove:SetPoint("RIGHT", -2, 0)
-	row.onHot = function(self, hot)
-		if hot then
-			ns.tooltips.queue(self, self.entry)
-		else
-			GameTooltip:Hide()
-		end
-	end
-	ns.tooltips.bind(row.remove, function(self)
-		ns.tooltips.queue(self, row.entry)
-	end)
-end
-
-function rows.bindQueue(row, entry, index, locked, _socketed)
+function rows.bindRollRow(row, entry, index, locked)
 	row.entry, row.index = entry, index
 	row.position:SetText(tostring(index))
 	row.socket:SetItem(entry.link or entry.itemId, entry.quality)
 	rows.setQuality(row.text, row.socket.quality)
 	clipLine(row.text, rows.itemTitle(entry.link or entry.name or ""), row, 88)
-	row.remove:SetEnabled(not locked)
+	if row.remove then
+		row.remove:SetEnabled(not locked)
+		refreshRemove(row)
+	end
 end
+
+-- Backwards-compatible names for the unified roll row.
+rows.buildQueue = rows.buildRollRow
+rows.bindQueue = rows.bindRollRow
 
 function rows.buildConfig(row)
 	row.socket = rows.createSocketIcon(row, 20)
@@ -236,6 +276,7 @@ function rows.buildConfig(row)
 end
 
 function rows.bindConfig(row, entry, _selectedId, label)
+	local _ = _selectedId -- selection is tracked by the list, not the row
 	row.entry = entry
 	row.socket:SetItem(entry.link or entry.itemId, entry.quality)
 	rows.setQuality(row.text, row.socket.quality)

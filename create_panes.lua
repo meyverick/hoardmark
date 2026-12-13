@@ -1,5 +1,5 @@
 -- create_panes.lua -- FlareUI dark chamfered pane scaffolding shared by Create and Config:
--- item header card (socket icon, name, badge, empty hint), labelled scroll list, and socket drop.
+-- item header card (socket icon, name, badge, empty hint) and labelled scroll list.
 
 local ns = _G.Hoardmark
 local UIStyle = ns.UIStyle
@@ -88,27 +88,4 @@ function rows.makeList(parent, labelText, emptyText, opts)
 	empty:SetPoint("CENTER", 0, 0)
 	empty:SetText(emptyText)
 	return list, label, empty
-end
-
-function rows.bindSocket(card, panel, right, onDrop, getItem)
-	panel:ClearAllPoints()
-	panel:SetPoint("TOPLEFT", right, "TOPLEFT", 10, -10)
-	panel:SetPoint("TOPRIGHT", right, "TOPRIGHT", -10, -10)
-	local function receive()
-		local link = ns.lootintake.cursorItem()
-		if link then
-			onDrop(link)
-			ClearCursor()
-		end
-	end
-	card:SetScript("OnReceiveDrag", receive)
-	card:SetScript("OnClick", receive)
-	card.onHot = function(self, hot)
-		self.highlight:SetShown(hot and ns.lootintake.cursorItem() ~= nil)
-		if hot then
-			ns.tooltips.socket(self, getItem())
-		else
-			GameTooltip:Hide()
-		end
-	end
 end

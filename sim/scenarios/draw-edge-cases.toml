@@ -1,6 +1,6 @@
 # Edge cases of one draw: a peer in combat freezes (sim does not report one client's
 # combat to another, so the host-side cancel is covered by unit tests and in-game smoke),
-# then a leaver cancels unsealed and the ML restarts the requeued head.
+# then a leaver is pruned mid-draw and the remaining raiders seal without him.
 #   wow-ui-sim run sim/scenarios/draw-edge-cases.toml --addon sim/SimShim --out <dir> --fail-on-error
 format_version = 1
 seed = 20261114
@@ -73,24 +73,13 @@ client = "Host"
 text = "/simloot 19019"
 
 [[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.create.lootList.row1"
-
-# Staged socket blocks Start: queue the socketed item first, then start the queue.
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.create.enqueue"
-
-[[steps]]
 action = "advance"
 seconds = 0.3
 
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.create.start"
+path = "HoardmarkTool.create.validate"
 
 [[steps]]
 action = "advance"
@@ -143,8 +132,8 @@ path = "HoardmarkVoteCard.content.roll"
 action = "advance"
 seconds = 2.0
 
-# Second draw: Bob leaves mid-draw, so the host cancels unsealed, re-queues at head and
-# stops; the ML restarts and the draw seals without him.
+# Second draw: Bob leaves mid-draw; he is pruned from the respondents (declaration included)
+# and the draw stays open for the raiders still online, who seal it without him.
 [[steps]]
 action = "slash"
 client = "Host"
@@ -165,23 +154,13 @@ action = "advance"
 seconds = 0.5
 
 [[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.create.lootList.row1"
-
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.create.enqueue"
-
-[[steps]]
 action = "advance"
 seconds = 0.3
 
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.create.start"
+path = "HoardmarkTool.create.validate"
 
 [[steps]]
 action = "advance"
@@ -190,31 +169,11 @@ seconds = 3.0
 [[steps]]
 action = "snapshot"
 client = "Host"
-name = "cancelled-stopped"
-
-[[steps]]
-action = "slash"
-client = "Host"
-text = "/hoardmark"
-
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.body.leftBox.nav.create"
-
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.create.start"
+name = "draw-open-after-leave"
 
 [[steps]]
 action = "advance"
-seconds = 1.0
-
-[[steps]]
-action = "snapshot"
-client = "Host"
-name = "reopened"
+seconds = 2.0
 
 [[steps]]
 action = "click"

@@ -1,0 +1,163 @@
+# ML handoff: Bob wins the draw, the delivery lands on the handoff overlay, Slot places the
+# bagged item into the open trade, and trade completion clears the entry (overlay auto-hides).
+#   wow-ui-sim run sim/scenarios/handoff-trade.toml --addon sim/SimShim --out <dir> --fail-on-error
+format_version = 1
+seed = 20261127
+start_epoch = 1794918600
+resolution = [1920, 1080]
+
+[group]
+kind = "raid"
+leader = "Host"
+loot_method = "master"
+master_looter = "Host"
+
+[[clients]]
+name = "Host"
+class = "WARRIOR"
+kind = "user"
+controller = true
+addons = ["SimShim", "Hoardmark"]
+bags = [19019]
+
+[[clients.items]]
+id = 19019
+item_level = 81
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients]]
+name = "Bob"
+class = "MAGE"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[steps]]
+action = "advance"
+seconds = 3.0
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.validate"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+# Bob takes Need, the host passes: unanimous over the two online respondents seals the draw
+# and queues Bob's delivery on the overlay.
+[[steps]]
+action = "click"
+client = "Bob"
+path = "HoardmarkVoteCard.content.need"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkVoteCard.content.pass"
+
+[[steps]]
+action = "advance"
+seconds = 3.0
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "handoff-overlay"
+frame = "HoardmarkHandoff"
+zoom = 2
+annotate = false
+backdrops = ["black", "white"]
+
+# Open the trade with Bob (nothing offered yet): Slot becomes the enabled action.
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simtrade show Bob"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "handoff-trade-open"
+frame = "HoardmarkHandoff"
+zoom = 2
+annotate = false
+
+# PadNav steps into the overlay (Gamepad UI): focus lands in the list with the hints bar up.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkHandoff"
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDDOWN"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "handoff-padnav"
+
+# One-click Slot: the bagged Thunderfury moves into trade slot 1.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkHandoff.list.row1.slotBtn"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "handoff-slotted"
+frame = "HoardmarkHandoff"
+zoom = 2
+annotate = false
+
+# Completion verifies the delivery FIFO and the empty overlay auto-hides.
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simtrade complete"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "handoff-delivered"
+
+[lint]
+allow_file = "lint-allow.toml"

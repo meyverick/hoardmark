@@ -68,11 +68,6 @@ zoom = 2
 annotate = true
 
 [[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.create.lootList.row1"
-
-[[steps]]
 action = "advance"
 seconds = 0.5
 

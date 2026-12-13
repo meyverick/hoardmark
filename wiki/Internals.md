@@ -21,7 +21,7 @@ One shared table, `_G.Hoardmark`, created by `core.lua`; every file reads it bac
 | Layer | Files |
 | --- | --- |
 | Platform | `core`, `group` (identity and host authority), `protocol` (wire), `facts_wire` (tri-state fact codec), `sync_tx` (pacer + whisper targeting), `sync` (replicas), `recovery`, `combat` |
-| Ledger | `profilebind` (sticky per-character profile binding), `session`, `tickets`, `logs`, `cost` (effective level + seal pricing), `mutations`, `mutwire`, `importexport`, `backups` (local 3-entry pre-mutation ring), `templates`, `data/items`, `data/professions` |
+| Ledger | `profilebind` (sticky per-character profile binding), `session`, `tickets`, `logs`, `cost` (effective level + seal pricing), `mutations`, `mutwire`, `importexport`, `backups` (local 3-entry pre-mutation ring), `templates`, `itemcatalog` (lazy-decoded sealed Rare+ catalog fed by generated `data/items_*.lua` shards), `data/professions` |
 | Draw | `queue`, `lootintake`, `eligibility_facts`, `slotgroups`, `owned_gear`, `eligibility`, `filter_retry`, `election`, `draw`, `drawseal`, `drawhost`, `audit`, `peerstate`, `announcer` |
 | FlareUI engine (6 adopted modules) | `style`, `layout`, `chrome`, `controls`, `rows`, `padnav` (`media/*.tga` clean-room textures) |
 | Tool window & HUD | `toolwindow`, `toolwindow_rail`, `toolwindow_focus`, `standings_rows`, `standings_confirm`, `standings_inspector`, `standings_toolbar`, `standings_view`, `logs_view`, `create_rows`, `create_panes`, `create_view`, `config_view`, `chipgrid`, `tagpanel`, `tagpanel_rules`, `tagpanel_specs`, `importexport_view`, `tooltips`, `sound`, `settings`, `minimap` (`HoardmarkMinimapButton` + `AddonCompartment`), `recovery_prompt`, `slash`, `actions` |
@@ -61,6 +61,117 @@ Each character remembers the standings profile key it last bound in `HoardmarkCh
 Every valid Hoardmark message received from a resolved group member (`HELLO`, `FACTS`, `DECLARE`, `ILVL`, `VER`, etc.) marks that sender as a handshake respondent via `peerstate.markPresent` inside `ns.onAddonMessage`, so a reloaded or newly assigned Master Looter rebuilds its voting set without waiting for another roster change. `drawhost.start` opens one draw, records `d.openedAt`, and omits tally rows from open `START`/`STATE` frames. Early lock on `draw.allDeclared()` waits for a `3`-second settle window (`draw.SETTLE = 3`) from `d.openedAt` so replies in flight join the respondent pool before unanimity can lock the draw (the zero-countdown expiry lock is unchanged). Each client reads its local facts and owned gear (`owned_gear.lua`), whispers `FACTS` once known (retrying via `filter_retry.lua`, with a single group-channel fallback on whisper drop or after `5s` unvoted), and whispers `DECLARE` with fresh facts when voting. `drawhost.accept` re-evaluates the item filter through `eligibility.hostAllows` (verifying class and level against the live roster, holding unreadable classes until lock, flagging unknown non-roster facts `unverified`), records incoming facts first, holds Need declarations on equipment items when the voter's owned level is still unknown until a `FACTS` reply arrives or lock drops them, and whispers `ACK` carrying the recorded tier on accept (`"1"`) or the rejection reason (`"0"`). Duplicate `DECLARE`s re-`ACK` the host's recorded tier regardless of requested tier. If a whisper drops or no `ACK` arrives within `5s`, `peerstate` resends `DECLARE` once on the group channel and holds the pending declaration until `CLOSE` or an explicit rejection `ACK`. At lock (`drawseal.lua`), the host runs `election.run` (weighted Need tickets `max(1, floor(5000 / (IP + 50)))`, uniform `1` ticket for Greed and Roll) and computes `cost.price(claimants, eligible, cost.ownedArg(owned, itemHasSlot), itemLevel)` (so an unknown winner level prices at full replacement `R = 1`, never `0`). For a present winner, `drawhost.lock` records the award via `ns.mut.award` first and broadcasts `CLOSE` followed by `VALIDATE` and the chat announce only after the ledger accepts it; if `ns.mut.award` refuses, `drawhost.lock` cancels the draw unsealed (`host.cancel("award refused: ...")`), re-queues the item at the front, and stops the queue without sending `CLOSE`. Winnerless draws broadcast `CLOSE` then `DISMISS`. Peers retain a bounded 4-entry `recentDraws` context across `VALIDATE`/`DISMISS`/`START` so a multi-chunk `CLOSE` completing out of order still executes `audit.check(d, complete)` (`audit.lua`): replaying the winner from published tickets and `u`, recomputing Need price when item slot metadata is readable, and comparing Need row tickets against local standings when the client's ledger is complete and its sequence number matches `d.startSeq` (recorded on draw open and carried across `STATE` refreshes). Any difference prints one local notice (`audit mismatch on <link>: ...`) and dispatches `DRAW_AUDIT_MISMATCH` while still applying the host's published result. `cancel` aborts unsealed and re-queues at head on leave, offline, combat, loot-method change, or award refusal.
 
 Residual self-report trust boundary: clients self-report non-roster facts (professions, recipes, collectibles, and owned gear level). A modified client could still report an empty slot (`0`) for an equipment item; the `CLOSE` audit record publishes every voter's reported `owned` level and `unverified` flag so officers can spot-check.
+
+Offline and combat changes to that lifecycle: `drawhost.clearUnits()` no longer blocks a start on offline members, `draw.respondentNames()` counts only respondents whose live token reads connected (guarded by `ns.readable`, so a sealed read still counts), and `drawhost.checkRoster()` prunes leavers and disconnects (respondent, tally and facts) without cancelling while any online respondent remains, so quorum recounts over whoever is left. Losing every online respondent keeps the historical cancel (requeue at head, `DRAW_CANCELLED`, queue `STOPPED`). Combat starting during an open host draw cancels it into `WAITING_COMBAT` (item back at the front, chat line `Draw paused for combat; will restart at 60s when combat clears`); `combat.poll()` with no live combat, host authority, `WAITING_COMBAT`, no open draw and a non-empty queue calls `drawhost.startQueue()` again at a fresh `draw.DURATION` (60s), and `drawhost.stopAutoResume()` / `/hoardmark stop` drops `WAITING_COMBAT` back to `STOPPED`. `drawhost.advance()` captures the queue count before dispatching `DRAW_FINISHED`, so drops flushed by `lootintake.flushBuffer()` at chain end wait in the queue for verification instead of auto-opening as the next draw.
+
+## Engine API consumed by the Create/Config UI
+
+Wave-2 UI (`create_*`, `config_view`, handoff surfaces) consumes exactly the names below; signatures and return shapes are the contract, and anything not listed is private. Registration is `ns.on(event, handler)`; `ns.dispatch(event, ...)` runs handlers in registration order and is a safe no-op for events with none registered (including the trade events registered in wave 1, whose handlers arrive with the handoff wave).
+
+### `ns.lootintake` (loot staging and automatic intake)
+
+| Name | Signature and returns |
+| --- | --- |
+| `list` | Array of `{ slot, link, itemId }` for every linked loot slot from the last `LOOT_OPENED` snapshot (all item slots, regardless of host or threshold; coins/non-item slots excluded). Cleared on `LOOT_CLOSED`. |
+| `pending` | Map `itemId -> { link, filter, note }` cache-miss retries; automatic entries also carry `auto = true` and `fingerprint`. |
+| `unreadable` | Map `link -> true` while item data is uncached. |
+| `buffered` | Array of staged items (shape below) looted while a draw was open or the queue was `WAITING_COMBAT`; flushed by `flushBuffer()`. |
+| `seen` | Map `fingerprint -> true` of every automatically staged drop this session (corpse-reopen dedup). |
+| `itemFacts(link)` | `{ name, quality, itemLevel, requiredLevel, icon, sellPrice, classId, subclassId, inventoryType }`, or `nil` while the client has not cached the item. |
+| `stage(link, filter, note)` | Staged item `{ link, itemId, name, quality, icon, itemLevel, requiredLevel, filter, note }`, or `nil, "item data is not cached yet"` on a cache miss (recorded in `pending`; never stages blind). A `nil` filter resolves the saved override else the shipped default and takes the override note. |
+| `onLootOpened()` | Re-snapshots `list`; when `ns.canHost()`, stages slots with `GetLootSlotType(slot) == Enum.LootSlotType.Item` and `GetLootSlotInfo` quality `>= GetLootThreshold()`, deduped by opaque `GetLootSourceInfo` fingerprint (per-open `session:<seq>:slot:<slot>:<itemId>:<n>` fallback when the API returns nil), queues them when idle and opens `ns.tool.open("create")` out of combat, or buffers them while busy. No return value. |
+| `onLootClosed()` | Clears `list` only (dedup `seen` and `buffered` persist). |
+| `drop(link)` | Removes the first matching `list` entry; `true`/`false`. |
+| `cursorItem()` | Cursor item link, or `nil` (bag drag-drop source). |
+| `onItemInfo(itemId, success)` | `GET_ITEM_INFO_RECEIVED` retry: re-stages the pending item; automatic retries route to queue/buffer like a cached drop, then `onReady` fires. |
+| `onReady` | Assignable callback `fn(stagedItem)` (currently the Create socket), called after any successful pending retry. |
+| `flushBuffer()` | `true` when buffered items moved into the queue (queue becomes `STOPPED`, Create opens out of combat); `false` with `buffered` kept while a draw is open, `WAITING_COMBAT`, the queue is non-empty, or combat locks. Auto-called on local `DRAW_FINISHED` with `queue.count() == 0`, and retried by `combat.poll()` once combat clears. |
+
+Subscribes to `LOOT_OPENED`, `LOOT_CLOSED`, `GET_ITEM_INFO_RECEIVED`, `DRAW_FINISHED`. Queue appends broadcast `QUEUESTATE` through `ns.queue` (below) — there is no separate local queue-edit event.
+
+### `ns.queue` (roll queue)
+
+Run states are `STOPPED`, `RUNNING`, `WAITING_COMBAT`, `ENDED` (`ns.queue.WAITING_COMBAT == "WAITING_COMBAT"`). Entries are `{ uid, link, itemId, name, quality, itemLevel, requiredLevel, filter, note }` with unique `uid`s (duplicate items queue separately). The queue is frozen while a draw is open: `add`/`remove`/`clear`/`move` then return `nil, "a draw is open"`.
+
+| Name | Signature and returns |
+| --- | --- |
+| `runState()` / `setRunState(state)` | Current state string; setter ignores unknown states and returns the current state. |
+| `list()` / `count()` / `seq()` | The live saved entry array (mutate only via the operations), entry count, monotonic `queueSeq`. |
+| `add(item)` | Appends a staged item (filter copied/normalized); entry, or `nil, reason`. Host edits broadcast `QUEUESTATE`. |
+| `remove(index)` / `clear()` | Removed entry / `true`, or `nil, reason` (`"no such queue position"` for a bad index; `move` preserves the multiset). |
+| `move(from, to)` | `true` after reinserting the entry at `to`, or `nil, reason`. |
+| `popFront()` / `popMatching(link, itemId)` | Internal draw-open helpers: first entry / first match by link or id, or `nil`. Not frozen. |
+| `pushFront(entry)` | Returns an aborted draw's item to the head (bumps `queueSeq`, no return). Callers broadcast `QUEUESTATE`. |
+| `replace(list, newSeq)` | Peer replica swap used by sync/recovery. |
+
+### `ns.drawhost` and `ns.draw` (draw lifecycle the UI starts/stops)
+
+| Name | Signature and returns |
+| --- | --- |
+| `startQueue()` | Opens the front queued entry at a fresh `draw.DURATION = 60`; draw, or `nil, reason` (empty queue, draw open, refusal, combat named by `clearUnits()` — offline members never block). Goes through `ns.actions.start()` for button/slash parity. |
+| `clearUnits()` / `clearToStart()` | `nil` when starting is allowed, else the refusal reason string for the lock line. |
+| `cancelForCombat()` | Host-only combat interruption: cancels the open draw, `queue.pushFront`, broadcast `CANCEL`, state `WAITING_COMBAT`, chat `Draw paused for combat; will restart at 60s when combat clears`, dispatch `DRAW_CANCELLED(draw)`; `true`, or `nil, "no open draw to cancel"`. `cancelIfOpen()` is the boolean combat-path alias. |
+| `stopAutoResume()` | `true` only when `WAITING_COMBAT` dropped to `STOPPED` (host only); otherwise `false`. Also `ns.actions.stop()` (`true`/`false, reason`) and `/hoardmark stop`. |
+| `cancel(cause)` | Generic unsealed cancel (requeue at head, `STOPPED`, `DRAW_CANCELLED`); used for award refusal and the zero-respondent roster case. |
+| `checkRoster()` | Prunes leavers/offline respondents (see Draw lifecycle); cancels only when zero online respondents remain. |
+| `declareSelf(tier, factSet?)` | Host's own declaration through the same acceptance path as whispered votes. |
+| `draw.isOpen()` / `draw.phase()` | Open-draw test / `"open"`/`"locked"`/`"locking"`/`"idle"`. |
+| `draw.respondentNames()` | Sorted online handshake respondents (group members with a connected token only). |
+| `draw.pruneLeavers()` | Drops tally, facts and respondent rows for leavers and disconnected voters. |
+| `draw.connected(name)` | Live `UnitIsConnected` read for a respondent token (`false` only on an explicit disconnected read). |
+| `draw.allDeclared()` | Unanimity test over `respondentNames()`; `false` when none remain. |
+| `combat.poll()` | UI reads `ns.combat.frozen`/`muted`/`flagged`; on clear it auto-restarts `WAITING_COMBAT` and retries `lootintake.flushBuffer()`. |
+
+Events the UI may subscribe to (local `ns.on`): `DRAW_STARTED(draw)`, `DRAW_LOCKED(draw)`, `DRAW_FINISHED()`, `DRAW_CANCELLED(draw)`, `DRAW_TALLY()`, `DRAW_AUDIT_MISMATCH`, `COMBAT_FREEZE`, `COMBAT_UNFREEZE`, `LEDGER_CHANGED`, `ROLE_CHANGED`, `ROLE_LOST`, `PROFILE_BOUND`, `ILVL_CHANGED`, `UI_SHOW`, plus the client events `LOOT_OPENED`, `LOOT_CLOSED`, `GET_ITEM_INFO_RECEIVED(itemId, success)`, `GROUP_ROSTER_UPDATE`, `PLAYER_REGEN_DISABLED`, `PLAYER_REGEN_ENABLED`. `core.lua` also registers `TRADE_SHOW`, `TRADE_PLAYER_ITEM_CHANGED`, `TRADE_ACCEPT_UPDATE`, `TRADE_CLOSED`, `UI_INFO_MESSAGE` with no handlers yet (wave-2 handoff).
+
+### `ns.itemCatalog` (read-only Rare+ catalog)
+
+Shard files are `local _, ns = ...` then `ns.itemCatalog.feed({ "<id>:<quality>:<name>;", ... })` (records sorted ascending by id; `<name>` escapes `\` as `\\` and `;` as `\;`).
+
+| Name | Signature and returns |
+| --- | --- |
+| `feed(records)` | Buffers one shard's raw record strings; `true`, or `false` as a no-op once decoded/sealed. Never errors on a late feed. |
+| `get(id)` | Copy of `{ id, name, quality }` or `nil`; numeric strings accepted. First `get`/`search` decodes lazily and seals. |
+| `search(query, limit?)` | Copies sorted ascending by id matching case-insensitive name substring or numeric-id prefix; `limit` defaults to 100; empty query returns `{}`. Idempotent; results are copies. |
+| `encodeRecord(id, quality, name)` / `decodeRecord(record)` | The shard record codec (`decode(encode(x)) == x`); `nil` on malformed input. |
+| `decoded()` | `true` once lazy decode has sealed the store. |
+| `ns.items` / `ns.itemEntry(id)` / `ns.ATTRIBUTION_URL` | Backwards-compatible decoded entry copies sorted by id (empty until decode), `catalog.get` alias, and `"https://foreverdb.net"`. Template saves/forgets never mutate the catalog. |
+
+## Handoff API consumed by the overlay
+
+`handoff.lua` tracks physical delivery after the seal-time IP charge: `drawhost.lock()` calls `ns.handoff.add` right after `ns.mut.award()` succeeds (charge first, delivery tracking second, before the next draw opens). Entries persist as plain tables on `session.state.pendingHandoffs` (lazily created `{}` on the SavedVariables-bound profile, so they survive `/reload` in order) with fields `{ uid, drawId, link, itemId, name, quality, winner, tier, charged, at }`. A self-win creates no entry. `trade.lua` verifies delivery on completed trades and drives the one-click bag slotting; the overlay surface itself is wave 3 (`handoff_view.lua`, not yet registered in the `.toc`).
+
+### `ns.handoff`
+
+| Name | Signature and returns |
+| --- | --- |
+| `pending()` / `count()` | The live pending entry array on the saved profile / its length. |
+| `find(target)` | Pending entry and index for a uid string or entry table, or `nil`. |
+| `add(fields)` | Appends `{ drawId, link, itemId, name, quality, winner, tier, charged }` (`at` defaults to `ns.now()`); entry, or `nil, reason`. Refuses malformed fields and self-awards (`"self award needs no handoff"`). The seal path is the only caller in wave 2. |
+| `verifyTrade(partner, offered)` | FIFO-clears entries matching `(ns.sameCharacter(winner, partner), itemId)`, honoring each offered stack `count` (offered items are `{ itemId, count? }`); returns the cleared entries in order, `{}` when nothing matched. Idempotent: a repeat finds only the next FIFO match, if any. Called by `trade.lua` on completion only. |
+| `done(target)` | Manual delivery confirmation: removes the entry, standings and logs untouched. Entry, or `nil, reason`. Host-only and combat-locked (`"Locked in combat"`). |
+| `void(target)` | Refund escape hatch: for `charged > 0` calls `ns.actions.adjust(winner, -charged, "Void handoff: " .. name)` (reason truncated to 80 chars; the adjustment broadcasts `ADJUST` and logs as usual), then removes the entry. Entry, or `nil, reason`. Host-only, combat-locked, and refused while a draw is open (`"a draw is open"`); a refused refund keeps the entry pending. |
+
+Event: `HANDOFF_CHANGED(entry, action)` with action `"add"`, `"done"` or `"void"`, and `HANDOFF_CHANGED(clearedArray, "trade")` after a verified completion clears at least one entry.
+
+### `ns.trade`
+
+| Name | Signature and returns |
+| --- | --- |
+| `active` | Live trade `{ partner, items }` or `nil`; `items` are `{ slot, itemId, link, count }` for tradable slots 1..6 only (enchant slot 7 is never read). Read-only for the view. |
+| `partnerName()` / `partner()` | Canonical partner from secret-guarded `ns.fullName("NPC")` with `TradeFrameRecipientNameText` fallback (canonicalized through `ns.readable`/`ns.canonical`), or `nil` when sealed/unreadable — fail closed, never errors. `partner()` is the active trade's partner. |
+| `snapshot()` | Currently offered items (the same array as `active.items`), `{}` outside a trade. |
+| `onTradeShow()` | Opens tracking for the resolved partner (or `nil` when fail-closed); returns `active`. |
+| `onTradePlayerItemChanged()` / `onTradeAcceptUpdate()` | Re-snapshot slots 1..6; return `active` (or `nil` outside a trade). |
+| `onTradeClosed()` | Retains the last snapshot for the `trade.GRACE` (1.5s) window so a completion landing just after close still verifies, clears `active`, returns `nil`. A cancelled trade emits no completion, so its snapshot expires unused. |
+| `onUiInfoMessage(errorType, message)` | `true` when the message is `ERR_TRADE_COMPLETE` (via `GetGameMessageInfo(errorType)` or `message == _G.ERR_TRADE_COMPLETE`, both secret-guarded) and a live or in-grace trade was processed: FIFO-clears via `ns.handoff.verifyTrade`, prints one `Handoff delivered: <link> -> <winner>` notice per cleared entry, plays `ns.sound.play("complete")` when anything cleared, then clears the trade. `false` otherwise (including repeats after a completion). |
+| `slotItem(entryOrUid)` | One-click slotting: `true` after `C_Container.PickupContainerItem(bag, slot)` (first matching item across bags 0..4) then `ClickTradeButton(firstFreeSlot)` and a guarded `latch` cue. Refuses with `nil, reason` and a printed `Handoff slot refused: <reason>` line — reasons: `"no such pending handoff"`, `"Locked in combat"`, `"not trading with the winner"`, `"trade controls unavailable"`, `"no free trade slot"`, `"item not in bags"`. Combat-locked. |
+
+Event: `HANDOFF_TRADE_CHANGED(activeOrNil)` on show, every snapshot refresh, close, and completion processing.
+
+### View contract and slash/settings wiring (wave 3 surface)
+
+`ns.handoffView` (created by `handoff_view.lua` in wave 3) must expose `toggle()` (returns the new shown state) and should expose `IsShown()`; `frame` or `window` and `DEFAULT_POS` are read when present. Placement persists under `ns.settings.windowSave("handoff")` and `settings.resetPlacements()` already registers the `"handoff"` target (registration is inert until the view exists). `/hoardmark handoff` toggles the view through `ns.commands.handoff`: combat-safe for hiding (the verb is in `core.lua` `COMBAT_SAFE`), refusing to show in combat with `not available in combat`, and printing `handoff overlay is not available` while no view module is loaded.
 
 ## Tag editor
 

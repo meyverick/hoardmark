@@ -286,7 +286,7 @@ do
 	bob.cardView.refresh()
 end
 
--- Combat cancels the open draw and hides the strip; leaving combat keeps it stopped.
+-- Combat cancels the open draw and hides the strip; leaving combat auto-restarts it.
 ns = world.as("Me")
 ns.UIStyle.reduceMotion = true
 S.combatNames = { Me = true }
@@ -296,8 +296,10 @@ check("combat cancels and hides the strip", ns.draw.current == nil and not ns.ca
 S.combatNames = {}
 world.fire("Me", "PLAYER_REGEN_ENABLED")
 world.advance(1)
-check("leaving combat keeps the queue stopped", ns.draw.current == nil and not ns.cardView.frame:IsShown())
-check("ML restarts the requeued head", ns.drawhost.startQueue() ~= nil)
+check(
+	"leaving combat auto-restarts the requeued head at a fresh 60s",
+	ns.draw.current ~= nil and ns.draw.current.duration == 60 and ns.queue.runState() == "RUNNING"
+)
 world.flush()
 world.advance(1)
 check("restart reshows the strip", ns.cardView.frame:IsShown())

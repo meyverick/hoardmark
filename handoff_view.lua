@@ -1,0 +1,322 @@
+-- handoff_view.lua -- compact FlareUI dark chamfered bronze ML Handoff overlay
+-- (`UIStyle.CreateOverlay`, 360x220, never a nested Heavy Bronze window): pending
+-- post-roll deliveries with one-click trade slotting and Done/Void escape hatches.
+-- Auto-shows for the Master Looter while entries are pending, auto-hides when empty
+-- or the host role is lost, fades to 0.25 in combat (`UIStyle.Watch`), and obeys the
+-- single combat lock for mutating actions while plain Hide stays available.
+
+local ns = _G.Hoardmark
+local UIStyle = ns.UIStyle
+
+local view = {
+	WIDTH = 360,
+	HEIGHT = 220,
+	DEFAULT_POS = { point = "TOPRIGHT", x = -16, y = -300 },
+	frame = nil,
+	window = nil,
+	_hiddenByUser = false,
+}
+-- Published lazily by build(): the slash verb and resetPlacements read ns.handoffView
+-- when present, so the module stays inert until the overlay first builds (PLAYER_LOGIN).
+
+local ROW_H = 40
+
+local function inCombat()
+	return UIStyle.InCombat() == true
+end
+
+function view.IsShown()
+	return view.frame ~= nil and view.frame:IsShown() == true
+end
+
+function view.tradingWith(entry)
+	local active = ns.trade and ns.trade.active
+	if not active or not active.partner or not entry then
+		return false
+	end
+	return ns.sameCharacter(entry.winner, active.partner) == true
+end
+
+local TIER_WORDS = { N = "Need", G = "Greed", R = "Roll", X = "Pass" }
+
+function view.rowSubtitle(entry)
+	local who = entry.winner or ""
+	if ns.standingsRows and ns.standingsRows.displayName then
+		who = ns.standingsRows.displayName(who)
+	end
+	local tier = entry.tier and entry.tier ~= "" and (TIER_WORDS[entry.tier] or entry.tier) or "Award"
+	return who .. " - " .. tier .. " (" .. tostring(entry.charged or 0) .. " IP)"
+end
+
+local function clipLine(fs, text, width)
+	fs:SetText(text or "")
+	if width and width > 0 and fs.GetStringWidth and fs:GetStringWidth() > width then
+		local s = text or ""
+		while #s > 1 do
+			s = s:sub(1, #s - 1)
+			fs:SetText(s .. "...")
+			if fs:GetStringWidth() <= width then
+				break
+			end
+		end
+	end
+end
+
+local function buildRow(row)
+	row.padChildren = true
+	row.icon = ns.createRows.createSocketIcon(row, 20)
+	row.icon:SetPoint("LEFT", 6, 0)
+	row.title = UIStyle.Text(row, "small", "LEFT")
+	row.title:SetWordWrap(false)
+	row.sub = UIStyle.Text(row, "small", "LEFT")
+	row.sub:SetTextColor(UIStyle.Color("dim"))
+	row.sub:SetWordWrap(false)
+
+	row.voidBtn = UIStyle.CreateButton(row, "Void", 52, function()
+		local entry = row.entry
+		if entry then
+			local _, why = ns.handoff.void(entry)
+			if why then
+				ns.print(why)
+			end
+		end
+	end)
+	row.doneBtn = UIStyle.CreateButton(row, "Done", 52, function()
+		local entry = row.entry
+		if entry then
+			local _, why = ns.handoff.done(entry)
+			if why then
+				ns.print(why)
+			end
+		end
+	end)
+	row.slotBtn = UIStyle.CreateButton(row, "Slot", 52, function()
+		local entry = row.entry
+		if entry then
+			ns.trade.slotItem(entry)
+		end
+	end)
+	row.voidBtn:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+	row.doneBtn:SetPoint("RIGHT", row.voidBtn, "LEFT", -6, 0)
+	row.slotBtn:SetPoint("RIGHT", row.doneBtn, "LEFT", -6, 0)
+	row.title:SetHeight(13)
+	row.title:SetPoint("TOPLEFT", row, "TOPLEFT", 32, -6)
+	row.title:SetPoint("TOPRIGHT", row, "TOPRIGHT", -180, -6)
+	row.sub:SetHeight(13)
+	row.sub:SetPoint("TOPLEFT", row, "TOPLEFT", 32, -21)
+	row.sub:SetPoint("TOPRIGHT", row, "TOPRIGHT", -180, -21)
+
+	row.onHot = function(self, hot)
+		if hot and self.entry then
+			ns.tooltips.item(self, self.entry.link)
+		else
+			GameTooltip:Hide()
+		end
+	end
+	ns.tooltips.bind(row.voidBtn, function(self)
+		if ns.mut.drawOpen() then
+			ns.tooltips.text(self, "Void unavailable", "Void is unavailable while a draw is open.")
+		else
+			ns.tooltips.text(self, "Void & refund", "Removes the handoff and refunds its charged IP.")
+		end
+	end)
+end
+
+local function bindRow(row, entry)
+	row.entry = entry
+	row.icon:SetItem(entry.link or entry.itemId, entry.quality)
+	ns.createRows.setQuality(row.title, row.icon.quality)
+	local textW = 0
+	if row.GetWidth then
+		local rowW = row:GetWidth()
+		if rowW and rowW > 218 then
+			textW = rowW - 218
+		end
+	end
+	clipLine(row.title, ns.createRows.itemTitle(entry.link or entry.name or ""), textW)
+	clipLine(row.sub, view.rowSubtitle(entry), textW)
+	local locked = inCombat()
+	local drawOpen = ns.mut.drawOpen()
+	row.slotBtn:SetEnabled(view.tradingWith(entry) and not locked)
+	row.doneBtn:SetEnabled(not locked)
+	row.voidBtn:SetEnabled(not locked and not drawOpen)
+end
+
+function view.hide()
+	view._hiddenByUser = true
+	if view.frame then
+		view.frame:Hide()
+	end
+end
+
+function view.show()
+	view._hiddenByUser = false
+	local frame = view.build()
+	frame:Show()
+	view.refresh()
+	return true
+end
+
+function view.toggle()
+	local frame = view.build()
+	if frame:IsShown() then
+		view.hide()
+		return false
+	end
+	return view.show()
+end
+
+function view.refresh()
+	local frame = view.frame
+	if not frame then
+		return
+	end
+	local entries = ns.handoff.pending()
+	frame.title:SetText("Pending Handoffs (" .. #entries .. ")")
+	frame.list:SetItems(entries, true)
+	frame.empty:SetShown(#entries == 0)
+	if not ns.canHost() or #entries == 0 then
+		frame:Hide()
+	elseif not view._hiddenByUser then
+		frame:Show()
+	end
+end
+
+local function attachPadNav(frame)
+	if frame.padNav or not (ns.PadNav and ns.PadNav.Attach) then
+		return
+	end
+	if not UIStyle.IsGamepadUI() then
+		return
+	end
+	frame.padNav = ns.PadNav.Attach(frame, {
+		close = function()
+			view.hide()
+		end,
+		start = function()
+			return frame.list
+		end,
+	})
+end
+
+function view.build()
+	if view.frame then
+		return view.frame
+	end
+	local save = ns.settings.windowSave("handoff")
+	local frame = UIStyle.CreateOverlay(UIParent, view.WIDTH, view.HEIGHT, {
+		name = "HoardmarkHandoff",
+		strata = "DIALOG",
+		alpha = 0.95,
+	})
+	frame:SetToplevel(true)
+	frame:SetClampedToScreen(true)
+	frame:EnableMouse(true)
+	frame.save = save
+	UIStyle.RegisterEscape("HoardmarkHandoff")
+	UIStyle.FitToScreen(frame, view.WIDTH, view.HEIGHT, save)
+	UIStyle.Watch(frame, false)
+
+	frame.title = UIStyle.Text(frame, "title", "LEFT")
+	frame.title:SetTextColor(UIStyle.Color("titleYellow"))
+	frame.title:SetPoint("TOPLEFT", frame, "TOPLEFT", 14, -12)
+	frame.title:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -42, -12)
+	frame.title:SetWordWrap(false)
+	frame.title:SetText("Pending Handoffs (0)")
+
+	local close = CreateFrame("Button", nil, frame, "UIPanelCloseButtonNoScripts")
+	close:SetSize(28, 28)
+	close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -6, -6)
+	close:SetScript("OnClick", function()
+		view.hide()
+	end)
+	frame.close = close
+
+	local grip = CreateFrame("Frame", nil, frame)
+	grip:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+	grip:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -36, 0)
+	grip:SetHeight(38)
+	UIStyle.MakeMovable(frame, grip, save, view.DEFAULT_POS)
+	frame.grip = grip
+
+	local rule = UIStyle.Line(frame, "ARTWORK", UIStyle.DRAWN.divider)
+	rule:SetPoint("TOPLEFT", frame, "TOPLEFT", 10, -40)
+	rule:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -10, -40)
+	frame.rule = rule
+
+	frame.list = UIStyle.CreateScrollList(frame, {
+		rowHeight = ROW_H,
+		spacing = 4,
+		padding = 4,
+		barGap = 16,
+		selectable = false,
+		buildRow = buildRow,
+		bindRow = function(row, entry)
+			bindRow(row, entry)
+		end,
+	})
+	frame.list:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -48)
+	frame.list:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -8, 8)
+	frame.empty = UIStyle.Text(frame.list, "small", "CENTER")
+	frame.empty:SetTextColor(UIStyle.Color("dim"))
+	frame.empty:SetPoint("CENTER", 0, 0)
+	frame.empty:SetText("No pending handoffs.")
+
+	attachPadNav(frame)
+	frame:HookScript("OnShow", function()
+		attachPadNav(frame)
+		view.refresh()
+	end)
+	view.frame, view.window = frame, frame
+	ns.handoffView = view
+	frame:Hide()
+	return frame
+end
+
+ns.on("HANDOFF_CHANGED", function(_, action)
+	if action == "add" then
+		view._hiddenByUser = false
+	end
+	if view.frame then
+		view.refresh()
+	end
+end)
+ns.on("HANDOFF_TRADE_CHANGED", function()
+	if view.frame then
+		view.refresh()
+	end
+end)
+ns.on("ROLE_LOST", function()
+	if view.frame then
+		view.hide()
+	end
+end)
+ns.on("ROLE_CHANGED", function()
+	if view.frame then
+		view.refresh()
+	end
+end)
+ns.on("PLAYER_REGEN_DISABLED", function()
+	if view.frame then
+		view.refresh()
+	end
+end)
+ns.on("PLAYER_REGEN_ENABLED", function()
+	if view.frame then
+		view.refresh()
+	end
+end)
+ns.on("DRAW_STARTED", function()
+	if view.frame then
+		view.refresh()
+	end
+end)
+ns.on("DRAW_FINISHED", function()
+	if view.frame then
+		view.refresh()
+	end
+end)
+ns.on("PLAYER_LOGIN", function()
+	view.build()
+	view.refresh()
+end)

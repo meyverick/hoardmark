@@ -1,0 +1,170 @@
+# Auto-preview: LOOT_OPENED stages threshold drops into the roll list and opens Create itself;
+# selecting a row edits it live, and Validate & Roll opens the first draw.
+#   wow-ui-sim run sim/scenarios/loot-auto-preview.toml --addon sim/SimShim --out <dir> --fail-on-error
+format_version = 1
+seed = 20261127
+start_epoch = 1794918600
+resolution = [1920, 1080]
+
+[group]
+kind = "raid"
+leader = "Host"
+loot_method = "master"
+master_looter = "Host"
+
+[[clients]]
+name = "Host"
+class = "WARRIOR"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+bags = [18803]
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients.items]]
+id = 18803
+item_level = 81
+name = "Second Test Blade"
+quality = "rare"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients]]
+name = "Bob"
+class = "MAGE"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+# No /hoardmark and no nav click: the loot opening itself opens the Create preview.
+[[steps]]
+action = "advance"
+seconds = 3.0
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019 18803"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "auto-preview-list"
+frame = "HoardmarkTool.create.leftPane"
+zoom = 2
+annotate = false
+backdrops = ["black", "white"]
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "auto-preview-inspector"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+annotate = false
+backdrops = ["black", "white"]
+
+# Selecting the second row swaps the inspector to that entry (Default badge, its own filter).
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.queueList.row2"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "auto-preview-row2"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+annotate = false
+
+# Bag drag-drop: pick the bagged blade up and drop it onto the roll list (a second copy queues).
+[[steps]]
+action = "pickup_item"
+client = "Host"
+item = 18803
+
+[[steps]]
+action = "drop_cursor"
+client = "Host"
+path = "HoardmarkTool.create.queueList"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "auto-preview-bagdrop"
+frame = "HoardmarkTool.create.leftPane"
+zoom = 2
+annotate = false
+
+# Selection tracks reorder: select row 2, move it Up to the top, and the bronze
+# gradient + gold bar follow it to position 1 (exactly one row selected).
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.queueList.row2"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.up"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "create-row-selection-tracks"
+frame = "HoardmarkTool.create.leftPane"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.validate"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "auto-preview-draw"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+backdrops = ["black", "grey", "white"]
+
+[lint]
+allow_file = "lint-allow.toml"

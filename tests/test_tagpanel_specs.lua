@@ -137,7 +137,17 @@ local host = CreateFrame("Frame", nil, UIParent)
 local function editor()
 	return ns.tagpanel.create(host, 445, { rows = 3 })
 end
+-- The shipped catalog decodes lazily on first read and may hold thousands of entries once
+-- the full Rare+ generation lands, so round-trip a bounded prefix (and decode first).
+if ns.itemCatalog and ns.itemCatalog.search then
+	ns.itemCatalog.search("e", 100000)
+end
+local roundTripped = 0
 for _, entry in ipairs(ns.items or {}) do
+	roundTripped = roundTripped + 1
+	if roundTripped > 25 then
+		break
+	end
 	local facts = { classId = entry.classId, subclassId = entry.subclassId }
 	local def = ns.filterDefaults.build(entry.id, facts)
 	local ed = editor()
@@ -148,6 +158,7 @@ for _, entry in ipairs(ns.items or {}) do
 	)
 	check("untouched default not customized", ns.filterDefaults.isCustomized(entry.id) == false)
 end
+check("shipped catalog round-trip covered at least one entry", roundTripped > 0)
 -- A filter holding only Warrior:Fury loads with the Warrior chip on and Fury checked.
 do
 	local ed = editor()
