@@ -9,7 +9,7 @@ status: stable
 
 # HDM1 Schema
 
-The import and export strings bridge to an external storage tool (`modules/hoardmark-backup/`). A string is `LVR1:` followed by `base64(deflate(cbor(envelope)))`, produced by the client's own codec (`C_EncodingUtil.SerializeCBOR`, `CompressString` with deflate, `EncodeBase64`). Import rejects an `FVR1:` string with a named error.
+The import and export strings bridge to an external backup and storage tool. A string is `LVR1:` followed by `base64(deflate(cbor(envelope)))`, produced by the client's own codec (`C_EncodingUtil.SerializeCBOR`, `CompressString` with deflate, `EncodeBase64`). Import rejects an `FVR1:` string with a named error.
 
 ## Envelope
 

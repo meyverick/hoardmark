@@ -13,7 +13,7 @@ Design review and hardening of Hoardmark's migration onto the canonical 6-module
 
 ## Compiler Layout Prototyping & Multi-Viewport Brief (`wow-ui-compiler`)
 
-| Prototype (`modules/Hoardmark/ui/`) | Frame Size (u) | FlareUI Shell Anatomy | Bounds Check |
+| Prototype (`ui/`) | Frame Size (u) | FlareUI Shell Anatomy | Bounds Check |
 | --- | --- | --- | --- |
 | `toolwindow.ui` (`HoardmarkTool`) | `940 x 540` min | Heavy Bronze + tiled rock, circular logo header (`46u`), `164u` left `RingIcon` nav rail, `bareMiddle` split dark bronze panes (`286u` + `446u`), `0` external side tabs, `0` footer legend | `0` overlaps/overflows |
 | `votecard.ui` (`HoardmarkVoteCard`) | `416 x 114` | Unified dark chamfered bronze overlay (`#0D0A08 @ 0.95` + `thick_border.tga`): `56u` rarity socket, `178x56` dark bronze name box, `2x2` `28u` tier icons, `314x24` countdown capsule with `UIStyle.SPARK`, `1px` bronze divider + integrated `76u` right `Tickets` column | `0` overlaps/overflows |

@@ -11,10 +11,10 @@ status: stable
 
 ## Unit tests
 
-Headless LuaJIT suites under `tests/`, loaded through `tests/stub.lua` (which follows the `.toc`) and, for group behaviour, `tests/world.lua` (several clients in one Lua state, messages delivered as `CHAT_MSG_ADDON` would). Run the whole gate from `modules/`:
+Headless LuaJIT suites under `tests/`, loaded through `tests/stub.lua` (which follows the `.toc`) and, for group behaviour, `tests/world.lua` (several clients in one Lua state, messages delivered as `CHAT_MSG_ADDON` would). Run any suite standalone from the repository root:
 
 ```
-cargo -Zscript scripts/check.rs --quick
+luajit tests/test_draw.lua
 ```
 
 | Suite | Covers |
@@ -30,11 +30,11 @@ cargo -Zscript scripts/check.rs --quick
 | `test_standings_rows`, `test_standings_toolbar`, `test_ilvl_rows` | Standings name room and ellipsis, `titleYellow` Tickets colour, header/cell alignment, left-chained toolbar (host and peer), and iLvl cause tooltips |
 | `test_views`, `test_toolwindow`, `test_tabs`, `test_slash`, `test_cards`, `test_votecard_shell`, `test_votecard_tiers`, `test_dialogs`, `test_ledger_views` | FlareUI Heavy Bronze 5-tab Left-Nav `940x540` shell (saved `780x520` clamping, stale `palette` ignored, zero combat-refresh `UIErrorsFrame` spam, `PAD2` backstack), `380x196` dark bronze `HoardmarkRecovery` overlay (`ActionRow` order, `UISpecialFrames`), `HoardmarkMinimapButton` (`Minimap` rim orbit, Addon Compartment callbacks, `ftRing` `bronze4`/`goldHighlight`), `416x114` `HoardmarkVoteCard` overlay (`UIStyle.SPARK`, `hudClose` cue, `Need` `ftRing` dimming/highlight, `noAutoFocus`, disabled-tier `PadNav` focus + `PAD1` reason + `PAD2` release + `PAD3` safe), and `0.25` combat mute |
 
-Also run all 6 `wow-forever-ui-craft` static scripts (`gen-textures.rs --check`, `check-media.rs --dir modules/Hoardmark`, `sync-gallery.rs -- --check-addon modules/Hoardmark`, `check-contrast.rs --file modules/Hoardmark/style.lua`, `check-parity.rs --dir modules/Hoardmark`, `verify-atlases.rs --dir modules/Hoardmark`) via `cargo -Zscript` from the repository root (enforced unconditionally in Stage 5 of `scripts/check.rs`). `media/` holds only the generated clean-room textures plus `icon.tga`, whose origin and SHA-256 are recorded in `media/PROVENANCE.toml`; `check-media.rs` fails on any unrecorded, stale, or FlareUI-identical file.
+Static UI craft checks verify clean-room texture generation, media provenance (`media/PROVENANCE.toml` records `icon.tga` origin and SHA-256), FlareUI module parity, WCAG contrast ratios on `style.lua`, controller navigation parity, and shipped `1.60.1` Blizzard atlases.
 
 ## Simulator scenarios
 
-Set the four simulator variables once (`WOW_INSTALL_DIR`, `WOW_LISTFILE_DIR`, `WOW_UI_SOURCE`, `WOW_INTERFACE_RESOURCES`; see the Simulator Input Contract in `AGENTS.md`), then run any scenario from `modules/Hoardmark`:
+Set the four `wow-ui-sim` environment variables once (`WOW_INSTALL_DIR`, `WOW_LISTFILE_DIR`, `WOW_UI_SOURCE`, `WOW_INTERFACE_RESOURCES`), then run any scenario from the repository root:
 
 ```
 wow-ui-sim run sim/scenarios/vote-flow.toml --addon sim/SimShim --out <dir> --fail-on-error

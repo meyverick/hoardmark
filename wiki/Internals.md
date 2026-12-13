@@ -18,10 +18,10 @@ One shared table, `_G.Hoardmark`, created by `core.lua`; every file reads it bac
 | Platform | `core`, `group` (identity and host authority), `protocol` (wire), `facts_wire` (tri-state fact codec), `sync_tx` (pacer + whisper targeting), `sync` (replicas), `recovery`, `combat` |
 | Ledger | `profilebind` (sticky per-character profile binding), `session`, `tickets`, `logs`, `cost` (effective level + seal pricing), `mutations`, `mutwire`, `importexport`, `backups` (local 3-entry pre-mutation ring), `templates`, `data/items`, `data/professions` |
 | Draw | `queue`, `lootintake`, `eligibility_facts`, `slotgroups`, `owned_gear`, `eligibility`, `filter_retry`, `election`, `draw`, `drawseal`, `drawhost`, `audit`, `peerstate`, `announcer` |
-| FlareUI engine (6 adopted modules) | `style`, `layout`, `chrome`, `controls`, `rows`, `padnav` (`media/*.tga`, synced from `modules/UIGallery/` via `sync-gallery.rs`) |
+| FlareUI engine (6 adopted modules) | `style`, `layout`, `chrome`, `controls`, `rows`, `padnav` (`media/*.tga` clean-room textures) |
 | Tool window & HUD | `toolwindow`, `toolwindow_rail`, `toolwindow_focus`, `standings_rows`, `standings_confirm`, `standings_inspector`, `standings_toolbar`, `standings_view`, `logs_view`, `create_rows`, `create_panes`, `create_view`, `config_view`, `chipgrid`, `tagpanel`, `tagpanel_rules`, `tagpanel_specs`, `importexport_view`, `tooltips`, `sound`, `settings`, `minimap` (`HoardmarkMinimapButton` + `AddonCompartment`), `recovery_prompt`, `slash`, `actions` |
 | Vote overlay | `votecard`, `votecard_shell`, `votecard_tiers`, `votecard_view`, `votecard_focus` |
-| Development only | `dev` (host override; delete with its `.toc` line before release) |
+| Development only | `dev` (host override; excluded from CurseForge packages via `#@do-not-package@` in `Hoardmark.toc` and `.pkgmeta`) |
 
 ## Wire protocol `HDM1`
 
@@ -67,4 +67,4 @@ Buttons use FlareUI bronze-plate chrome (`UIStyle.CreateButton` / `UIStyle.SkinB
 
 ## The development override
 
-`dev.lua` injects `ns.hostOverride`; `group.lua` reads only that injected table and never imports the file, so deleting `dev.lua` and its `.toc` line is the whole release step and breaks nothing.
+`dev.lua` injects `ns.hostOverride`; `group.lua` reads only that injected table and never imports the file, so excluding `dev.lua` and its `.toc` line (handled automatically during CurseForge packaging via `#@do-not-package@` and `.pkgmeta`) returns host authority cleanly to the game's Master Loot method and breaks nothing.
