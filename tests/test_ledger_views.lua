@@ -211,14 +211,14 @@ lrow1.scripts.OnEnter(lrow1)
 check("log tooltip shows the detail", GameTooltip.lines[2]:find("1:1", 1, true) ~= nil)
 check("logs list populates rows", #lpage.list.items > 0 and lpage.list:RowForIndex(1) ~= nil)
 check("logs_never_select: logs list is hover-only (selectable == false)", lpage.list.selectable == false)
-local logCursor = lpage.list:GetSelectedIndex()
+local logCursor = lpage.list.selectedIndex
 lrow1:Click()
 check(
 	"logs_never_select: log row click moves no cursor and shows no selection",
-	lpage.list:GetSelectedIndex() == logCursor and lrow1.sel == nil and lrow1.mark == nil
+	lpage.list.selectedIndex == logCursor and lrow1.sel == nil and lrow1.mark == nil
 )
 lpage.list:SelectIndex(1)
-check("logs_never_select: direct select is a no-op on logs", lpage.list:GetSelectedIndex() == logCursor)
+check("logs_never_select: direct select is a no-op on logs", lpage.list.selectedIndex == logCursor)
 check("logs_never_select: no persistent gradient or gold bar after activation", lrow1.sel == nil and lrow1.mark == nil)
 lrow1:onHot(true)
 check("log row onHot renders full text tooltip", GameTooltip.visible == true and GameTooltip.lines[1] ~= nil)

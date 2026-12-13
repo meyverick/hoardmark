@@ -124,14 +124,13 @@ return function(S, newFrame)
 		end,
 	})
 
-	UIParent = newFrame()
+	UIParent = newFrame("Frame")
 	UIParent:SetSize(1920, 1080)
-	Minimap = newFrame()
+	Minimap = newFrame("Frame")
 	Minimap.kind, Minimap.name = "Minimap", "Minimap"
 	Minimap:SetSize(140, 140)
 	Minimap:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -20, -30)
-	GameTooltipStatusBar = newFrame()
-	GameTooltipStatusBar.kind = "StatusBar"
+	GameTooltipStatusBar = newFrame("StatusBar")
 	GameTooltip = { lines = {} }
 	GameTooltip.IsOwned = function(self, owner)
 		return self.owner == owner
@@ -262,12 +261,12 @@ return function(S, newFrame)
 
 	return function(frame, template)
 		if template == "ScrollingEditBoxTemplate" then
-			local box = newFrame()
-			box.kind, box.template, box.Click = "EditBox", "InputBoxTemplate", nil
+			local box = newFrame("EditBox")
+			box.template, box.Click = "InputBoxTemplate", nil
 			frame.innerBox = box
 		elseif template == "PortraitFrameTemplateNoCloseButton" or template == "DefaultPanelTemplate" then
-			frame.TitleContainer = { TitleText = newFrame() }
-			frame.PortraitContainer = { portrait = newFrame() }
+			frame.TitleContainer = { TitleText = newFrame("FontString") }
+			frame.PortraitContainer = { portrait = newFrame("Texture") }
 			frame.SetTitle = function(s, title)
 				s.TitleContainer.TitleText:SetText(title)
 			end
@@ -295,7 +294,7 @@ return function(S, newFrame)
 			end
 		elseif template == "LargeSideTabButtonTemplate" then
 			frame.kind, frame.Click = "Frame", nil
-			frame.Icon = newFrame()
+			frame.Icon = newFrame("Texture")
 			frame.SetFillToInterior = function(s, fill)
 				s._fillToInterior = fill
 			end
@@ -309,9 +308,9 @@ return function(S, newFrame)
 			-- The client seats three chrome textures (Left, Middle, Right) plus a highlight texture on
 			-- the button; the double exposes them so widget code can crop them like the shipped art.
 			for _, key in ipairs({ "Left", "Middle", "Right" }) do
-				frame[key] = newFrame()
+				frame[key] = newFrame("Texture")
 			end
-			local highlight = newFrame()
+			local highlight = newFrame("Texture")
 			frame.GetHighlightTexture = function()
 				return highlight
 			end

@@ -16,7 +16,7 @@ Runtime module layout, `HDM1` addon wire protocol, version presence, ledger epoc
 
 ## Layout
 
-One shared table, `_G.Hoardmark`, created by `core.lua`; every file reads it back at its top. Files load in `.toc` order and tests load them through `tests/stub.lua` in that same order. Views own widgets, `*_focus` files attach `PadNav` options, and pure helpers carry the logic so tests need no frames.
+One shared table, `_G.Hoardmark`, created by `core.lua`; every file reads it back at its top. Files load in `.toc` order and tests load them through `tests/stub.lua` in that same order. Views own widgets, `*_focus` files attach `PadNav` options, and pure helpers carry the logic so tests need no frames. The headless stub is kind-faithful (`tests/stub_frames.lua`): FontString, Texture, MaskTexture and Line objects carry only the methods their kind has on the client (Region anchoring/visibility plus their own text or texture surface) -- FontStrings deliberately have no `SetScript`, `EnableMouse` or child-creation methods, because the real client throws `attempt to call method 'SetScript' (a nil value)` there; Animation and AnimationGroup objects carry the ScriptObject surface (`SetScript`/`GetScript`/`HookScript`/`HasScript`, per the raw WidgetAPI hierarchy) but no mouse or frame methods; there is no permissive `__index` fallback absorbing unknown calls. The other addons' own test stubs (GuildTax, Repute, UIGallery, CompanionSquares, and the remaining workspace addons) remain permissive frame doubles -- making them kind-faithful is a follow-up, not part of this change.
 
 | Layer | Files |
 | --- | --- |

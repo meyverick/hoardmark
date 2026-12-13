@@ -591,8 +591,13 @@ function view.build(page)
 		page.dropOutline:SetPoint("BOTTOMRIGHT", page.queueList.scrollBox, "BOTTOMRIGHT", -2, 2)
 	end
 	page.dropOutline:Hide()
-	-- Bag drops land on the list frame, its scrollBox, the empty overlay, or a populated
-	-- row (forwarded by buildRollRow); every surface funnels into receiveBag exactly once.
+	-- Bag drops land on the list frame, its scrollBox, or a populated row (forwarded by
+	-- buildRollRow); every surface funnels into receiveBag exactly once. queueEmpty is a
+	-- FontString: it is click-through (a drop over the empty text reaches the list and
+	-- scrollBox beneath it) and the real client gives FontString:Region no SetScript,
+	-- so it must never receive a script binding. Both list frames default to
+	-- mouse-disabled, so enable mouse capture explicitly before binding; populated
+	-- rows are children of the scrollBox and still win hover/click hit-testing.
 	local function receiveBagDrag()
 		view.receiveBag()
 	end
@@ -604,15 +609,13 @@ function view.build(page)
 			view.receiveBag()
 		end
 	end
+	page.queueList:EnableMouse(true)
 	page.queueList:SetScript("OnReceiveDrag", receiveBagDrag)
 	page.queueList:SetScript("OnMouseUp", receiveBagClick)
 	if page.queueList.scrollBox then
+		page.queueList.scrollBox:EnableMouse(true)
 		page.queueList.scrollBox:SetScript("OnReceiveDrag", receiveBagDrag)
 		page.queueList.scrollBox:SetScript("OnMouseUp", receiveBagClick)
-	end
-	if page.queueEmpty then
-		page.queueEmpty:SetScript("OnReceiveDrag", receiveBagDrag)
-		page.queueEmpty:SetScript("OnMouseUp", receiveBagClick)
 	end
 
 	page.add = UIStyle.CreateButton(left, "Add", 52, function()

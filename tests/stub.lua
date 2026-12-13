@@ -214,8 +214,8 @@ local applyTemplate = (assert(loadfile("tests/stub_ui.lua"))())(S, newFrame);
 (assert(loadfile("tests/stub_items.lua"))())(S)
 
 CreateFrame = function(kind, name, parent, template)
-	local frame = newFrame()
-	frame.kind, frame.name, frame.parent, frame.template = kind, name, parent, template
+	local frame = newFrame(kind)
+	frame.name, frame.parent, frame.template = name, parent, template
 	if parent and parent._children then
 		parent._children[#parent._children + 1] = frame
 	end

@@ -1,26 +1,12 @@
--- stub_frames.lua -- the recording frame double behind tests/stub.lua: scripts, events, text, size,
--- anchors, visibility and controller ownership, with every other widget method a no-op. Split from
--- stub.lua so both stay inside the cohesive size ceiling.
+-- stub_frames.lua -- the recording widget double behind tests/stub.lua. Split from stub.lua so
+-- both stay inside the cohesive size ceiling. Objects carry only the methods their kind has on
+-- the client (see the per-kind sets at the bottom): a FontString or Texture has no SetScript,
+-- EnableMouse or child-creation methods, so calling one raises the client's own
+-- "attempt to call method 'X' (a nil value)" instead of being silently absorbed. There is no
+-- permissive __index fallback; unknown keys read nil, as fields do on the client, so duck-typed
+-- fields (`control.Step`, `window.title`) stay absent until the addon sets them.
 
 local function noop() end
-
--- Any widget method the double does not record is a no-op, recognised by the verb the widget API
--- starts its method names with. Every other unknown key reads nil, as a field does on the client, so
--- duck-typed fields (`control.Step`, `window.title`) are absent until the addon sets them.
-local VERBS = { "Set", "Get", "Is", "Has", "Enable", "Disable", "Register", "Unregister", "Create", "Clear" }
-for _, verb in ipairs({ "Hook", "Start", "Stop", "Show", "Hide", "Raise", "Lower", "Add", "Remove", "Play" }) do
-	VERBS[#VERBS + 1] = verb
-end
-local frameMethods = setmetatable({}, {
-	__index = function(_, key)
-		for _, verb in ipairs(VERBS) do
-			if type(key) == "string" and key:sub(1, #verb) == verb then
-				return noop
-			end
-		end
-		return nil
-	end,
-})
 
 local FACTORS = {
 	TOPLEFT = { 0, 1 },
@@ -551,32 +537,577 @@ for method, field in pairs(RECORD) do
 	end
 end
 
-local function newFrame()
-	local frame = setmetatable(
-		{ scripts = {}, events = {}, points = {}, _children = {}, text = "" },
-		{ __index = frameMethods }
-	)
-	for name, method in pairs(M) do
-		frame[name] = method
+-- Kind-faithful method sets, grounded in wow-api/widgets.lua (Forever) and the raw WidgetAPI
+-- hierarchy: FontString: Region+FontInstance, Texture/MaskTexture/Line: TextureBase: Region,
+-- Animation/AnimationGroup: Object+ScriptObject (raw WidgetAPI; generated widgets.lua drops
+-- the ScriptObject inheritance there), Frame: ScriptRegion. Region kinds share the anchor, size
+-- and visibility surface with frames (Blizzard source anchors and shows FontStrings and
+-- Textures) but carry NO script, mouse, event or child-creation methods. Frame kinds keep the
+-- full ScriptRegion surface (the stub does not split Button/EditBox/Slider subtypes).
+local function pick(source, names)
+	local set = {}
+	for _, name in ipairs(names) do
+		set[name] = source[name]
 	end
-	frame.CreateTexture = function(parent)
-		local tex = newFrame()
-		tex.parent, tex.kind = parent, "Texture"
-		return tex
-	end
-	frame.CreateMaskTexture = function(parent)
-		local mask = newFrame()
-		mask.parent, mask.kind = parent, "MaskTexture"
-		return mask
-	end
-	frame.CreateAnimationGroup = newFrame
-	frame.CreateAnimation = newFrame
-	frame.CreateFontString = function(parent)
-		local fs = newFrame()
-		fs.parent, fs.kind = parent, "FontString"
-		return fs
-	end
-	return frame
+	return set
 end
 
-return newFrame
+local function merge(...)
+	local set = {}
+	for i = 1, select("#", ...) do
+		for name, method in pairs(select(i, ...)) do
+			set[name] = method
+		end
+	end
+	return set
+end
+
+local function recorder(field)
+	return function(self, value)
+		self[field] = value
+	end
+end
+
+local function recordSet(fields)
+	local set = {}
+	for method, field in pairs(fields) do
+		set[method] = recorder(field)
+	end
+	return set
+end
+
+local function noopSet(names)
+	local set = {}
+	for _, name in ipairs(names) do
+		set[name] = noop
+	end
+	return set
+end
+
+local objectSurface = {
+	GetName = function(self)
+		return self.name
+	end,
+	GetObjectType = function(self)
+		return self.kind
+	end,
+}
+
+local regionSurface = merge(
+	pick(M, {
+		"IsObjectType",
+		"SetParent",
+		"GetParent",
+		"IsVisible",
+		"SetShown",
+		"Show",
+		"Hide",
+		"IsShown",
+		"SetAllPoints",
+		"SetSize",
+		"SetWidth",
+		"SetHeight",
+		"GetSize",
+		"GetWidth",
+		"GetHeight",
+		"GetLeft",
+		"GetRight",
+		"GetBottom",
+		"GetTop",
+		"GetCenter",
+		"SetPoint",
+		"ClearAllPoints",
+		"GetPoint",
+		"GetNumPoints",
+		"GetScale",
+		"GetEffectiveScale",
+		"GetAlpha",
+		"SetAlpha",
+		"SetScale",
+		"SetVertexColor",
+	}),
+	objectSurface,
+	{
+		GetVertexColor = function(self)
+			return self.vr, self.vg, self.vb, self.va
+		end,
+		SetDrawLayer = function(self, layer, sublevel)
+			self.drawLayer, self.drawSubLevel = layer, sublevel
+		end,
+		GetDrawLayer = function(self)
+			return self.drawLayer or "BACKGROUND", self.drawSubLevel or 0
+		end,
+		SetRotation = recorder("rotation"),
+		GetRotation = function(self)
+			return self.rotation or 0
+		end,
+		SetAlphaGradient = function(self, ...)
+			self.alphaGradient = { ... }
+		end,
+		ClearAlphaGradient = function(self)
+			self.alphaGradient = nil
+		end,
+		HasAlphaGradient = function(self)
+			return self.alphaGradient ~= nil
+		end,
+	}
+)
+
+local fontStringSurface = merge(
+	regionSurface,
+	pick(M, {
+		"SetText",
+		"GetText",
+		"GetStringWidth",
+		"GetUnboundedStringWidth",
+		"SetTextScale",
+		"GetTextScale",
+		"GetStringHeight",
+		"GetNumLines",
+		"SetFont",
+		"SetFontObject",
+		"SetTextColor",
+		"SetWordWrap",
+		"SetJustifyV",
+	}),
+	recordSet({
+		SetJustifyH = "justifyH",
+		SetMaxLines = "maxLines",
+		SetSpacing = "textSpacing",
+		SetShadowColor = "shadowColor",
+		SetShadowOffset = "shadowOffset",
+		SetTextHeight = "textHeight",
+		SetFontHeight = "fontHeight",
+	}),
+	{
+		GetFont = function(self)
+			return self.font
+		end,
+		GetFontObject = function(self)
+			return self.font
+		end,
+		GetTextColor = function(self)
+			if self.colour then
+				return unpack(self.colour)
+			end
+		end,
+		GetJustifyH = function(self)
+			return self.justifyH
+		end,
+		GetMaxLines = function(self)
+			return self.maxLines or 0
+		end,
+		GetSpacing = function(self)
+			return self.textSpacing or 0
+		end,
+		SetFormattedText = function(self, formatText, ...)
+			if type(formatText) == "string" then
+				if select("#", ...) > 0 then
+					M.SetText(self, formatText:format(...))
+				else
+					M.SetText(self, formatText)
+				end
+			end
+		end,
+		ClearText = function(self)
+			M.SetText(self, "")
+		end,
+		GetFontHeight = function(self)
+			return 14 * (self.textScale or 1)
+		end,
+		GetLineHeight = function(self)
+			return 14 * (self.textScale or 1)
+		end,
+	}
+)
+
+local textureBaseSurface = merge(
+	pick(M, {
+		"SetTexCoord",
+		"SetDesaturated",
+		"GetBlendMode",
+		"SetTexture",
+		"SetAtlas",
+		"SetBlendMode",
+		"SetSnapToPixelGrid",
+		"SetTexelSnappingBias",
+	}),
+	recordSet({
+		SetHorizTile = "horizTile",
+		SetVertTile = "vertTile",
+		SetTextureSliceMode = "sliceMode",
+		SetDesaturation = "desaturation",
+		SetMask = "maskPath",
+	}),
+	{
+		GetTexture = function(self)
+			return self.texture
+		end,
+		GetAtlas = function(self)
+			return self.atlas
+		end,
+		GetHorizTile = function(self)
+			return self.horizTile == true
+		end,
+		GetVertTile = function(self)
+			return self.vertTile == true
+		end,
+		GetTexelSnappingBias = function(self)
+			return self.bias or 0
+		end,
+		IsDesaturated = function(self)
+			return self.desaturated == true
+		end,
+		GetDesaturation = function(self)
+			return self.desaturation or 0
+		end,
+		SetColorTexture = function(self, r, g, b, a)
+			self.colorTexture = { r, g, b, a }
+		end,
+		SetGradient = function(self, ...)
+			self.gradient = { ... }
+		end,
+		SetTextureSliceMargins = function(self, left, right, top, bottom)
+			self.sliceMargins = { left, right, top, bottom }
+		end,
+		GetTexCoord = function(self)
+			if self.texCoords then
+				return unpack(self.texCoords)
+			end
+		end,
+	}
+)
+
+local textureSurface = merge(regionSurface, textureBaseSurface, pick(M, { "AddMaskTexture" }), {
+	GetNumMaskTextures = function(self)
+		return #(self.masks or {})
+	end,
+	GetMaskTexture = function(self, index)
+		return self.masks and self.masks[index]
+	end,
+	RemoveMaskTexture = function(self, mask)
+		if self.masks then
+			for i, held in ipairs(self.masks) do
+				if held == mask then
+					table.remove(self.masks, i)
+					break
+				end
+			end
+		end
+	end,
+})
+
+local lineSurface = merge(regionSurface, textureBaseSurface, {
+	SetStartPoint = function(self, ...)
+		self.startPoint = { ... }
+	end,
+	GetStartPoint = function(self)
+		if self.startPoint then
+			return unpack(self.startPoint)
+		end
+	end,
+	SetEndPoint = function(self, ...)
+		self.endPoint = { ... }
+	end,
+	GetEndPoint = function(self)
+		if self.endPoint then
+			return unpack(self.endPoint)
+		end
+	end,
+	SetThickness = recorder("thickness"),
+	GetThickness = function(self)
+		return self.thickness or 0
+	end,
+	SetHitRectThickness = recorder("hitRectThickness"),
+	GetHitRectThickness = function(self)
+		return self.hitRectThickness or 0
+	end,
+})
+
+local newObject
+
+local animTransport = {
+	Play = function(self)
+		self.playing, self.paused = true, false
+	end,
+	Stop = function(self)
+		self.playing = false
+	end,
+	Pause = function(self)
+		self.paused = true
+	end,
+	Restart = function(self)
+		self.playing, self.paused = true, false
+	end,
+	IsPlaying = function(self)
+		return self.playing == true
+	end,
+	IsPaused = function(self)
+		return self.paused == true
+	end,
+	IsDone = function(self)
+		return self.playing ~= true
+	end,
+	SetPlaying = function(self, value)
+		self.playing = value == true
+	end,
+	SetDuration = recorder("duration"),
+	GetDuration = function(self)
+		return self.duration
+	end,
+}
+
+local animationSurface = merge(
+	pick(M, { "IsObjectType", "GetParent", "SetScript", "GetScript", "HookScript" }),
+	objectSurface,
+	animTransport,
+	{
+		HasScript = function(self, script)
+			return self.scripts[script] ~= nil
+		end,
+		SetFromAlpha = recorder("fromAlpha"),
+		GetFromAlpha = function(self)
+			return self.fromAlpha or 1
+		end,
+		SetToAlpha = recorder("toAlpha"),
+		GetToAlpha = function(self)
+			return self.toAlpha or 1
+		end,
+		SetOffset = function(self, x, y)
+			self.offsetX, self.offsetY = x, y
+		end,
+		GetOffset = function(self)
+			return self.offsetX or 0, self.offsetY or 0
+		end,
+		SetTarget = recorder("animTarget"),
+		GetTarget = function(self)
+			return self.animTarget
+		end,
+		SetOrder = recorder("animOrder"),
+		GetOrder = function(self)
+			return self.animOrder or 0
+		end,
+		SetParent = function(self, parent)
+			self.animParent = parent
+		end,
+	}
+)
+
+local animationGroupSurface = merge(
+	pick(M, { "IsObjectType", "GetParent", "SetScript", "GetScript", "HookScript" }),
+	objectSurface,
+	animTransport,
+	{
+		HasScript = function(self, script)
+			return self.scripts[script] ~= nil
+		end,
+		CreateAnimation = function(self)
+			local anim = newObject("Animation")
+			anim.parent = self
+			return anim
+		end,
+		Finish = function(self)
+			self.playing = false
+		end,
+		SetLooping = recorder("looping"),
+		GetLooping = function(self)
+			return self.looping
+		end,
+	}
+)
+
+local childFactories = {
+	CreateTexture = function(self)
+		local tex = newObject("Texture")
+		tex.parent = self
+		return tex
+	end,
+	CreateMaskTexture = function(self)
+		local mask = newObject("MaskTexture")
+		mask.parent = self
+		return mask
+	end,
+	CreateFontString = function(self)
+		local fs = newObject("FontString")
+		fs.parent = self
+		return fs
+	end,
+	CreateLine = function(self)
+		local line = newObject("Line")
+		line.parent = self
+		return line
+	end,
+	CreateAnimationGroup = function(self)
+		local group = newObject("AnimationGroup")
+		group.parent = self
+		return group
+	end,
+}
+
+local frameSurface = merge(
+	M,
+	regionSurface,
+	childFactories,
+	recordSet({
+		SetBackdropColor = "backdropColor",
+		SetBackdropBorderColor = "backdropBorderColor",
+		SetClampedToScreen = "clampedToScreen",
+		SetMovable = "movable",
+		SetToplevel = "toplevel",
+		SetResizable = "resizable",
+		SetClipsChildren = "clipsChildren",
+		EnableMouseWheel = "mouseWheelEnabled",
+		EnableMouseMotion = "mouseMotionEnabled",
+		SetAutoFocus = "autoFocus",
+		SetMaxLetters = "maxLetters",
+		SetMaxBytes = "maxBytes",
+		SetMultiLine = "multiLine",
+		SetEditable = "editable",
+		SetOrientation = "orientation",
+		SetStatusBarColor = "statusBarColor",
+		SetBarColor = "barColor",
+		SetStatusBarTexture = "statusBarTexture",
+		SetVerticalScroll = "scrollY",
+		SetHorizontalScroll = "scrollX",
+		SetScrollChild = "scrollChild",
+		SetID = "widgetID",
+		SetParentKey = "parentKey",
+		SetNormalTexture = "normalTexture",
+		SetPushedTexture = "pushedTexture",
+		SetDisabledTexture = "disabledTexture",
+		SetNormalAtlas = "normalAtlas",
+		SetPushedAtlas = "pushedAtlas",
+		SetHighlightAtlas = "highlightAtlas",
+		SetDisabledCheckedTexture = "disabledCheckedTexture",
+		SetCheckedTexture = "checkedTexture",
+		SetHighlightTexture = "highlightTexture",
+	}),
+	noopSet({
+		"StartMoving",
+		"StopMovingOrSizing",
+		"Raise",
+		"Lower",
+		"LockHighlight",
+		"UnlockHighlight",
+		"RegisterForDrag",
+		"DesaturateHierarchy",
+		"UpdateScrollChildRect",
+		"SelectAll",
+		"SetCursorPosition",
+		"AddHistoryLine",
+		"SetCooldownFromDurationObject",
+		"SetSwipeTexture",
+		"SetBlingTexture",
+		"SetEdgeTexture",
+		"RegisterAllEvents",
+	}),
+	{
+		UnregisterEvent = function(self, event)
+			self.events[event] = nil
+		end,
+		IsEventRegistered = function(self, event)
+			return self.events[event] == true
+		end,
+		GetNumChildren = function(self)
+			return #self._children
+		end,
+		GetNumRegions = function(self)
+			return #self._regions
+		end,
+		GetID = function(self)
+			return self.widgetID or 0
+		end,
+		GetParentKey = function(self)
+			return self.parentKey
+		end,
+		ClearParentKey = function(self)
+			self.parentKey = nil
+		end,
+		HasScript = function(self, script)
+			return self.scripts[script] ~= nil
+		end,
+		ClearScripts = function(self)
+			for key in pairs(self.scripts) do
+				self.scripts[key] = nil
+			end
+		end,
+		GetBackdrop = function(self)
+			return self.backdrop
+		end,
+		IsMovable = function(self)
+			return self.movable == true
+		end,
+		IsResizable = function(self)
+			return self.resizable == true
+		end,
+		IsClampedToScreen = function(self)
+			return self.clampedToScreen == true
+		end,
+		IsMouseWheelEnabled = function(self)
+			return self.mouseWheelEnabled == true
+		end,
+		IsMouseOver = function()
+			return false
+		end,
+		SetTextInsets = function(self, left, right, top, bottom)
+			self.textInsets = { left, right, top, bottom }
+		end,
+		GetTextInsets = function(self)
+			if self.textInsets then
+				return unpack(self.textInsets)
+			end
+		end,
+		GetFontString = function(self)
+			local text = rawget(self, "Text")
+			if type(text) == "table" then
+				return text
+			end
+		end,
+		SetFontString = function(self, fontString)
+			self.Text = fontString
+		end,
+		GetHighlightTexture = function(self)
+			return self.highlightTexture
+		end,
+		GetNormalTexture = function(self)
+			return self.normalTexture
+		end,
+		GetOrientation = function(self)
+			return self.orientation
+		end,
+		GetVerticalScroll = function(self)
+			return self.scrollY or 0
+		end,
+		GetHorizontalScroll = function(self)
+			return self.scrollX or 0
+		end,
+		GetVerticalScrollRange = function(self)
+			return self._vRange or 0
+		end,
+		GetScrollChild = function(self)
+			return self.scrollChild
+		end,
+	}
+)
+
+local SETS = {
+	Frame = frameSurface,
+	FontString = fontStringSurface,
+	Texture = textureSurface,
+	MaskTexture = merge(regionSurface, textureBaseSurface),
+	Line = lineSurface,
+	Animation = animationSurface,
+	AnimationGroup = animationGroupSurface,
+}
+
+function newObject(kind)
+	local object =
+		{ scripts = {}, events = {}, points = {}, _children = {}, _regions = {}, text = "", kind = kind or "Frame" }
+	local set = SETS[object.kind] or SETS.Frame
+	for name, method in pairs(set) do
+		object[name] = method
+	end
+	return object
+end
+
+return newObject

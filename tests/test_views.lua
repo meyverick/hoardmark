@@ -403,18 +403,55 @@ do
 	S.cursor = { kind = "item", id = 19019, link = SWORD }
 	page.queueList.scrollBox.scripts.OnMouseUp(page.queueList.scrollBox, "LeftButton")
 	check("audit W5: click-drop on the scrollBox appends exactly one", ns.queue.count() == 7 and S.cursor.link == nil)
-	create.clearList()
+	-- Audit round 2 regression: queueEmpty is a FontString (UIStyle.Text); the real
+	-- client gives FontString:Region no SetScript, so binding drop scripts to it
+	-- crashes Create's build (attempt to call method 'SetScript' (a nil value)).
+	-- The empty text is click-through: drops over it reach queueList/scrollBox,
+	-- which must be explicitly mouse-enabled (plain Frames default to disabled).
 	check(
-		"audit W5: empty overlay offers drag and click-drop",
-		page.queueEmpty.scripts.OnReceiveDrag ~= nil and page.queueEmpty.scripts.OnMouseUp ~= nil
+		"audit round 2: empty FontString carries no drop scripts",
+		page.queueEmpty.scripts.OnReceiveDrag == nil and page.queueEmpty.scripts.OnMouseUp == nil
 	)
+	check(
+		"audit round 2: queueList and scrollBox are mouse-enabled for empty-area drops",
+		page.queueList:IsMouseEnabled() == true
+			and page.queueList.mouseEnabled == true
+			and page.queueList.scrollBox:IsMouseEnabled() == true
+			and page.queueList.scrollBox.mouseEnabled == true
+	)
+	create.clearList()
 	S.cursor = { kind = "item", id = 12345, link = AXE }
-	page.queueEmpty.scripts.OnMouseUp(page.queueEmpty, "LeftButton")
-	check("audit W5: click-drop on the empty state appends exactly one", ns.queue.count() == 1 and S.cursor.link == nil)
+	page.queueList.scrollBox.scripts.OnMouseUp(page.queueList.scrollBox, "LeftButton")
+	check(
+		"audit round 2: click-drop on the empty state (via scrollBox) appends exactly one",
+		ns.queue.count() == 1 and S.cursor.link == nil
+	)
 	create.clearList()
 	S.cursor = { kind = "item", id = 19019, link = SWORD }
-	page.queueEmpty.scripts.OnReceiveDrag(page.queueEmpty)
-	check("audit W5: drag onto the empty state appends exactly one", ns.queue.count() == 1 and S.cursor.link == nil)
+	page.queueList.scripts.OnReceiveDrag(page.queueList)
+	check(
+		"audit round 2: drag onto the empty state (via queueList) appends exactly one",
+		ns.queue.count() == 1 and S.cursor.link == nil
+	)
+	-- The same strict-widget contract for the sibling surfaces that share the
+	-- makeList/buildHeader shapes: Config's page/header/empty and the Handoff
+	-- overlay must build with no script bound to a FontString.
+	ns.tool.open("config")
+	local configPage = ns.configView.page
+	check(
+		"audit round 2: Config builds, empty FontString script-free",
+		configPage ~= nil
+			and configPage.empty.scripts.OnReceiveDrag == nil
+			and configPage.empty.scripts.OnMouseUp == nil
+	)
+	local handoffFrame = ns.handoffView.build()
+	check(
+		"audit round 2: Handoff builds, empty FontString script-free",
+		handoffFrame ~= nil
+			and handoffFrame.empty.scripts.OnReceiveDrag == nil
+			and handoffFrame.empty.scripts.OnMouseUp == nil
+	)
+	ns.tool.open("create")
 	S.combat = true
 	S.cursor = { kind = "item", id = 12345, link = AXE }
 	page.queueList:RowForIndex(1).scripts.OnReceiveDrag(page.queueList:RowForIndex(1))
