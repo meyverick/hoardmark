@@ -15,11 +15,13 @@ Hoardmark replaces all of that with one simple idea: **the more you have won thi
 
 ## A night with Hoardmark
 
-The boss falls and the loot appears. Your Master Looter picks the drops worth contesting and presses Start.
+The boss falls and the loot appears. Your Master Looter opens the corpse and the drops worth contesting line up on their own, ready to review. They can reorder the list, tweak who may roll on each item, add anything from their bags, and press one button to start.
 
 A small, native-looking vote card slides into the corner of every screen. Each player taps one of four icons: Need, Greed, Roll, or Pass. Votes are private, so nobody can see what anyone else picked, and nobody can change their mind after seeing the room.
 
 When the timer ends or everyone has voted, the draw settles itself. Whoever wins is announced in chat, the award is written to the log, and the next item opens. A whole boss's worth of loot takes about as long as it used to take to argue over one piece.
+
+Nobody has to wait on a missing player. Raiders who are offline are simply left out of the draw, and if a fight breaks out mid-vote the draw pauses and starts fresh the moment combat ends. Once an item is won, a small list reminds the Master Looter who is owed what, and it ticks items off by itself when the trade completes.
 
 ## Why it feels fair
 

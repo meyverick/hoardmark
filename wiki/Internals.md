@@ -84,7 +84,7 @@ Wave-2 UI (`create_*`, `config_view`, handoff surfaces) consumes exactly the nam
 | `drop(link)` | Removes the first matching `list` entry; `true`/`false`. |
 | `cursorItem()` | Cursor item link, or `nil` (bag drag-drop source). |
 | `onItemInfo(itemId, success)` | `GET_ITEM_INFO_RECEIVED` retry: drains every waiting occurrence for the id in drop order (a failed re-stage keeps its `auto`/`fingerprint` routing on the fresh occurrence); automatic retries route to queue/buffer like a cached drop, then `onReady` fires per staged item. |
-| `onReady` | Assignable callback `fn(stagedItem)` (currently the Create socket), called after any successful pending retry. |
+| `onReady` | Assignable callback `fn(stagedItem)` (currently the Create inspector), called after any successful pending retry. |
 | `flushBuffer()` | `true` when buffered items moved into the queue (queue becomes `STOPPED`, Create opens out of combat); `false` with `buffered` kept while a draw is open, `WAITING_COMBAT`, the queue is non-empty, or combat locks. Auto-called on local `DRAW_FINISHED` with `queue.count() == 0`, and retried by `combat.poll()` once combat clears. |
 
 Subscribes to `LOOT_OPENED`, `LOOT_CLOSED`, `GET_ITEM_INFO_RECEIVED`, `DRAW_FINISHED`. Queue appends broadcast `QUEUESTATE` through `ns.queue` (below) — there is no separate local queue-edit event.
