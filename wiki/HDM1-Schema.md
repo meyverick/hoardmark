@@ -1,13 +1,14 @@
----
-okf_version: "0.2"
-type: WikiPage
-title: "Hoardmark: HDM1 Schema"
-tier: master
-generated: { by: "agent:coding-agent", at: "2026-11-14T00:00:00Z" }
-status: stable
----
+**[Home](Home)** / **Architecture & Reference** / **HDM1 Schema**
 
-# HDM1 Schema
+Normative specification for `LVR1:` import/export envelopes, golden test vectors, `HDM1` wire frame fields, and replication timing windows.
+
+## Contents
+
+* [Envelope](#envelope)
+* [Import semantics](#import-semantics)
+* [Golden vectors](#golden-vectors)
+* [The draw and facts on the wire](#the-draw-and-facts-on-the-wire)
+* [Replication windows](#replication-windows)
 
 The import and export strings bridge to an external backup and storage tool. A string is `LVR1:` followed by `base64(deflate(cbor(envelope)))`, produced by the client's own codec (`C_EncodingUtil.SerializeCBOR`, `CompressString` with deflate, `EncodeBase64`). Import rejects an `FVR1:` string with a named error.
 
@@ -74,3 +75,7 @@ Version `0.3.0` replaced staged costs and live tallies with private whispers (`F
 ## Replication windows
 
 Joiners receive the newest 50 log entries in pages of 10 entries (`REQ_LIMIT = 8` requests per 3 second window); requests to `REQSTATE` and `REQLOGS` (page 1) arriving within a 3 second host cooldown schedule one trailing coalesced broadcast at window end. Crash and takeover recovery collects replies across a `3.5s` window extended by `0.75s` (up to `SOLICIT_TTL = 10s`) while `STATE`/`STATEFULL`/`QUEUESTATE` chunks arrive, while trailing `LOGSYNC` pages continue appending until `SOLICIT_TTL`.
+
+---
+
+**Previous**: [Internals](Internals) · **Next**: [Interface Brief](Hoardmark)

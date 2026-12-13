@@ -1,13 +1,13 @@
----
-okf_version: "0.2"
-type: WikiPage
-title: "Hoardmark: Standings and Logs"
-tier: practitioner
-generated: { by: "agent:coding-agent", at: "2026-11-14T00:00:00Z" }
-status: stable
----
+**[Home](Home)** / **Player Guides** / **Standings and Logs**
 
-# Standings and Logs
+How session Item Points (`IP`), Need tickets, seal-time pricing, the Standings Inspector, audit logs, and import/export envelopes work.
+
+## Contents
+
+* [Item Points, Need tickets, and seal-time price](#item-points-need-tickets-and-seal-time-price)
+* [The Standings tab](#the-standings-tab)
+* [The Logs tab](#the-logs-tab)
+* [Import and export (inline Envelope sub-page)](#import-and-export-inline-envelope-sub-page)
 
 ## Item Points, Need tickets, and seal-time price
 
@@ -51,4 +51,8 @@ Import is paste-only and applies only on full success: a bad header, an `FVR1:` 
 
 Before either destructive ledger operation (**New session** or **Import**), Hoardmark automatically snapshots the prior standings, templates, and live log window locally on your active profile (keeping the 3 newest backups, never replicated). Press **Last backup** in the Envelope sub-page (reachable by mouse or controller `PAD1`, disabled with the tooltip `No backup yet` until a backup exists) to load the newest backup as an importable `LVR1:` archive string with its timestamp and reason, then press **Import** to restore standings and templates cleanly. A restore is itself an import, so the state it replaced becomes the newest backup: pressing **Last backup** again after a restore returns what you had just before the restore (an undo), and the earlier backups stay behind it until three newer ones push them out.
 
-See [HDM1 Schema](HDM1-Schema.md) for the format.
+See [HDM1 Schema](HDM1-Schema) for the full wire and envelope format.
+
+---
+
+**Previous**: [Playing a Draw](Playing-a-Draw) · **Next**: [Internals](Internals)

@@ -1,11 +1,18 @@
-**Hoardmark**
+### Overview
 
-- [Home](Home.md)
-- [Getting Started](Getting-Started.md)
-- [Playing a Draw](Playing-a-Draw.md)
-- [Standings and Logs](Standings-and-Logs.md)
-- [Internals](Internals.md)
-- [HDM1 Schema](HDM1-Schema.md)
-- [Verification](Verification.md)
-- [Critique](Critique.md)
-- [Interface Brief](Hoardmark.md)
+* **[Home](Home)**
+* [Main Repository](..)
+
+### Player Guides
+
+* [Getting Started](Getting-Started)
+* [Playing a Draw](Playing-a-Draw)
+* [Standings and Logs](Standings-and-Logs)
+
+### Architecture & Reference
+
+* [Internals](Internals)
+* [HDM1 Schema](HDM1-Schema)
+* [Interface Brief](Hoardmark)
+* [Verification](Verification)
+* [Critique](Critique)

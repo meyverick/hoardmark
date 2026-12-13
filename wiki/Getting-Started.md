@@ -1,13 +1,6 @@
----
-okf_version: "0.2"
-type: WikiPage
-title: "Hoardmark: Getting Started"
-tier: beginner
-generated: { by: "agent:coding-agent", at: "2026-11-14T00:00:00Z" }
-status: stable
----
+**[Home](Home)** / **Player Guides** / **Getting Started**
 
-# Getting Started
+Install Hoardmark, configure display scaling, and run your first Master Loot draw on World of Warcraft: Forever.
 
 ## Install
 
@@ -42,4 +35,4 @@ A Need or Greed option that is dimmed with "Checking whether you can use this...
 
 ## Where next
 
-[Playing a Draw](Playing-a-Draw.md) covers every window and command.
+**Previous**: [Home](Home) · **Next**: [Playing a Draw](Playing-a-Draw)

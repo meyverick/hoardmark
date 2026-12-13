@@ -1,13 +1,13 @@
----
-okf_version: "0.2"
-type: WikiPage
-title: "Hoardmark: Playing a Draw"
-tier: practitioner
-generated: { by: "agent:coding-agent", at: "2026-11-15T00:00:00Z" }
-status: stable
----
+**[Home](Home)** / **Player Guides** / **Playing a Draw**
 
-# Playing a Draw
+Walkthrough of the Hoardmark tool window, peripheral vote overlay, post-seal audit trail, slash commands, and controller flow.
+
+## Contents
+
+* [The tool window (`HoardmarkTool`)](#the-tool-window-hoardmarktool)
+* [The vote overlay (`HoardmarkVoteCard`)](#the-vote-overlay-hoardmarkvotecard)
+* [After the seal](#after-the-seal)
+* [Commands & Controller](#commands--controller)
 
 ## The tool window (`HoardmarkTool`)
 
@@ -49,3 +49,7 @@ Each non-host client automatically replays every `CLOSE` audit record (winner fr
 | `/hoardmark resume <reason>` | Master Looter: resume a stuck combat freeze after `30s` |
 
 Step into `HoardmarkVoteCard` to activate `PadNav` (top-left glyph hints show in Gamepad UI), walk the two-by-two tier grid via D-pad, press `PAD1` to vote (on a disabled or pending tier it prints why), and press `PAD2` / `Escape` to release focus while the overlay stays on screen for mouse voting. Combat cancels the open draw and hides the overlay with the close cue; the ML restarts via `Start` once all clear.
+
+---
+
+**Previous**: [Getting Started](Getting-Started) · **Next**: [Standings and Logs](Standings-and-Logs)

@@ -1,15 +1,13 @@
----
-okf_version: "0.2"
-type: WikiPage
-title: "Hoardmark: Critique"
-tier: master
-generated: { by: "agent:coding-agent", at: "2026-11-26T00:00:00Z" }
-status: stable
----
+**[Home](Home)** / **Architecture & Reference** / **Critique**
 
-# Critique
+Design review and hardening of Hoardmark's migration onto the canonical 6-module **FlareUI** design system (`Heavy Bronze` Left-Nav 3-Column `HoardmarkTool`, dark chamfered bronze `HoardmarkVoteCard` and `HoardmarkRecovery` overlays, `RingIcon` `HoardmarkMinimapButton` on `Minimap`, fixed high-contrast Bronze/Gold/Charcoal palette, and spatial `PadNav` navigation), verified via LuaJIT suites, `wow-ui-compiler --uistyle`, `wow-forever-ui-craft` static scripts, and real-art `wow-ui-sim` scenarios across `1280x720`, `1920x1080`, `2560x1440`, and `black`/`grey`/`white` backdrops (see [Verification](Verification)).
 
-Design review and hardening of Hoardmark's migration onto the canonical 6-module **FlareUI** design system (`Heavy Bronze` Left-Nav 3-Column `HoardmarkTool`, dark chamfered bronze `HoardmarkVoteCard` and `HoardmarkRecovery` overlays, `RingIcon` `HoardmarkMinimapButton` on `Minimap`, fixed high-contrast Bronze/Gold/Charcoal palette, and spatial `PadNav` navigation), verified via LuaJIT suites, `wow-ui-compiler --uistyle`, `wow-forever-ui-craft` static scripts, and real-art `wow-ui-sim` scenarios across `1280x720`, `1920x1080`, `2560x1440`, and `black`/`grey`/`white` backdrops (see [Verification](Verification.md)).
+## Contents
+
+* [Compiler Layout Prototyping & Multi-Viewport Brief (`wow-ui-compiler`)](#compiler-layout-prototyping--multi-viewport-brief-wow-ui-compiler)
+* [Scores (0 to 4)](#scores-0-to-4)
+* [Findings and disposition (FlareUI migration verification pass)](#findings-and-disposition-flareui-migration-verification-pass)
+* [Harden pass](#harden-pass)
 
 ## Compiler Layout Prototyping & Multi-Viewport Brief (`wow-ui-compiler`)
 
@@ -58,3 +56,7 @@ Design review and hardening of Hoardmark's migration onto the canonical 6-module
 - **Distill**: one outer Heavy Bronze shell (`HoardmarkTool`), dark chamfered bronze overlays for peripheral prompts (`HoardmarkVoteCard`, `HoardmarkRecovery`), zero nested Heavy Bronze frames.
 - **Clarify**: refusals name exact causes; disabled and pending vote tiers remain `PadNav`-focusable to explain missing requirements via unified tooltips and `PAD1` notices.
 - **Combat & edge states**: entering combat fades non-combat surfaces cleanly to `0.25` alpha (`UIStyle.Watch`), pauses `PadNav`, blurs focused text fields, cancels active drags, and gates mutations through `UIStyle.Locked()` while plain `Hide()` stays safe.
+
+---
+
+**Previous**: [Verification](Verification) · **Back to**: [Home](Home)

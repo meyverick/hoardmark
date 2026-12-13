@@ -1,13 +1,18 @@
----
-okf_version: "0.2"
-type: WikiPage
-title: "Hoardmark: Internals"
-tier: advanced
-generated: { by: "agent:coding-agent", at: "2026-11-14T00:00:00Z" }
-status: stable
----
+**[Home](Home)** / **Architecture & Reference** / **Internals**
 
-# Internals
+Runtime module layout, `HDM1` addon wire protocol, version presence, ledger epoching, profile binding, draw lifecycle, and tag editor internals.
+
+## Contents
+
+* [Layout](#layout)
+* [Wire protocol `HDM1`](#wire-protocol-hdm1)
+* [Item level and version presence](#item-level-and-version-presence)
+* [Versioning](#versioning)
+* [Identity](#identity)
+* [Profile binding](#profile-binding)
+* [Draw lifecycle](#draw-lifecycle)
+* [Tag editor](#tag-editor)
+* [The development override](#the-development-override)
 
 ## Layout
 
@@ -68,3 +73,7 @@ Buttons use FlareUI bronze-plate chrome (`UIStyle.CreateButton` / `UIStyle.SkinB
 ## The development override
 
 `dev.lua` injects `ns.hostOverride`; `group.lua` reads only that injected table and never imports the file, so excluding `dev.lua` and its `.toc` line (handled automatically during CurseForge packaging via `#@do-not-package@` and `.pkgmeta`) returns host authority cleanly to the game's Master Loot method and breaks nothing.
+
+---
+
+**Previous**: [Standings and Logs](Standings-and-Logs) · **Next**: [HDM1 Schema](HDM1-Schema)

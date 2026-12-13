@@ -1,13 +1,15 @@
----
-okf_version: "0.2"
-type: InterfaceBrief
-title: Hoardmark Interface Brief
-description: FlareUI design-system specification for Hoardmark's Heavy Bronze tool shell, dark bronze vote overlay, recovery overlay, and beacon.
-tags: [hoardmark, ui-craft, brief, flareui]
-status: stable
----
+**[Home](Home)** / **Architecture & Reference** / **Interface Brief**
 
-# Hoardmark Interface Brief
+FlareUI design-system specification for Hoardmark's Heavy Bronze tool shell, dark bronze vote overlay, recovery overlay, and minimap button.
+
+## Contents
+
+* [Job](#job)
+* [Player and moment](#player-and-moment)
+* [Mode and direction](#mode-and-direction)
+* [Content and ranges](#content-and-ranges)
+* [Tool window pages](#tool-window-pages)
+* [Controller navigation (`PadNav`) & boundaries](#controller-navigation-padnav--boundaries)
 
 Two primary surfaces built on the canonical 6-module **FlareUI engine** (`style.lua`, `layout.lua`, `chrome.lua`, `controls.lua`, `rows.lua`, `padnav.lua` + 10 clean-room SSAA `media/*.tga` textures): the **Heavy Bronze Left-Nav 3-Column Master Looter window** (`HoardmarkTool`, `940x540` min) over tiled `UI-Background-Rock` with dark chamfered bronze panes (`UIStyle.Box`), and the **dark chamfered bronze vote overlay** (`HoardmarkVoteCard`, `416x114`, `#0D0A08 @ 0.95` + `thick_border.tga`) with a `2x2` native Forever tier icon grid and integrated right `Tickets` column. Every surface uses the fixed high-contrast FlareUI Bronze, Gold, and Charcoal palette, instant active-frame tactile state changes, guarded `_G.SOUNDKIT` cues, `0.25` combat opacity fade (`UIStyle.Watch`), one combat lock (`UIStyle.Locked()`), and spatial `PadNav` gamepad navigation.
 
@@ -63,3 +65,7 @@ Combat mute: open non-combat windows fade cleanly to `0.25` alpha via `UIStyle.W
 - Spatial `PadNav` drives every surface without hand-authored zones: `D-pad` walks visible controls (`padChildren = true` exposes queue remove buttons, `padFocusDisabled = true` allows inspecting disabled vote tiers and `Last backup`), `PAD1` activates/grabs sliders (orange grab ring) or prints disabled tier reason, `PAD2` closes open `PadNav.list` popups -> cancels Standings inline confirm -> closes `envelope` sub-page -> hides `HoardmarkTool` (or releases `HoardmarkVoteCard` focus without hiding), `LT`/`RT` steps visible nav items, `PAD3` cycles Logs filter.
 - `PadNav` pauses automatically in combat (`PLAYER_REGEN_DISABLED`), during modal dialogs (`UIStyle.AnyDialogShown()`), and while any declared `-- keyboard-task` `CreateTextField` holds focus.
 - Zero literal font paths, zero flat solid-colour `SetColorTexture` outside `style.lua`, zero raw `|cff` escapes in UI modules, English-only copy, and `ForeverDB` attribution exclusively in Settings plus docs footers.
+
+---
+
+**Previous**: [HDM1 Schema](HDM1-Schema) · **Next**: [Verification](Verification)

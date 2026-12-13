@@ -1,13 +1,6 @@
----
-okf_version: "0.2"
-type: WikiPage
-title: "Hoardmark: Verification"
-tier: master
-generated: { by: "agent:coding-agent", at: "2026-11-26T00:00:00Z" }
-status: stable
----
+**[Home](Home)** / **Architecture & Reference** / **Verification**
 
-# Verification
+Headless LuaJIT test suites, static UI craft checks, `wow-ui-sim` real-art scenarios, and in-game smoke testing checklist.
 
 ## Unit tests
 
@@ -87,3 +80,7 @@ Run with at least three characters, one on a controller if possible.
 8. **Paste & large round-trip.** Export Session and Archive via inline Envelope (`Copy` with select-all fallback) and import 100+ members cleanly.
 9. **Scale & safe margin.** In **Settings**, sweep **HUD Scale (%)** (`70%..150%`, checking `>= 9px` floor), toggle **TV Safe Margin** (`0% / 3.5% / 5%`), and click **Reset Placements**; confirm fixed FlareUI Bronze/Gold palette stays crisp over dark caves, grey dungeons, and bright snow.
 10. **Resize floor & growth.** Drag `HoardmarkTool` resize grip smaller: stops at `940x540` with top-left pinned and Heavy Bronze frame inside the viewport; grow larger and verify panes reflow without clipping.
+
+---
+
+**Previous**: [Interface Brief](Hoardmark) · **Next**: [Critique](Critique)
