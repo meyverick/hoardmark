@@ -15,6 +15,18 @@ ns.trade = trade
 
 local lastSnapshot = nil
 local lastExpiresAt = nil
+-- (bag, slot) pairs this addon placed into the active trade. A traded copy stays in its
+-- bag slot (locked by the client) until completion, so re-picking it would place one
+-- physical item twice. Cleared on trade close, completion, and every new TRADE_SHOW.
+local placed = {}
+
+local function placedKey(bag, slot)
+	return bag .. ":" .. slot
+end
+
+local function clearPlaced()
+	placed = {}
+end
 
 local function readable(value)
 	if ns.readable then
@@ -107,6 +119,7 @@ end
 function trade.onTradeShow()
 	local partner = trade.partnerName()
 	lastSnapshot, lastExpiresAt = nil, nil
+	clearPlaced()
 	trade.active = partner and { partner = partner, items = snapshotItems() } or nil
 	fire(trade.active)
 	return trade.active
@@ -138,6 +151,7 @@ function trade.onTradeClosed()
 		lastExpiresAt = (ns.now and ns.now() or 0) + trade.GRACE
 	end
 	trade.active = nil
+	clearPlaced()
 	fire(nil)
 	return nil
 end
@@ -178,6 +192,7 @@ function trade.onUiInfoMessage(errorType, message)
 		ns.sound.play("complete")
 	end
 	trade.active = nil
+	clearPlaced()
 	lastSnapshot, lastExpiresAt = nil, nil
 	fire(nil)
 	return true
@@ -207,6 +222,20 @@ local function freeTradeSlot()
 	return nil
 end
 
+-- True when the client reports this bag slot locked (e.g. already in the trade window).
+-- Secret or unreadable reads fail open here: the tracked placed set still excludes slots
+-- this addon placed, and a sealed isLocked is never boolean-tested directly.
+local function bagSlotLocked(container, bag, slot)
+	if type(container.GetContainerItemInfo) ~= "function" then
+		return false
+	end
+	local ok, info = pcall(container.GetContainerItemInfo, bag, slot)
+	if not ok or type(info) ~= "table" then
+		return false
+	end
+	return readable(info.isLocked) == true
+end
+
 local function findBagItem(itemId)
 	local container = _G.C_Container
 	if not container or not container.GetContainerNumSlots then
@@ -222,7 +251,12 @@ local function findBagItem(itemId)
 			if not id and container.GetContainerItemLink then
 				id = itemIdOf(readable(container.GetContainerItemLink(bag, slot)))
 			end
-			if id and math.floor(id) == itemId then
+			if
+				id
+				and math.floor(id) == itemId
+				and not placed[placedKey(bag, slot)]
+				and not bagSlotLocked(container, bag, slot)
+			then
 				return bag, slot
 			end
 		end
@@ -261,6 +295,7 @@ function trade.slotItem(target)
 		return refuse("item not in bags")
 	end
 	container.PickupContainerItem(bag, bagSlot)
+	placed[placedKey(bag, bagSlot)] = true
 	ClickTradeButton(freeSlot)
 	if ns.sound and ns.sound.play then
 		ns.sound.play("latch")

@@ -73,7 +73,7 @@ Wave-2 UI (`create_*`, `config_view`, handoff surfaces) consumes exactly the nam
 | Name | Signature and returns |
 | --- | --- |
 | `list` | Array of `{ slot, link, itemId }` for every linked loot slot from the last `LOOT_OPENED` snapshot (all item slots, regardless of host or threshold; coins/non-item slots excluded). Cleared on `LOOT_CLOSED`. |
-| `pending` | Map `itemId -> { link, filter, note }` cache-miss retries; automatic entries also carry `auto = true` and `fingerprint`. |
+| `pending` | Map `itemId -> list of { link, filter, note }` cache-miss retries, one waiting occurrence per drop slot (duplicate copies of one itemId in a single corpse each wait and drain independently); automatic occurrences also carry `auto = true` and `fingerprint`. |
 | `unreadable` | Map `link -> true` while item data is uncached. |
 | `buffered` | Array of staged items (shape below) looted while a draw was open or the queue was `WAITING_COMBAT`; flushed by `flushBuffer()`. |
 | `seen` | Map `fingerprint -> true` of every automatically staged drop this session (corpse-reopen dedup). |
@@ -83,7 +83,7 @@ Wave-2 UI (`create_*`, `config_view`, handoff surfaces) consumes exactly the nam
 | `onLootClosed()` | Clears `list` only (dedup `seen` and `buffered` persist). |
 | `drop(link)` | Removes the first matching `list` entry; `true`/`false`. |
 | `cursorItem()` | Cursor item link, or `nil` (bag drag-drop source). |
-| `onItemInfo(itemId, success)` | `GET_ITEM_INFO_RECEIVED` retry: re-stages the pending item; automatic retries route to queue/buffer like a cached drop, then `onReady` fires. |
+| `onItemInfo(itemId, success)` | `GET_ITEM_INFO_RECEIVED` retry: drains every waiting occurrence for the id in drop order (a failed re-stage keeps its `auto`/`fingerprint` routing on the fresh occurrence); automatic retries route to queue/buffer like a cached drop, then `onReady` fires per staged item. |
 | `onReady` | Assignable callback `fn(stagedItem)` (currently the Create socket), called after any successful pending retry. |
 | `flushBuffer()` | `true` when buffered items moved into the queue (queue becomes `STOPPED`, Create opens out of combat); `false` with `buffered` kept while a draw is open, `WAITING_COMBAT`, the queue is non-empty, or combat locks. Auto-called on local `DRAW_FINISHED` with `queue.count() == 0`, and retried by `combat.poll()` once combat clears. |
 
@@ -133,6 +133,7 @@ Shard files are `local _, ns = ...` then `ns.itemCatalog.feed({ "<id>:<quality>:
 | `feed(records)` | Buffers one shard's raw record strings; `true`, or `false` as a no-op once decoded/sealed. Never errors on a late feed. |
 | `get(id)` | Copy of `{ id, name, quality }` or `nil`; numeric strings accepted. First `get`/`search` decodes lazily and seals. |
 | `search(query, limit?)` | Copies sorted ascending by id matching case-insensitive name substring or numeric-id prefix; `limit` defaults to 100; empty query returns `{}`. Idempotent; results are copies. |
+| `first(limit?)` | Copies of the first `limit` entries by ascending id; `limit` clamps like `search` (non-number or <1 falls back to 100, capped by store size). Forces the lazy decode on first call and never iterates beyond the returned prefix, so prefix consumers (e.g. the Config empty-query list) are deterministic before and after any search. |
 | `encodeRecord(id, quality, name)` / `decodeRecord(record)` | The shard record codec (`decode(encode(x)) == x`); `nil` on malformed input. |
 | `decoded()` | `true` once lazy decode has sealed the store. |
 | `ns.items` / `ns.itemEntry(id)` / `ns.ATTRIBUTION_URL` | Backwards-compatible decoded entry copies sorted by id (empty until decode), `catalog.get` alias, and `"https://foreverdb.net"`. Template saves/forgets never mutate the catalog. |
@@ -165,7 +166,7 @@ Event: `HANDOFF_CHANGED(entry, action)` with action `"add"`, `"done"` or `"void"
 | `onTradePlayerItemChanged()` / `onTradeAcceptUpdate()` | Re-snapshot slots 1..6; return `active` (or `nil` outside a trade). |
 | `onTradeClosed()` | Retains the last snapshot for the `trade.GRACE` (1.5s) window so a completion landing just after close still verifies, clears `active`, returns `nil`. A cancelled trade emits no completion, so its snapshot expires unused. |
 | `onUiInfoMessage(errorType, message)` | `true` when the message is `ERR_TRADE_COMPLETE` (via `GetGameMessageInfo(errorType)` or `message == _G.ERR_TRADE_COMPLETE`, both secret-guarded) and a live or in-grace trade was processed: FIFO-clears via `ns.handoff.verifyTrade`, prints one `Handoff delivered: <link> -> <winner>` notice per cleared entry, plays `ns.sound.play("complete")` when anything cleared, then clears the trade. `false` otherwise (including repeats after a completion). |
-| `slotItem(entryOrUid)` | One-click slotting: `true` after `C_Container.PickupContainerItem(bag, slot)` (first matching item across bags 0..4) then `ClickTradeButton(firstFreeSlot)` and a guarded `latch` cue. Refuses with `nil, reason` and a printed `Handoff slot refused: <reason>` line — reasons: `"no such pending handoff"`, `"Locked in combat"`, `"not trading with the winner"`, `"trade controls unavailable"`, `"no free trade slot"`, `"item not in bags"`. Combat-locked. |
+| `slotItem(entryOrUid)` | One-click slotting: `true` after `C_Container.PickupContainerItem(bag, slot)` (first matching item across bags 0..4 that is neither client-locked per `C_Container.GetContainerItemInfo(bag, slot).isLocked` nor already placed by this addon during the active trade — placed `(bag, slot)` pairs are tracked and cleared on trade close, completion, and new `TRADE_SHOW`, so a second identical won item takes a different bag copy) then `ClickTradeButton(firstFreeSlot)` and a guarded `latch` cue. Refuses with `nil, reason` and a printed `Handoff slot refused: <reason>` line — reasons: `"no such pending handoff"`, `"Locked in combat"`, `"not trading with the winner"`, `"trade controls unavailable"`, `"no free trade slot"`, `"item not in bags"`. Combat-locked. |
 
 Event: `HANDOFF_TRADE_CHANGED(activeOrNil)` on show, every snapshot refresh, close, and completion processing.
 

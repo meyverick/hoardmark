@@ -714,6 +714,131 @@ do
 	)
 end
 
+-- Duplicate uncached drops in ONE corpse: pending holds one waiting occurrence per drop
+-- slot (same itemId), and the single GET_ITEM_INFO_RECEIVED drains ALL of them in order.
+local DUP_MISS = "|cffa335ee|Hitem:20006::::::::60:::::|h[Dup Miss]|h|r"
+local MIX_A = "|cff0070dd|Hitem:20007::::::::60:::::|h[Mix A]|h|r"
+local MIX_B = "|cff0070dd|Hitem:20008::::::::60:::::|h[Mix B]|h|r"
+S.items[DUP_MISS], S.items[20006] = false, false
+S.items[MIX_A], S.items[20007] = false, false
+S.items[MIX_B], S.items[20008] = false, false
+
+do
+	resetLootWorld()
+	local dw3 = group({ "Me", "Bob" }, { Me = "WARRIOR", Bob = "MAGE" })
+	S.loot = { DUP_MISS, DUP_MISS }
+	S.lootQualities = { 4, 4 }
+	S.lootSources = { "corpse-dup", "corpse-dup" }
+	local dns3 = dw3.as("Me")
+	dns3.lootintake.onLootOpened()
+	local waiting = dns3.lootintake.pending[20006]
+	check(
+		"duplicate uncached drops each wait: pending holds one occurrence per drop slot and nothing stages blind",
+		dns3.queue.count() == 0 and waiting ~= nil and #waiting == 2
+	)
+	-- Re-opening the same corpse while still pending must not multiply occurrences.
+	dns3.lootintake.onLootOpened()
+	check(
+		"corpse_reopen_deduped_pending: reopen while pending adds no occurrence",
+		dns3.queue.count() == 0 and #dns3.lootintake.pending[20006] == 2
+	)
+	S.items[DUP_MISS] = { name = "Dup Miss", quality = 4, equipLoc = "", ilvl = 60, req = 60, class = 15, subclass = 0 }
+	S.items[20006] = S.items[DUP_MISS]
+	dns3.lootintake.onItemInfo(20006, true)
+	local queued = dns3.queue.list()
+	check(
+		"duplicate_uncached_drops_both_stage: both copies enter the roll list in order after one info arrival",
+		dns3.queue.count() == 2
+			and queued[1].itemId == 20006
+			and queued[2].itemId == 20006
+			and queued[1].uid ~= queued[2].uid
+			and dns3.lootintake.pending[20006] == nil
+	)
+	-- Layer 2: staged count equals eligible unseen count, and a repeat arrival is a no-op.
+	dns3.lootintake.onItemInfo(20006, true)
+	check("staged count equals eligible unseen count regardless of repeat arrival", dns3.queue.count() == 2)
+	dns3.lootintake.onLootOpened()
+	check("reopen_after_drain_deduped: reopen after drain adds nothing", dns3.queue.count() == 2)
+end
+
+do
+	resetLootWorld()
+	local mw2 = group({ "Me", "Bob" }, { Me = "WARRIOR", Bob = "MAGE" })
+	S.loot = { MIX_A, EPIC_A, MIX_B }
+	S.lootQualities = { 3, 4, 3 }
+	S.lootSources = { "corpse-mix", "corpse-mix", "corpse-mix" }
+	local mns2 = mw2.as("Me")
+	mns2.lootintake.onLootOpened()
+	check(
+		"one cached + one uncached mix: cached stages now, uncached copies wait per id",
+		mns2.queue.count() == 1
+			and mns2.queue.list()[1].itemId == 20001
+			and #mns2.lootintake.pending[20007] == 1
+			and #mns2.lootintake.pending[20008] == 1
+	)
+	S.items[MIX_A] = { name = "Mix A", quality = 3, equipLoc = "", ilvl = 60, req = 60, class = 15, subclass = 0 }
+	S.items[20007] = S.items[MIX_A]
+	S.items[MIX_B] = { name = "Mix B", quality = 3, equipLoc = "", ilvl = 60, req = 60, class = 15, subclass = 0 }
+	S.items[20008] = S.items[MIX_B]
+	-- Arrival order reversed (B before A): staged count still equals the eligible unseen set.
+	mns2.lootintake.onItemInfo(20008, true)
+	mns2.lootintake.onItemInfo(20007, true)
+	local stagedIds = {}
+	for _, entry in ipairs(mns2.queue.list()) do
+		stagedIds[entry.itemId] = (stagedIds[entry.itemId] or 0) + 1
+	end
+	check(
+		"staged_count_eq_eligible_unseen_regardless_of_arrival_order: reversed cache arrivals stage every eligible drop once",
+		mns2.queue.count() == 3
+			and mns2.queue.list()[1].itemId == 20001
+			and stagedIds[20007] == 1
+			and stagedIds[20008] == 1
+			and mns2.lootintake.pending[20007] == nil
+			and mns2.lootintake.pending[20008] == nil
+	)
+end
+
+do
+	resetLootWorld()
+	S.items[DUP_MISS], S.items[20006] = false, false
+	local bw2 = group({ "Me", "Bob", "Cat" }, { Me = "WARRIOR", Bob = "MAGE", Cat = "PRIEST" })
+	local bns2 = bw2.as("Me")
+	assert(bns2.queue.add(assert(bns2.lootintake.stage(CHEST, { specs = {}, professions = {} }, ""))))
+	assert(bns2.queue.add(assert(bns2.lootintake.stage(EPIC_A, { specs = {}, professions = {} }, ""))))
+	local firstDraw2 = assert(bns2.drawhost.startQueue())
+	bw2.flush()
+	bw2.advance(1)
+	S.loot = { DUP_MISS, DUP_MISS }
+	S.lootQualities = { 4, 4 }
+	S.lootSources = { "corpse-buffered-dup", "corpse-buffered-dup" }
+	bns2 = bw2.as("Me")
+	bns2.lootintake.onLootOpened()
+	check(
+		"mid-draw duplicate uncached drops wait as two occurrences without touching the frozen queue",
+		bns2.queue.count() == 1 and #bns2.lootintake.buffered == 0 and #bns2.lootintake.pending[20006] == 2
+	)
+	S.items[DUP_MISS] = { name = "Dup Miss", quality = 4, equipLoc = "", ilvl = 60, req = 60, class = 15, subclass = 0 }
+	S.items[20006] = S.items[DUP_MISS]
+	bns2.lootintake.onItemInfo(20006, true)
+	check(
+		"drained duplicates route to the buffer while a draw is open",
+		#bns2.lootintake.buffered == 2 and bns2.lootintake.buffered[1].itemId == 20006 and bns2.queue.count() == 1
+	)
+	bw2.advance(61)
+	bw2.advance(61)
+	bns2 = bw2.as("Me")
+	check(
+		"buffered duplicates flush as two independent roll entries at chain end",
+		bns2.draw.current == nil
+			and firstDraw2.id ~= nil
+			and #bns2.lootintake.buffered == 0
+			and bns2.queue.count() == 2
+			and bns2.queue.list()[1].itemId == 20006
+			and bns2.queue.list()[2].itemId == 20006
+			and bns2.queue.list()[1].uid ~= bns2.queue.list()[2].uid
+	)
+end
+
 S.lootThreshold = 1
 S.lootQualities, S.lootSources, S.lootTypes = {}, {}, {}
 S.realPrint("test_draw ok")

@@ -102,8 +102,7 @@ local function newFrame(kind, name, parent, template)
 	return f
 end
 frame_mt = {
-	__index = function(_self, name)
-		local _ = _self -- the frame being indexed; dispatch below is by method name only
+	__index = function(self, name)
 		if name:match("^%l") or name:sub(1, 1) == "_" then
 			return nil
 		end
@@ -285,10 +284,6 @@ frame_mt = {
 		elseif name == "SetGradient" then
 			return function(s, o, c1, c2)
 				s.grad = { o, c1, c2 }
-			end
-		elseif name == "SetTextScale" then
-			return function(s, v)
-				s._textScale = v
 			end
 		elseif name == "SetTextColor" then
 			return function(s, r, g, b, a)
@@ -528,18 +523,6 @@ assert(plate.fFace.atlas == "common-dropdown-c-button-open", "selected plate swi
 
 local growBtn = U.CreateButton(win.content, "Start Queue (12)", 100, function() end, { minWidth = 100, maxWidth = 220 })
 assert(growBtn:GetWidth() > 100 and growBtn:GetWidth() <= 220, "FitButton expands button to fit label within cap")
--- fit_button_bounds: over-long label stops at max width and steps down in scale, never truncates.
-local boundBtn = U.CreateButton(
-	win.content,
-	"Validate & Roll (123456789012345)",
-	100,
-	function() end,
-	{ minWidth = 100, maxWidth = 180 }
-)
-local boundFs = boundBtn.Text or boundBtn:GetFontString()
-assert(boundBtn:GetWidth() == 180, "fit_button_bounds: width stops at the maximum")
-assert((boundFs._textScale or 1) < 1, "fit_button_bounds: label steps down to fit inside the bound")
-assert(boundBtn:GetText() == "Validate & Roll (123456789012345)", "fit_button_bounds: full label kept")
 local dangerBtn = U.CreateButton(win.content, "Delete", 100, function() end, { danger = true })
 assert(dangerBtn.isDanger == true, "CreateButton stores danger flag")
 

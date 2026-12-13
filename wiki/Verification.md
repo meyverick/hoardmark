@@ -39,12 +39,23 @@ wow-ui-sim run sim/scenarios/vote-flow.toml --addon sim/SimShim --out <dir> --fa
 | `vote-flow` | Stage, filter to one class, start, tier-icon voting with disabled Need/Greed, `HoardmarkMinimapButton` tooltip & zoomed `Minimap` orbit, declared and sealed dark bronze overlay states, and logs |
 | `ticket-draw` | Contested Need ticket draw between `Bob` and `Cat` with `equipment` and `bags` fixtures, private whispers, integrated `Tickets` column, priced award in Logs, and updated IP/Tickets in Standings |
 | `standings-adjust` | Sorting, inline Standings confirmation with `CreateSlider` + presets, `New session`, Settings `Reset Placements`, Logs Live and Archive, Envelope import/export and `Last backup` |
-| `config-editor` | Select, edit filter (class/profession chips, spec dropdown, Item/Recipe checks), save, socket tracking, forget |
+| `config-editor` | Select, edit filter (class/profession chips, spec dropdown, Item/Recipe checks), save (a matching selected roll-list entry updates with it), forget |
+| `config-search` | Name substring over the catalog, numeric Item ID load-on-demand for an uncached item, Shift-click link capture, combat blur, and PadNav typing pause |
 | `filter-retry` | Uncached gear vote: Need/Greed read as checking, open when item loads (`0.5s`), Bob declares Need |
 | `attribution-focus` | Settings ForeverDB attribution field mouse-focus preselect, typed-edit revert, gamepad `PAD2` blur, zero protected calls |
 | `draw-edge-cases` | Combat `0.25` alpha mute & freeze, absent-winner handling, reroll |
+| `combat-resume-offline` | Offline raider never blocks the start; combat cancels the open draw into WAITING_COMBAT with Stop available, the Master Looter stops auto-resume, combat clears with no restart, and Validate & Roll starts it manually again |
 | `recovery-reload` | Compact `380x196` dark bronze Recovery overlay shown while `HoardmarkTool` hides (single chrome), `HoardmarkMinimapButton` hover tooltip & zoomed `Minimap` orbit, peers abort stale draw, queued item restored |
-| `ui-layout` | Vote Creation at default `940x540` with specs: empty right pane, socketed item, Warrior chip, spec dropdown (`All Specs` -> `Arms` -> `2 Specs` -> `3 Specs`), and whole window after pad press |
+| `ui-layout` | Vote Creation at default `940x540` with specs: empty right pane, the staged item, Warrior chip, spec dropdown (`All Specs` -> `Arms` -> `2 Specs` -> `3 Specs`), and whole window after pad press |
+| `create-padnav` | Exhaustive controller walk: every roll-list row and remove button, the `Add`/`Up`/`Down`/`Clear` toolbar, every right-pane filter control, and Validate & Roll (`create-padnav-parity`) |
+| `handoff-trade` | Bob wins the draw, the delivery lands on the handoff overlay, `/hoardmark hide` tucks every surface away and the `handoff` verb brings the overlay back, Slot places the bagged item into the open trade, and completion clears the entry (overlay auto-hides) |
+| `loot-auto-preview` | `LOOT_OPENED` stages threshold drops into the roll list and opens Create itself; selecting a row edits it live, and Validate & Roll opens the first draw |
+| `queue-hover` | Two queued rows: hover each row body and each remove control (remove stays hidden at rest, reveals on hover) |
+| `sender-identity` | Two clients on different realms: space-joined addon senders resolve to the hyphenated roster identity and the draw counts the declaration once |
+| `standings-ilvl` | Standings item level: Sync and Verify buttons, waiting/no-addon marks, peer one-pane layout |
+| `start-button` | Validate & Roll label fit across roll counts `0`, `1`, `9`, and `12` |
+| `strip-render` | Vote overlay strip states: an uncommon item with no note at `100` Tickets, the tab junction, a declared state, and a second draw after adjusting IP to `50` (50 Tickets) |
+| `ui-scale-150` | `150%` UI scale: Create note/lock/action gaps and paired-button baselines (`create-150pct-note-gap`, `action-baselines-150pct`, `paired-primary-secondary-2x`) |
 | `ui-layout-nospec` | Same pane with a class-named spec entry: no dropdown and no empty row |
 | `ui-layout-min` | Tool window dragged to its `940x540` minimum through Blizzard resize grip, every tab snapshotted annotated: `0` lint errors |
 | `ui-raid40-names` | 40-member raid with 12-character names on Standings at `940x540`: names fit or truncate cleanly |
@@ -59,7 +70,7 @@ Inspect annotated snapshots (`snapshot --annotate --art real`) across `1280x720`
 - `HoardmarkTool` minimum & default size: `940 x 540` (`164px` left dark bronze nav box, `740px` `bareMiddle` workspace, `8px` split gutter, `0` external side-tab overhang).
 - `HoardmarkVoteCard`: `416 x 114` unified dark chamfered bronze overlay (`76px` integrated right `Tickets` column -> zero `outside-window` waivers).
 - `HoardmarkRecovery`: `380 x 196` dark chamfered bronze overlay (`DIALOG`, `UISpecialFrames`, `0` nested Heavy Bronze chrome).
-- `sim/lint-allow.toml`: retains only the `2` verified Blizzard `MinimalScrollBar` stepper waivers (`Create.lootList.scrollBar.{Back,Forward}`).
+- `sim/lint-allow.toml`: currently carries no entries at all — every layout finding Hoardmark causes itself is fixed, not waived (the retired `MinimalScrollBar` stepper waivers are gone with the unified roll list).
 - Column widths against real `NumberFontNormal`: four-digit IP `1234` (`25.5u` in `44u`), three-digit Tickets `100` (`19.2u` in `50u`), `iLvl` pair `412.36/412.36` (`73.4u` in `80u`).
 
 ### Simulator gaps

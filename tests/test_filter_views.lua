@@ -156,7 +156,14 @@ do
 		end)()
 	)
 	cfg.setQuery("")
-	check("empty query lists saved, active, and catalog", #cfg.entries() >= 4)
+	check(
+		"empty query lists saved first plus the bounded catalog prefix",
+		(function()
+			local entries = cfg.entries()
+			local bound = ns.templates.count() + #cfg.activeEntries() + 100
+			return entries[1] ~= nil and entries[1].itemId == 18803 and #entries >= 2 and #entries <= bound
+		end)()
+	)
 
 	-- config_id_and_shift_click_select: numeric uncataloged id loads on demand, then selects.
 	local requested = nil
@@ -220,6 +227,133 @@ do
 	check("bag drop selects the dropped item", cfg.selected ~= nil and cfg.selected.itemId == 9999)
 	S.cursor = {}
 	_G.ChatFrameUtil, _G.hooksecurefunc = nil, nil
+end
+
+-- Audit S3: without ChatFrameUtil, the ChatEdit_InsertLink fallback installs through
+-- hooksecurefunc (string form) instead of replacing the global, and both the original
+-- insertion and the Config handler still run.
+do
+	local inserted, hookedName, hookedFn = {}, nil, nil
+	_G.ChatFrameUtil = nil
+	_G.ChatEdit_InsertLink = function(link)
+		inserted[#inserted + 1] = link
+		return true
+	end
+	_G.hooksecurefunc = function(name, fn)
+		if type(name) == "string" then
+			hookedName, hookedFn = name, fn
+			local original = _G[name]
+			_G[name] = function(...)
+				local result
+				if original then
+					result = original(...)
+				end
+				fn(...)
+				return result
+			end
+		end
+	end
+	local ns = S.fullLoad()
+	S.items[12345] = { name = "Axe", quality = 2, class = 15, subclass = 0 }
+	S.setGroup({ "Alice" })
+	S.lootMethod = { 2, 0, nil }
+	S.classes = { player = "WARRIOR", party1 = "MAGE" }
+	S.login()
+	check(
+		"audit S3: fallback installs hooksecurefunc on ChatEdit_InsertLink",
+		hookedName == "ChatEdit_InsertLink" and hookedFn ~= nil
+	)
+	ns.tool.open("config")
+	local cfg = ns.configView
+	local AXE = "|cffffffff|Hitem:12345::::::::60:::::|h[Axe]|h|r"
+	_G.ChatEdit_InsertLink(AXE)
+	check(
+		"audit S3: fallback keeps the original insertion and still selects",
+		inserted[#inserted] == AXE and cfg.selected ~= nil and cfg.selected.itemId == 12345
+	)
+	_G.ChatFrameUtil, _G.hooksecurefunc, _G.ChatEdit_InsertLink = nil, nil, nil
+end
+
+-- Audit catalog bound: the empty query must stay bounded at saved + active + 100 catalog
+-- records and must not fire per-item info lookups beyond that set, even once the full
+-- catalog has decoded. Seeds 1500 extra records on top of the shipped shards.
+do
+	local ns = S.fullLoad()
+	local records = {}
+	for i = 1, 1500 do
+		records[i] = ns.itemCatalog.encodeRecord(900000 + i, 3, "Bound Item " .. i)
+	end
+	assert(ns.itemCatalog.feed(records))
+	assert(ns.itemCatalog.get(900001) ~= nil) -- force decode so ns.items holds the whole catalog
+	S.setGroup({ "Alice" })
+	S.lootMethod = { 2, 0, nil }
+	S.classes = { player = "WARRIOR", party1 = "MAGE" }
+	S.login()
+	ns.templates.save(900001, { specs = {}, professions = {}, note = "" })
+	ns.lootintake.list = { { itemId = 900002, link = "item:900002" } }
+	local cfg = ns.configView
+	local lookups = 0
+	local realGetItemInfo = _G.C_Item.GetItemInfo
+	_G.C_Item.GetItemInfo = function(...)
+		lookups = lookups + 1
+		return realGetItemInfo(...)
+	end
+	cfg.query = ""
+	local entries = cfg.entries()
+	_G.C_Item.GetItemInfo = realGetItemInfo
+	local sawSaved, sawActive = false, false
+	for _, entry in ipairs(entries) do
+		sawSaved = sawSaved or entry.itemId == 900001
+		sawActive = sawActive or entry.itemId == 900002
+	end
+	check(
+		"audit catalog bound: empty query stays within saved + active + 100",
+		sawSaved and sawActive and #entries <= 102
+	)
+	check("audit catalog bound: empty query fires no lookup storm", lookups <= 250)
+	ns.lootintake.list = {}
+end
+
+-- Audit catalog determinism: a fresh client that has not decoded the catalog yet must
+-- see the same empty-query list before and after a search forces the decode. Seeds 150
+-- records on top of the shipped shards (no saved/active entries, so nothing else in the
+-- refresh path can trigger the decode first).
+do
+	local ns = S.fullLoad()
+	local records = {}
+	for i = 1, 150 do
+		records[i] = ns.itemCatalog.encodeRecord(800000 + i, 3, "Determinism Item " .. i)
+	end
+	assert(ns.itemCatalog.feed(records))
+	S.setGroup({ "Alice" })
+	S.lootMethod = { 2, 0, nil }
+	S.classes = { player = "WARRIOR", party1 = "MAGE" }
+	S.login()
+	local cfg = ns.configView
+	local function entryIds()
+		local ids = {}
+		cfg.query = ""
+		for _, entry in ipairs(cfg.entries()) do
+			ids[#ids + 1] = entry.itemId
+		end
+		return ids
+	end
+	local wasDecoded = ns.itemCatalog.decoded()
+	local before = entryIds()
+	assert(#ns.itemCatalog.search("Determinism", 1) >= 1) -- a search forces the decode
+	local after = entryIds()
+	local same = #before == #after
+	if same then
+		for i = 1, #before do
+			same = same and before[i] == after[i]
+		end
+	end
+	check(
+		"audit catalog determinism: empty query identical before and after decode (fresh="
+			.. tostring(wasDecoded)
+			.. ")",
+		same and #before == 100
+	)
 end
 
 S.realPrint("test_filter_views ok")

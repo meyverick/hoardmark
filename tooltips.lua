@@ -1,5 +1,5 @@
 -- tooltips.lua -- unified mouse-hover and PadNav-focus tooltips: items with note, queue rows,
--- socket, config rows, tiers (with missing requirement), and Standings IP/Tickets/iLvl headers.
+-- config rows, tiers (with missing requirement), and Standings IP/Tickets/iLvl headers.
 
 local ns = _G.Hoardmark
 
@@ -38,17 +38,6 @@ end
 function tips.queue(owner, entry)
 	if entry then
 		tips.item(owner, entry.link, entry.note)
-	end
-end
-
-function tips.socket(owner, item)
-	if item then
-		tips.item(owner, item.link, item.note)
-	else
-		open(owner)
-		GameTooltip:SetText("Item socket")
-		GameTooltip:AddLine("Click a loot row, or drop an item here, to set up a vote.")
-		GameTooltip:Show()
 	end
 end
 

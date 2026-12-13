@@ -331,6 +331,100 @@ do
 	assert(create.receiveBag())
 	check("drop onto the empty area queues", ns.queue.count() == 1 and create.selectedEntry().itemId == 12345)
 	create.clearList()
+
+	-- Audit W5/S1: bag drops forward from populated rows, the list, the scrollBox and the
+	-- empty overlay (drag and click-drop), exactly one entry each; an empty-cursor row
+	-- click still only selects; Add/Up/Down/Clear carry focus tooltips.
+	assert(create.addItem(SWORD))
+	assert(create.addItem(AXE))
+	local function tipTitle(btn)
+		GameTooltip.visible = false
+		GameTooltip.lines = {}
+		btn:onHot(true)
+		local shown, title = GameTooltip.visible == true, GameTooltip.lines[1]
+		btn:onHot(false)
+		return shown and title or nil
+	end
+	local addTip = tipTitle(page.add)
+	local upTip = tipTitle(page.up)
+	local downTip = tipTitle(page.down)
+	local clearTip = tipTitle(page.clearQueue)
+	check(
+		"audit S1: Add/Up/Down/Clear bind tooltips",
+		page.add.onHot ~= nil
+			and page.up.onHot ~= nil
+			and page.down.onHot ~= nil
+			and page.clearQueue.onHot ~= nil
+			and addTip == "Add item"
+			and upTip == "Move up"
+			and downTip == "Move down"
+			and clearTip == "Clear roll list"
+	)
+	local bagRow1 = page.queueList:RowForIndex(1)
+	local bagRow2 = page.queueList:RowForIndex(2)
+	check(
+		"audit W5: roll rows forward bag drops",
+		bagRow1.scripts.OnReceiveDrag ~= nil and bagRow1.scripts.OnMouseUp ~= nil
+	)
+	S.cursor = { kind = "item", id = 19019, link = SWORD }
+	bagRow1.scripts.OnEnter(bagRow1)
+	check("audit W5: bag-drop highlight shows over a populated row", page.dropOutline.shown ~= false)
+	bagRow1.scripts.OnLeave(bagRow1)
+	check("audit W5: bag-drop highlight clears on leave", page.dropOutline.shown == false)
+	S.cursor = { kind = "item", id = 19019, link = SWORD }
+	bagRow1.scripts.OnReceiveDrag(bagRow1)
+	check(
+		"audit W5: drag drop onto a populated row appends exactly one and clears the cursor",
+		ns.queue.count() == 3 and S.cursor.link == nil
+	)
+	S.cursor = { kind = "item", id = 12345, link = AXE }
+	bagRow2.scripts.OnMouseUp(bagRow2, "LeftButton")
+	check(
+		"audit W5: click-drop onto a populated row appends exactly one and clears the cursor",
+		ns.queue.count() == 4 and S.cursor.link == nil
+	)
+	S.cursor = {}
+	page.queueList:RowForIndex(1).scripts.OnMouseUp(page.queueList:RowForIndex(1), "LeftButton")
+	page.queueList:RowForIndex(1):Click()
+	check(
+		"audit W5: row click with an empty cursor still only selects",
+		ns.queue.count() == 4 and create.selectedEntry() ~= nil and create.selectedEntry().itemId == 19019
+	)
+	check(
+		"audit W5: list offers click-drop",
+		page.queueList.scripts.OnMouseUp ~= nil and page.queueList.scrollBox.scripts.OnMouseUp ~= nil
+	)
+	S.cursor = { kind = "item", id = 19019, link = SWORD }
+	page.queueList.scripts.OnMouseUp(page.queueList, "LeftButton")
+	check("audit W5: click-drop on the list appends exactly one", ns.queue.count() == 5 and S.cursor.link == nil)
+	S.cursor = { kind = "item", id = 12345, link = AXE }
+	page.queueList.scrollBox.scripts.OnReceiveDrag(page.queueList.scrollBox)
+	check("audit W5: drag drop on the scrollBox appends exactly one", ns.queue.count() == 6 and S.cursor.link == nil)
+	S.cursor = { kind = "item", id = 19019, link = SWORD }
+	page.queueList.scrollBox.scripts.OnMouseUp(page.queueList.scrollBox, "LeftButton")
+	check("audit W5: click-drop on the scrollBox appends exactly one", ns.queue.count() == 7 and S.cursor.link == nil)
+	create.clearList()
+	check(
+		"audit W5: empty overlay offers drag and click-drop",
+		page.queueEmpty.scripts.OnReceiveDrag ~= nil and page.queueEmpty.scripts.OnMouseUp ~= nil
+	)
+	S.cursor = { kind = "item", id = 12345, link = AXE }
+	page.queueEmpty.scripts.OnMouseUp(page.queueEmpty, "LeftButton")
+	check("audit W5: click-drop on the empty state appends exactly one", ns.queue.count() == 1 and S.cursor.link == nil)
+	create.clearList()
+	S.cursor = { kind = "item", id = 19019, link = SWORD }
+	page.queueEmpty.scripts.OnReceiveDrag(page.queueEmpty)
+	check("audit W5: drag onto the empty state appends exactly one", ns.queue.count() == 1 and S.cursor.link == nil)
+	S.combat = true
+	S.cursor = { kind = "item", id = 12345, link = AXE }
+	page.queueList:RowForIndex(1).scripts.OnReceiveDrag(page.queueList:RowForIndex(1))
+	page.queueList.scripts.OnMouseUp(page.queueList, "LeftButton")
+	check(
+		"audit W5: combat lock refuses drops and keeps the cursor item",
+		ns.queue.count() == 1 and S.cursor.link == AXE
+	)
+	S.combat = false
+	create.clearList()
 	S.bags[0], S.bags[1], S.cursor = {}, {}, {}
 	ns.lootintake.list = {}
 end

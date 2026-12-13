@@ -410,6 +410,135 @@ do
 	)
 end
 
+-- One-click slotting skips bag slots already placed in the active trade (tracked pairs plus
+-- the client isLocked signal): two identical won items for one winner take two different bag
+-- slots into trade slots 1 and 2, a lone copy refuses the second Slot, and closing the trade
+-- clears the placed set so a fresh trade may pick the first copy again.
+do
+	resetTrade()
+	local world = group({ "Me", "Bob" })
+	local host = world.as("Me")
+	local function bobEntry(drawId)
+		return assert(host.handoff.add({
+			drawId = drawId,
+			link = ITEM,
+			itemId = 20001,
+			name = "Epic A",
+			quality = 4,
+			winner = "Bob-Realm",
+			tier = "Need",
+			charged = 10,
+		}))
+	end
+	local first, second = bobEntry("w1a"), bobEntry("w1b")
+	world.byName.Me.tradePartner = "Bob"
+	world.byName.Me.bags = {
+		[0] = {
+			[1] = { id = 20001, link = ITEM, name = "Epic A" },
+			[2] = { id = 20001, link = ITEM, name = "Epic A" },
+		},
+	}
+	S.tradeItems = {}
+	world.fire("Me", "TRADE_SHOW")
+	S.pickups, S.tradeClicks = {}, {}
+	host = world.as("Me")
+	check("first Slot places the first bag copy", host.trade.slotItem(first) == true)
+	-- The real client keeps the traded copy in its bag slot, locked, until completion.
+	S.tradeItems = { [1] = { id = 20001, link = ITEM, name = "Epic A", quality = 4, count = 1 } }
+	check("second Slot places the other copy", host.trade.slotItem(second) == true)
+	local placedKeys, unique = {}, true
+	for _, pickup in ipairs(S.pickups) do
+		local key = pickup.bag .. ":" .. pickup.slot
+		unique = unique and placedKeys[key] == nil
+		placedKeys[key] = true
+	end
+	check(
+		"slot_skips_placed_bag_slots: two Slots take two different bag slots into trade slots 1 and 2",
+		unique
+			and #S.pickups == 2
+			and S.pickups[1].bag == 0
+			and S.pickups[1].slot == 1
+			and S.pickups[2].bag == 0
+			and S.pickups[2].slot == 2
+			and S.tradeClicks[1].slot == 1
+			and S.tradeClicks[2].slot == 2
+	)
+	world.fire("Me", "TRADE_CLOSED")
+	world.fire("Me", "TRADE_SHOW")
+	S.tradeItems, S.pickups, S.tradeClicks = {}, {}, {}
+	host = world.as("Me")
+	check(
+		"placed set clears on trade close and new TRADE_SHOW: a fresh trade may pick the first copy again",
+		host.trade.slotItem(first) == true and S.pickups[1].slot == 1 and S.tradeClicks[1].slot == 1
+	)
+end
+
+-- A locked first copy (already placed in a trade window by hand, say) is skipped via the
+-- C_Container.GetContainerItemInfo isLocked signal even though this addon never placed it.
+do
+	resetTrade()
+	local world = group({ "Me", "Bob" })
+	local host = world.as("Me")
+	local entry = assert(host.handoff.add({
+		drawId = "w1locked",
+		link = ITEM,
+		itemId = 20001,
+		name = "Epic A",
+		quality = 4,
+		winner = "Bob-Realm",
+		tier = "Need",
+		charged = 10,
+	}))
+	world.byName.Me.tradePartner = "Bob"
+	world.byName.Me.bags = {
+		[0] = {
+			[1] = { id = 20001, link = ITEM, name = "Epic A", isLocked = true },
+			[2] = { id = 20001, link = ITEM, name = "Epic A" },
+		},
+	}
+	S.tradeItems = {}
+	world.fire("Me", "TRADE_SHOW")
+	S.pickups, S.tradeClicks = {}, {}
+	host = world.as("Me")
+	check(
+		"slot_skips_locked_bag_copy: isLocked first copy is skipped for the unlocked second copy",
+		host.trade.slotItem(entry) == true and S.pickups[1].slot == 2 and S.tradeClicks[1].slot == 1
+	)
+end
+
+-- With only one copy in bags, the second Slot for a second identical entry refuses cleanly.
+do
+	resetTrade()
+	local world = group({ "Me", "Bob" })
+	local host = world.as("Me")
+	local function bobEntry(drawId)
+		return assert(host.handoff.add({
+			drawId = drawId,
+			link = ITEM,
+			itemId = 20001,
+			name = "Epic A",
+			quality = 4,
+			winner = "Bob-Realm",
+			tier = "Need",
+			charged = 10,
+		}))
+	end
+	local first, second = bobEntry("w1onea"), bobEntry("w1oneb")
+	world.byName.Me.tradePartner = "Bob"
+	world.byName.Me.bags = { [0] = { [1] = { id = 20001, link = ITEM, name = "Epic A" } } }
+	S.tradeItems = {}
+	world.fire("Me", "TRADE_SHOW")
+	S.pickups, S.tradeClicks = {}, {}
+	host = world.as("Me")
+	check("lone copy slots once", host.trade.slotItem(first) == true)
+	S.tradeItems = { [1] = { id = 20001, link = ITEM, name = "Epic A", quality = 4, count = 1 } }
+	local refused, why = host.trade.slotItem(second)
+	check(
+		"slot_refuses_when_only_copy_already_placed: second Slot refuses 'item not in bags' with no further call",
+		refused == nil and why == "item not in bags" and #S.pickups == 1 and #S.tradeClicks == 1
+	)
+end
+
 -- Wave 3 UI verifiers: overlay placement persistence/reset and the combat lock, exercised on
 -- the host client through the real handoff_view build (headless stub frames).
 do
@@ -487,6 +616,90 @@ do
 		"Done clears the entry and the empty overlay auto-hides",
 		host.handoff.count() == 0 and frame:IsShown() == false
 	)
+end
+
+-- Audit fix round (W3/W4/S1): the overlay registers with ns.ui.track so /hoardmark hide
+-- reaches it, PadNav attaches unconditionally at an MKB build and stays dormant until
+-- the input mode switches while shown, and Slot/Done carry focus tooltips like Void.
+do
+	resetTrade()
+	local world = group({ "Me", "Bob" })
+	local host = world.as("Me")
+	S.inputStyle = 0 -- MKB build: PadNav must attach dormant, never skip attachment
+	world.fire("Me", "PLAYER_LOGIN")
+	host = world.as("Me")
+	local view = host.handoffView
+	local frame = view.frame
+	check("audit: handoff overlay builds in MKB", view ~= nil and frame ~= nil)
+	check(
+		"audit W4: PadNav attaches unconditionally at MKB build and stays dormant",
+		frame.padNav ~= nil and frame.padNav:IsListening() == false and frame.padNav.hints:IsShown() == false
+	)
+	local tracked = false
+	for _, f in ipairs(host.ui.windows) do
+		if f == frame then
+			tracked = true
+		end
+	end
+	check("audit W3: handoff overlay is tracked for hideAll", tracked)
+	assert(host.handoff.add({
+		drawId = "audit1",
+		link = ITEM,
+		itemId = 20001,
+		name = "Epic A",
+		quality = 4,
+		winner = "Bob-Realm",
+		tier = "Need",
+		charged = 42,
+	}))
+	check("audit W3: pending entry auto-shows the overlay", frame:IsShown())
+	local row = frame.list:RowForIndex(1)
+	check(
+		"audit S1: Slot and Done bind tooltips like Void",
+		row ~= nil and row.slotBtn.onHot ~= nil and row.doneBtn.onHot ~= nil and row.voidBtn.onHot ~= nil
+	)
+	GameTooltip.visible = false
+	GameTooltip.lines = {}
+	row.slotBtn:onHot(true)
+	check(
+		"audit S1: Slot tooltip shows on focus",
+		GameTooltip.visible == true and (GameTooltip.lines[1] or ""):find("Slot", 1, true) ~= nil
+	)
+	row.slotBtn:onHot(false)
+	GameTooltip.visible = false
+	GameTooltip.lines = {}
+	row.doneBtn:onHot(true)
+	check(
+		"audit S1: Done tooltip shows on focus",
+		GameTooltip.visible == true and (GameTooltip.lines[1] or ""):find("Done", 1, true) ~= nil
+	)
+	row.doneBtn:onHot(false)
+	GameTooltip.visible = false
+	GameTooltip.lines = {}
+	host.ui.hideAll()
+	check("audit W3: /hoardmark hide (hideAll) hides the handoff overlay", frame:IsShown() == false)
+	view.show()
+	check("audit W3: show behaviour unchanged after hideAll", frame:IsShown() == true)
+	S.combat = true
+	host.ui.hideAll()
+	check("audit W3: plain hide still allowed in combat", frame:IsShown() == false)
+	S.combat = false
+	view.show()
+	check("audit W4: overlay shown before the live input switch", frame:IsShown())
+	S.inputStyle = 1 -- live MKB -> Gamepad switch while the overlay stays shown
+	world.fire("Me", "GAME_PAD_ACTIVE_CHANGED", true)
+	frame.padNav:SetListening(true)
+	world.advance(0.5)
+	check(
+		"audit W4: live switch while shown activates PadNav with a single hints bar",
+		frame.padNav:IsListening() == true
+			and frame.padNav:Current() ~= nil
+			and frame.padNav.hints:IsShown() == true
+			and view.build() == frame
+			and view.build().padNav == frame.padNav
+	)
+	frame.padNav:SetListening(false)
+	S.inputStyle = nil
 end
 
 -- ===== Wave 3 UI verifiers append above this footer =====

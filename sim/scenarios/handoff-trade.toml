@@ -126,6 +126,39 @@ action = "snapshot"
 client = "Host"
 name = "handoff-padnav"
 
+# /hoardmark hide tucks every tracked surface away, handoff overlay included; the
+# handoff verb toggles it back before the trade continues.
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark hide"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "handoff-hide-all"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark handoff"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "handoff-reshown"
+frame = "HoardmarkHandoff"
+zoom = 2
+annotate = false
+
 # One-click Slot: the bagged Thunderfury moves into trade slot 1.
 [[steps]]
 action = "click"

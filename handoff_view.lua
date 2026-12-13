@@ -120,6 +120,22 @@ local function buildRow(row)
 			ns.tooltips.text(self, "Void & refund", "Removes the handoff and refunds its charged IP.")
 		end
 	end)
+	ns.tooltips.bind(row.slotBtn, function(self)
+		if inCombat() then
+			ns.tooltips.text(self, "Slot unavailable", "Unavailable in combat.")
+		elseif row.entry and view.tradingWith(row.entry) then
+			ns.tooltips.text(self, "Slot in trade", "Puts the won item from your bags into the trade window.")
+		else
+			ns.tooltips.text(self, "Slot in trade", "Open a trade with the winner to slot this item.")
+		end
+	end)
+	ns.tooltips.bind(row.doneBtn, function(self)
+		if inCombat() then
+			ns.tooltips.text(self, "Done unavailable", "Unavailable in combat.")
+		else
+			ns.tooltips.text(self, "Done", "Marks this delivery handled without trading.")
+		end
+	end)
 end
 
 local function bindRow(row, entry)
@@ -186,9 +202,8 @@ local function attachPadNav(frame)
 	if frame.padNav or not (ns.PadNav and ns.PadNav.Attach) then
 		return
 	end
-	if not UIStyle.IsGamepadUI() then
-		return
-	end
+	-- Attach unconditionally like the tool window: PadNav stays dormant under MKB inputs
+	-- and activates on its own when the input mode switches while the overlay is shown.
 	frame.padNav = ns.PadNav.Attach(frame, {
 		close = function()
 			view.hide()
@@ -267,7 +282,8 @@ function view.build()
 		attachPadNav(frame)
 		view.refresh()
 	end)
-	view.frame, view.window = frame, frame
+	view.frame = ns.ui.track(frame)
+	view.window = frame
 	ns.handoffView = view
 	frame:Hide()
 	return frame

@@ -141,6 +141,7 @@ return function(S)
 				stackCount = 1,
 				iconFileID = 134400,
 				itemName = entry.name or "Item",
+				isLocked = entry.isLocked == true,
 			}
 		end,
 	}

@@ -1,7 +1,7 @@
 -- itemcatalog.lua -- read-only Rare+ item catalog fed by the generated data/items_*.lua shards.
 -- Each shard calls `feed` once with record strings "<id>:<quality>:<name>;" (name escapes `\` as
 -- `\\` and `;` as `\;`; colons inside the name are literal). Decoding is lazy: it runs on the
--- first get/search/itemEntry, then the store seals (a later feed is refused: no-op, false).
+-- first get/search/first/itemEntry, then the store seals (a later feed is refused: no-op, false).
 -- Backwards compatible with the retired data/items.lua: ns.ATTRIBUTION_URL, ns.items (decoded
 -- {id, name, quality} entries sorted by id) and ns.itemEntry(id) keep their shapes.
 
@@ -97,7 +97,7 @@ local function decode()
 	return store
 end
 
--- True once the first get/search/itemEntry has decoded (and sealed) the store.
+-- True once the first get/search/first/itemEntry has decoded (and sealed) the store.
 function catalog.decoded()
 	return store ~= nil
 end
@@ -134,6 +134,22 @@ function catalog.search(query, limit)
 				break
 			end
 		end
+	end
+	return out
+end
+
+-- Copies of the first `limit` entries by ascending id. `limit` clamps like search's (default
+-- 100; non-number or <1 falls back to 100) and forces the lazy decode on first call; the loop
+-- never runs past the returned prefix. Deterministic before and after any search.
+function catalog.first(limit)
+	if type(limit) ~= "number" or limit < 1 then
+		limit = 100
+	end
+	limit = math.floor(limit)
+	local entries = decode().entries
+	local out = {}
+	for index = 1, math.min(limit, #entries) do
+		out[#out + 1] = copyEntry(entries[index])
 	end
 	return out
 end

@@ -57,6 +57,42 @@ check("feed buffers shard one", catalog.feed(shard1) == true)
 check("feed buffers shard two", catalog.feed(shard2) == true)
 check("catalog_lazy_decode: feed buffers raw records without decoding", catalog.decoded() == false and #ns.items == 0)
 
+-- Bounded prefix accessor: first(n) forces the same one-time decode as get/search, returns
+-- copies of the first n entries by ascending id, and clamps n like search's limit.
+local prefix = catalog.first(2)
+check(
+	"catalog_first_forces_decode: first(2) decodes the fresh store and returns the ascending prefix",
+	catalog.decoded() == true
+		and #prefix == 2
+		and prefix[1].id == 19019
+		and prefix[2].id == 20001
+		and prefix[2].name == "Sword: Dawn; Edge\\Case"
+)
+local whole = catalog.first(100)
+check(
+	"catalog_first_clamps_limit: missing, non-number and <1 limits fall back to 100 like search",
+	#whole == 4
+		and #catalog.first() == 4
+		and #catalog.first(0) == 4
+		and #catalog.first(-3) == 4
+		and #catalog.first("2") == 4
+)
+-- Layer 2: first(n) is a prefix of first(100), repeat calls are idempotent, and results are
+-- copies the caller can mutate without reaching the store or ns.items.
+prefix[1].name = "HACKED"
+local reprefix = catalog.first(2)
+check(
+	"catalog_first_idempotent_copies: first(n) prefixes first(100) and returns store-safe copies",
+	#reprefix == 2
+		and reprefix[1].id == whole[1].id
+		and reprefix[1].name == whole[1].name
+		and reprefix[2].id == whole[2].id
+		and reprefix[2].name == whole[2].name
+		and reprefix[1] ~= whole[1]
+		and reprefix[1] ~= ns.items[1]
+		and catalog.get(19019).name == whole[1].name
+)
+
 local thunder = catalog.get(19019)
 check(
 	"get decodes on first read and seals",

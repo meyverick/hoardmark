@@ -188,6 +188,28 @@ do
 	create.clearList()
 end
 
+-- fit_button_bounds: an over-long label stops at max width and steps down in scale, never
+-- truncates. Moved here from the gallery-adopted test_controls.lua in the audit fix round;
+-- the stub records SetTextScale on the label, mirrored into _textScale by this recorder.
+do
+	local boundBtn = ns.UIStyle.CreateButton(UIParent, "Validate & Roll (123456789012345)", 100, function() end, {
+		minWidth = 100,
+		maxWidth = 180,
+	})
+	local boundFs = boundBtn.Text or boundBtn:GetFontString()
+	local stubSetTextScale = boundFs.SetTextScale
+	boundFs.SetTextScale = function(self, v)
+		self._textScale = v
+		if stubSetTextScale then
+			stubSetTextScale(self, v)
+		end
+	end
+	ns.UIStyle.FitButton(boundBtn, 100, 180)
+	check("fit_button_bounds: width stops at the maximum", boundBtn:GetWidth() == 180)
+	check("fit_button_bounds: label steps down to fit inside the bound", (boundFs._textScale or 1) < 1)
+	check("fit_button_bounds: full label kept", boundBtn:GetText() == "Validate & Roll (123456789012345)")
+end
+
 -- create-validate-geometry + primary-states-stable: the Validate/Stop pair shares one height,
 -- and the primary plate keeps identical size across disabled/hover/enabled with its gold
 -- border shown only while enabled.

@@ -89,11 +89,18 @@ end
 view.activeEntries = activeEntries
 
 -- Filter saved overrides (first), active loot/queue items, and up to 100 catalog matches by
--- case-insensitive name substring or numeric-id prefix. An empty query is the plain list.
+-- case-insensitive name substring or numeric-id prefix. An empty query is the plain list,
+-- bounded the same way: saved + active + at most the first 100 catalog records (by id), so a
+-- refresh never builds the whole decoded catalog or fires per-item lookups beyond that set.
+-- The full catalog is reachable only through a search query (also capped at 100).
+local CATALOG_CAP = 100
+
 function view.filterEntries(query)
 	local savedAll = ns.templates.all()
 	if not query or query == "" then
-		return view.buildEntries(ns.items, savedAll, activeEntries(), facts)
+		-- first() forces the one-time lazy decode through the catalog API, so this slice is
+		-- identical before and after any search (ns.items stays empty until decode).
+		return view.buildEntries(ns.itemCatalog.first(CATALOG_CAP), savedAll, activeEntries(), facts)
 	end
 	local needle = query:lower()
 	local numeric = query:match("^%d+$") ~= nil
@@ -117,7 +124,7 @@ function view.filterEntries(query)
 		end
 	end
 	local catalog = {}
-	for _, entry in ipairs(ns.itemCatalog.search(query, 100)) do
+	for _, entry in ipairs(ns.itemCatalog.search(query, CATALOG_CAP)) do
 		catalog[#catalog + 1] = { id = entry.id }
 	end
 	return view.buildEntries(catalog, saved, active, facts)
@@ -406,7 +413,8 @@ end
 
 -- Shift-click capture: while Config is shown out of combat, a Shift-clicked chat item link
 -- selects that item instead of inserting it. Guarded hooksecurefunc on ChatFrameUtil.InsertLink
--- (ChatEdit_InsertLink fallback only when present); installing is idempotent and retried on build.
+-- primary; the legacy global ChatEdit_InsertLink is hooked the same way when it is the only
+-- path present, never replaced. Installing is idempotent and retried on build.
 local function installLinkHook()
 	if view._linkHooked then
 		return
@@ -431,12 +439,8 @@ local function installLinkHook()
 	if _G.hooksecurefunc and chatUtil and chatUtil.InsertLink then
 		hooksecurefunc(chatUtil, "InsertLink", handler)
 		view._linkHooked = true
-	elseif _G.ChatEdit_InsertLink then
-		local original = _G.ChatEdit_InsertLink
-		_G.ChatEdit_InsertLink = function(link, ...)
-			handler(link)
-			return original(link, ...)
-		end
+	elseif _G.hooksecurefunc and type(_G.ChatEdit_InsertLink) == "function" then
+		hooksecurefunc("ChatEdit_InsertLink", handler)
 		view._linkHooked = true
 	end
 end

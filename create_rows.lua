@@ -224,6 +224,22 @@ function rows.buildRollRow(row, handlers)
 			handlers.onDragUpdate(self)
 		end
 	end)
+	-- Bag-drop forwarding: roll rows cover the list, so a drop landing on a populated row
+	-- must reach the same receive path as the list and its empty area. The click-drop is
+	-- guarded on an item riding the cursor, so a plain row click still only selects.
+	if handlers.onBagDrop then
+		row:SetScript("OnReceiveDrag", function(self)
+			handlers.onBagDrop(self)
+		end)
+		row:SetScript("OnMouseUp", function(self, button)
+			if button and button ~= "LeftButton" then
+				return
+			end
+			if ns.lootintake.cursorItem() then
+				handlers.onBagDrop(self)
+			end
+		end)
+	end
 end
 
 local function clipLine(fs, text, row, reserve)

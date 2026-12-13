@@ -158,7 +158,7 @@ end
 
 -- Bag drag-drop receive: whatever the cursor holds joins the roll list.
 function view.receiveBag()
-	if frozen() then
+	if frozen() or UIStyle.InCombat() then
 		return nil
 	end
 	local link = ns.lootintake.cursorItem()
@@ -520,7 +520,9 @@ function view.bagHot(hot)
 	if not page or not page.dropOutline then
 		return
 	end
-	page.dropOutline:SetShown(hot == true and not frozen() and ns.lootintake.cursorItem() ~= nil)
+	page.dropOutline:SetShown(
+		hot == true and not frozen() and not UIStyle.InCombat() and ns.lootintake.cursorItem() ~= nil
+	)
 end
 
 local function layoutCreate(page)
@@ -561,6 +563,9 @@ function view.build(page)
 					onBagHot = function(_, hot)
 						view.bagHot(hot)
 					end,
+					onBagDrop = function()
+						view.receiveBag()
+					end,
 				})
 			end,
 			bindRow = function(row, entry, index)
@@ -586,13 +591,28 @@ function view.build(page)
 		page.dropOutline:SetPoint("BOTTOMRIGHT", page.queueList.scrollBox, "BOTTOMRIGHT", -2, 2)
 	end
 	page.dropOutline:Hide()
-	page.queueList:SetScript("OnReceiveDrag", function()
+	-- Bag drops land on the list frame, its scrollBox, the empty overlay, or a populated
+	-- row (forwarded by buildRollRow); every surface funnels into receiveBag exactly once.
+	local function receiveBagDrag()
 		view.receiveBag()
-	end)
-	if page.queueList.scrollBox then
-		page.queueList.scrollBox:SetScript("OnReceiveDrag", function()
+	end
+	local function receiveBagClick(_, button)
+		if button and button ~= "LeftButton" then
+			return
+		end
+		if ns.lootintake.cursorItem() then
 			view.receiveBag()
-		end)
+		end
+	end
+	page.queueList:SetScript("OnReceiveDrag", receiveBagDrag)
+	page.queueList:SetScript("OnMouseUp", receiveBagClick)
+	if page.queueList.scrollBox then
+		page.queueList.scrollBox:SetScript("OnReceiveDrag", receiveBagDrag)
+		page.queueList.scrollBox:SetScript("OnMouseUp", receiveBagClick)
+	end
+	if page.queueEmpty then
+		page.queueEmpty:SetScript("OnReceiveDrag", receiveBagDrag)
+		page.queueEmpty:SetScript("OnMouseUp", receiveBagClick)
 	end
 
 	page.add = UIStyle.CreateButton(left, "Add", 52, function()
@@ -611,6 +631,18 @@ function view.build(page)
 	page.up:SetPoint("BOTTOMLEFT", page.add, "BOTTOMRIGHT", UIStyle.Size("gap"), 0)
 	page.down:SetPoint("BOTTOMLEFT", page.up, "BOTTOMRIGHT", UIStyle.Size("gap"), 0)
 	page.clearQueue:SetPoint("BOTTOMLEFT", page.down, "BOTTOMRIGHT", UIStyle.Size("gap"), 0)
+	ns.tooltips.bind(page.add, function(self)
+		ns.tooltips.text(self, "Add item", "Adds open loot or a bag item to the roll list.")
+	end)
+	ns.tooltips.bind(page.up, function(self)
+		ns.tooltips.text(self, "Move up", "Moves the selected item one place earlier.")
+	end)
+	ns.tooltips.bind(page.down, function(self)
+		ns.tooltips.text(self, "Move down", "Moves the selected item one place later.")
+	end)
+	ns.tooltips.bind(page.clearQueue, function(self)
+		ns.tooltips.text(self, "Clear roll list", "Removes every item from the roll list.")
+	end)
 
 	local headerCard, headerPanel = ns.createRows.buildHeader(right)
 	headerPanel:ClearAllPoints()

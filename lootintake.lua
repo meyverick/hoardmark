@@ -202,16 +202,20 @@ function intake.onLootOpened()
 				end
 				if not intake.seen[fingerprint] then
 					intake.seen[fingerprint] = true
+					local pendingBefore = id and intake.pending[id] and #intake.pending[id] or 0
 					local item = intake.stage(link, nil, nil)
 					if item then
 						if routeStaged(item) == "queued" then
 							queued = true
 						end
 					else
+						-- stage appended exactly one waiting occurrence for this drop slot;
+						-- tag that occurrence (not a sibling duplicate) with its routing.
 						local pending = id and intake.pending[id]
-						if pending then
-							pending.auto = true
-							pending.fingerprint = fingerprint
+						if pending and #pending > pendingBefore then
+							local waiting = pending[#pending]
+							waiting.auto = true
+							waiting.fingerprint = fingerprint
 						end
 					end
 				end
@@ -253,7 +257,14 @@ function intake.stage(link, filter, note)
 	if not facts then
 		local id = itemId(link)
 		if id then
-			intake.pending[id] = { link = link, filter = filter, note = note }
+			-- One waiting occurrence per staged drop: duplicate copies of the same
+			-- itemId in one corpse must each drain on GET_ITEM_INFO_RECEIVED.
+			local waiting = intake.pending[id]
+			if not waiting then
+				waiting = {}
+				intake.pending[id] = waiting
+			end
+			waiting[#waiting + 1] = { link = link, filter = filter, note = note }
 		end
 		intake.unreadable[link] = true
 		return nil, "item data is not cached yet"
@@ -284,30 +295,34 @@ function intake.stage(link, filter, note)
 	}
 end
 
--- GET_ITEM_INFO_RECEIVED: retry the waiting item, then tell the UI it is ready. Automatic
--- (loot-open) retries route through the same queue/buffer path as a cached drop; manual
--- stages keep the historical onReady-only behaviour.
+-- GET_ITEM_INFO_RECEIVED: retry every waiting occurrence for the id, in drop order, then
+-- tell the UI each ready item. Automatic (loot-open) retries route through the same
+-- queue/buffer path as a cached drop; manual stages keep the historical onReady-only
+-- behaviour. The list is detached before draining: a still-uncached retry re-appends to a
+-- fresh list (stage owns all appends), so draining never chases its own tails.
 function intake.onItemInfo(id, success)
 	local waiting = intake.pending[id]
 	if not waiting or success == false then
 		return
 	end
-	local item = intake.stage(waiting.link, waiting.filter, waiting.note)
-	if item then
-		intake.pending[id] = nil
-		if waiting.auto then
-			if routeStaged(item) == "queued" then
+	intake.pending[id] = nil
+	for _, occurrence in ipairs(waiting) do
+		local pendingBefore = intake.pending[id] and #intake.pending[id] or 0
+		local item = intake.stage(occurrence.link, occurrence.filter, occurrence.note)
+		if item then
+			if occurrence.auto and routeStaged(item) == "queued" then
 				openPreview()
 			end
-		end
-		if intake.onReady then
-			intake.onReady(item)
-		end
-	else
-		local retry = intake.pending[id]
-		if retry and waiting.auto then
-			retry.auto = true
-			retry.fingerprint = waiting.fingerprint
+			if intake.onReady then
+				intake.onReady(item)
+			end
+		else
+			local retry = intake.pending[id]
+			if retry and occurrence.auto and #retry > pendingBefore then
+				local kept = retry[#retry]
+				kept.auto = true
+				kept.fingerprint = occurrence.fingerprint
+			end
 		end
 	end
 end
