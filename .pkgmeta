@@ -4,7 +4,6 @@ enable-nolib-creation: no
 ignore:
   - logo.jpeg
   - README.md
-  - whitepaper.md
   - media/PROVENANCE.toml
   - sim
   - tests

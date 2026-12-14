@@ -69,4 +69,4 @@ Combat mute: open non-combat windows fade cleanly to `0.25` alpha via `UIStyle.W
 
 ---
 
-**Previous**: [HDM1 Schema](HDM1-Schema) · **Next**: [Verification](Verification)
+**Previous**: [Protocol Whitepaper](Protocol-Whitepaper) · **Next**: [Verification](Verification)

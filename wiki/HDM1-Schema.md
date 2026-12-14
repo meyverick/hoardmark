@@ -65,12 +65,12 @@ Version `0.3.0` replaced staged costs and live tallies with private whispers (`F
 - `START` and `STATE` carry 16 fixed header fields (`nonce, id, epoch, link, itemId, specs, professions, recipe, collect, note, phase, remaining, suppressed, winner, winnerTier, record`) with NO cost field. Tally rows are omitted while `phase == "open"`, and appear from field 17 as `voter~tier~tickets~owned~flags` once locked.
 - `FACTS` (whisper `voter -> host`, with a single group-channel fallback on whisper failure or after `5s` unvoted) carries `drawId` plus the 9 `facts_wire` fields (`classToken, specName, level, professions, knowsSpell, owns, canUse, ownedLevel, avgIlvl`). `DECLARE` (whisper `voter -> host`, with one group-channel fallback on whisper failure or after `5s`) carries `drawId, tier` plus the same 9 fields.
 - `ACK` (whisper `host -> voter`) carries `drawId, ok("1"/"0"), tierOrReason` (carrying the recorded tier on acceptance, including duplicate `DECLARE` re-`ACK`s, or the rejection reason when `ok == "0"`).
-- `CLOSE` carries `drawId, winner, winnerTier, u, S, eligible, claimants, price` followed by `voter~tier~tickets~owned~flags` rows.
+- `CLOSE` carries `drawId, winner, winnerTier, u, S, eligible, claimants, price, itemEffLevel` followed by `voter~tier~tickets~owned~flags` rows.
 - `QUEUESTATE` carries `nonce, epoch, seq:queueSeq` followed by 9 fields per item (`link, itemId, specs, professions, recipe, collect, note, name, quality`).
 - `STATEFULL` carries `nonce, epoch, seq, importEpoch, partial, sessionStart, watermarks` followed by `Name~ip` rows.
 - `VALIDATE` carries `drawId, epoch, seq, winner, tier, charged, ipAfter, time, actor, link`.
-- `ADJUST` carries `epoch, seq, "IP", actor, target, delta, reason` followed by `Name~ip` rows.
-- `OP` carries `epoch, seq, op("SESSION"/"IMPORT"), actor, reason, importEpoch, sessionStart`.
+- `ADJUST` carries `epoch, seq, actor, target, delta, reason` followed by `Name~ip` rows.
+- `OP` carries `epoch, seq, op("SESSION"/"IMPORT"), importEpoch, actor, reason, delta, sessionStart`.
 
 ## Replication windows
 
@@ -78,4 +78,4 @@ Joiners receive the newest 50 log entries in pages of 10 entries (`REQ_LIMIT = 8
 
 ---
 
-**Previous**: [Internals](Internals) · **Next**: [Interface Brief](Hoardmark)
+**Previous**: [Internals](Internals) · **Next**: [Protocol Whitepaper](Protocol-Whitepaper)

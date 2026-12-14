@@ -12,10 +12,12 @@ Read the guides in order — each tier builds on the one before it.
 | Tier | Page | What It Covers |
 | :--- | :--- | :--- |
 | **Beginner** | [Getting Started](Getting-Started) | Install the addon, set HUD scale and TV safe margin, and run a first draw |
+| **Beginner** | [How Hoardmark Works](How-Hoardmark-Works) | Plain-English guide to the loot flow, voting tiers, Need tickets, seal-time cost, and a worked boss example |
 | **Practitioner** | [Playing a Draw](Playing-a-Draw) | Heavy Bronze shell, Minimap button, dark bronze vote overlay, private voting, and commands |
 | **Practitioner** | [Standings and Logs](Standings-and-Logs) | Session `IP`, Need tickets, seal-time pricing, Standings Inspector, logs, and export |
 | **Advanced** | [Internals](Internals) | FlareUI 6-module engine, wire protocol `HDM1`, profile binding, and draw lifecycle |
 | **Master** | [HDM1 Schema](HDM1-Schema) | `LVR1:` import/export envelopes, golden vectors, and wire field layouts |
+| **Master** | [Protocol Whitepaper](Protocol-Whitepaper) | Normative specification for session `IP`, weighted tickets, seal-time pricing, peer audit, and post-seal handoff |
 | **Master** | [Verification](Verification) | LuaJIT test suites, static UI craft checks, simulator scenarios, and in-game smoke list |
 | **Master** | [Critique](Critique) | FlareUI design review, heuristic scores, multi-viewport checks, and hardening pass |
 | **Design** | [Interface Brief](Hoardmark) | FlareUI surface specification for the tool shell, vote overlay, recovery prompt, and beacon |
@@ -24,10 +26,10 @@ Read the guides in order — each tier builds on the one before it.
 
 ```mermaid
 flowchart LR
-    Loot([Boss Loot]) --> Queue[Master Looter Queues & Starts]
+    Loot([Boss Loot]) --> Queue[Auto-Stage & ML Verify]
     Queue --> Vote[Private Whisper Votes: Need / Greed / Roll / Pass]
     Vote --> Seal[Weighted Ticket Draw & Seal-Time Pricing]
-    Seal --> Audit[(CLOSE Audit & Standings Update)]
+    Seal --> Handoff[(CLOSE Audit & 1-Click Assign / Trade)]
 ```
 
 ## Contributing & Feedback

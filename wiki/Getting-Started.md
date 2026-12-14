@@ -35,4 +35,4 @@ A Need or Greed option that is dimmed with "Checking whether you can use this...
 
 ## Where next
 
-**Previous**: [Home](Home) · **Next**: [Playing a Draw](Playing-a-Draw)
+**Previous**: [Home](Home) · **Next**: [How Hoardmark Works](How-Hoardmark-Works)

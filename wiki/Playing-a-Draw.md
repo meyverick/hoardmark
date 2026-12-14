@@ -64,4 +64,4 @@ Step into `HoardmarkVoteCard` to activate `PadNav` (top-left glyph hints show in
 
 ---
 
-**Previous**: [Getting Started](Getting-Started) · **Next**: [Standings and Logs](Standings-and-Logs)
+**Previous**: [How Hoardmark Works](How-Hoardmark-Works) · **Next**: [Standings and Logs](Standings-and-Logs)
