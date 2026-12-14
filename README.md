@@ -1,4 +1,4 @@
-> *Architected and directed by Human Intelligence, **implemented by AI**.*
+> *Engineered through **precision AI orchestration** and **frontier models**, under strict **Human Architectural Direction**.*
 
 # Hoardmark
 
