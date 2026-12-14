@@ -312,6 +312,9 @@ end
 -- 1-click corpse assignment: combat-locked, no confirmation dialog, and never clears the
 -- entry itself -- only the LOOT_SLOT_CLEARED confirmation does (see onLootSlotCleared).
 function lootassign.assign(entry)
+	if not (ns.canHost and ns.canHost()) then
+		return refuse("only the Master Looter can do that")
+	end
 	local target = ns.handoff and ns.handoff.find and ns.handoff.find(entry) or nil
 	if not target and type(entry) == "table" and entry.itemId and entry.winner then
 		target = entry

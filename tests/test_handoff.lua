@@ -816,6 +816,51 @@ do
 		resetLoot()
 		local world = group({ "Me", "Bob", "Cat" })
 		local host = world.as("Me")
+		local entry = bobHandoff(host, { drawId = "assign-not-host" })
+		host = openLoot(world, { { source = "src1", candidates = { "Me", "Bob", "Cat" } } })
+		local played = recordSounds(host)
+		world.host = "Bob"
+		host = world.as("Me")
+		check("assign_refuses_when_not_host: fixture drops the host role", host.canHost() == false)
+		S.chat = {}
+		local refused, why = host.lootassign.assign(entry)
+		check(
+			"assign_refuses_when_not_host: non-host Assign refuses with the Master Looter reason, no dispatch, no latch, entry unchanged",
+			refused == nil
+				and why == "only the Master Looter can do that"
+				and chatText():find("Handoff assign refused: only the Master Looter can do that", 1, true) ~= nil
+				and #S.giveMasterLootCalls == 0
+				and #played == 0
+				and host.handoff.count() == 1
+				and host.handoff.pending()[1] == entry
+		)
+		S.chat = {}
+		world.fire("Me", "LOOT_SLOT_CLEARED", 1)
+		host = world.as("Me")
+		check(
+			"assign_refuses_when_not_host: slot clear after the refusal records no snapshot and clears or mis-credits nothing",
+			host.handoff.count() == 1
+				and host.handoff.pending()[1] == entry
+				and chatText():find("Handoff delivered", 1, true) == nil
+				and #played == 0
+		)
+		world.host = "Me"
+		host = openLoot(world, { { source = "src1", candidates = { "Me", "Bob", "Cat" } } })
+		check(
+			"assign_refuses_when_not_host: restoring the host role lets Assign dispatch on the ordinary path",
+			host.lootassign.assign(entry) == true
+				and #S.giveMasterLootCalls == 1
+				and S.giveMasterLootCalls[1].slot == 1
+				and S.giveMasterLootCalls[1].candidateId == 2
+				and played[1] == "latch"
+				and host.handoff.count() == 1
+		)
+	end
+
+	do
+		resetLoot()
+		local world = group({ "Me", "Bob", "Cat" })
+		local host = world.as("Me")
 		local entry = bobHandoff(host, { drawId = "assign2", origin = "loot", sourceGuid = "srcB" })
 		host = openLoot(world, {
 			{ source = "srcA", candidates = { "Me", "Bob" } },
