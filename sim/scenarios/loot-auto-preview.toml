@@ -79,6 +79,16 @@ zoom = 2
 annotate = false
 backdrops = ["black", "white"]
 
+# Exact-name traceability for sim-json:create-mkb-dormant: this client is Mouse &
+# Keyboard (no controller), Create auto-opened on loot open with zero PadNav ring
+# and zero glyph hints bar (cross-checked by tree search in verification.md).
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "create-mkb-dormant"
+frame = "HoardmarkTool"
+zoom = 2
+
 # Selecting the second row swaps the inspector to that entry (Default badge, its own filter).
 [[steps]]
 action = "click"

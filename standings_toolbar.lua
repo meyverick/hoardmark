@@ -64,6 +64,9 @@ local function pull(action)
 			return
 		end
 		if ns.ilvl and ns.ilvl[action]() then
+			if action == "requestSync" and ns.profile and ns.profile.requestSync then
+				ns.profile.requestSync()
+			end
 			ns.standingsView.refresh()
 		end
 	end
@@ -71,8 +74,10 @@ end
 
 -- Build the four controls on `wrap` for `page`; `sort` is the view's { key, dir } table.
 function toolbar.build(page, wrap, sort)
-	page.verifyBtn = UIStyle.CreateButton(wrap, "Verify", 60, pull("requestVerify"))
-	page.syncBtn = UIStyle.CreateButton(wrap, "Sync", 52, pull("requestSync"))
+	-- combat=true: the handler's own Locked() guard runs and names the refusal
+	-- ("not available in combat") instead of the engine Guard swallowing it silently.
+	page.verifyBtn = UIStyle.CreateButton(wrap, "Verify", 60, pull("requestVerify"), { combat = true })
+	page.syncBtn = UIStyle.CreateButton(wrap, "Sync", 52, pull("requestSync"), { combat = true })
 	-- Wide enough for the longest option: "iLvl: current" (13 chars at 6 units)
 	-- plus the template's left inset and arrow take roughly 34 units.
 	page.sortColDrop = UIStyle.CreateDropdown(wrap, 112, {

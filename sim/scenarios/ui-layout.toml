@@ -50,6 +50,12 @@ action = "slash"
 client = "Host"
 text = "/simloot 19019"
 
+# Restage with multiple long-named drops for the roll-list traceability capture.
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019 18803 17182"
+
 [[steps]]
 action = "click"
 client = "Host"
@@ -59,6 +65,14 @@ path = "HoardmarkTool.body.leftBox.nav.create"
 action = "advance"
 seconds = 0.5
 
+# Roll list at default (== minimum) 1100x540, 1920x1080: rows inside the left pane.
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "create-roll-list-2x"
+frame = "HoardmarkTool.create.leftPane"
+zoom = 2
+
 [[steps]]
 action = "snapshot"
 client = "Host"
@@ -66,6 +80,16 @@ name = "layout-empty"
 frame = "HoardmarkTool.create.rightPane"
 zoom = 2
 annotate = true
+
+# Exact-name traceability for sim-json:create-default-note-gap: same state (entry
+# selected, spec dropdown not yet shown). Note bottom < lock-reason top < action row
+# top is measured with tree --visual-facts in verification.md.
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "create-default-note-gap"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
 
 [[steps]]
 action = "advance"
@@ -79,6 +103,15 @@ path = "HoardmarkTool.create.tags.specs.Warrior"
 [[steps]]
 action = "advance"
 seconds = 0.5
+
+# Exact-name traceability for sim-json:create-spec-note-gap: spec dropdown now shown,
+# roll-list entry still selected; same layout measurement as the default state.
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "create-spec-note-gap"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
 
 [[steps]]
 action = "click"

@@ -26,12 +26,12 @@ end
 
 -- Gear change pushes once; repeats stay silent.
 S.fire("PLAYER_AVG_ITEM_LEVEL_UPDATE")
-check("gear change pushes", #S.sent == 1 and sentKinds()[1] == "ILVL")
+check("gear_change_pushes_immediately: gear change pushes", #S.sent == 1 and sentKinds()[1] == "ILVL")
 S.fire("PLAYER_AVG_ITEM_LEVEL_UPDATE")
-check("repeat silent", #S.sent == 1)
+check("gear_change_pushes_immediately: repeat silent", #S.sent == 1)
 S.avgIlvl = 401.25
 S.fire("PLAYER_AVG_ITEM_LEVEL_UPDATE")
-check("new value pushes", #S.sent == 2 and S.sent[2].text == "HDM1|ILVL|401.25|0.1.0")
+check("gear_change_pushes_immediately: new value pushes", #S.sent == 2 and S.sent[2].text == "HDM1|ILVL|401.25|0.1.0")
 
 -- Warmup zero never pushes, even forced through the event.
 S.avgIlvl = 0
@@ -43,20 +43,26 @@ S.avgIlvl = 401.25
 ilvl.reset()
 S.sent = {}
 S.fire("GROUP_ROSTER_UPDATE")
-check("join pushes", #S.sent == 1 and sentKinds()[1] == "ILVL")
+check("joiner_announces_unasked: join pushes", #S.sent == 1 and sentKinds()[1] == "ILVL")
 S.fire("GROUP_ROSTER_UPDATE")
 S.fire("PLAYER_ENTERING_WORLD")
-check("roster repeats quiet when unchanged", #S.sent == 1)
+check("joiner_announces_unasked: roster repeats quiet when unchanged", #S.sent == 1)
 
 -- Host login and takeover pull both kinds.
 S.sent = {}
 S.fire("PLAYER_LOGIN")
-check("login pulls", #S.sent == 2 and sentKinds()[1] == "REQILVL" and sentKinds()[2] == "REQVER")
-check("windows open", ilvl.syncUntil == S.clock + 5 and ilvl.verifyUntil == S.clock + 5)
+check(
+	"takeover_pulls_all_presence: login pulls",
+	#S.sent == 2 and sentKinds()[1] == "REQILVL" and sentKinds()[2] == "REQVER"
+)
+check(
+	"silent_members_resolve_window: windows open for five seconds",
+	ilvl.syncUntil == S.clock + 5 and ilvl.verifyUntil == S.clock + 5
+)
 S.sent = {}
 S.advance(2)
 S.fire("PARTY_LOOT_METHOD_CHANGED")
-check("takeover pulls", #S.sent == 2)
+check("takeover_pulls_all_presence: takeover pulls", #S.sent == 2)
 
 -- Non-host stays quiet on method change.
 S.sent = {}
@@ -76,8 +82,16 @@ ilvl.onVer("Zed-Realm", { "0.4.0" })
 check("ver dispatches on new entry", ilvlChanged == 1)
 ilvl.onVer("Zed-Realm", { "0.4.0" })
 check("same version quiet", ilvlChanged == 1)
+ilvl.record("Bob-Realm", 400, "0.0.1")
+check("verify_refreshes_badges: older version flags outdated", ilvl.isOutdated("Bob-Realm") == true)
+local changedBeforeUpgrade = ilvlChanged
+ilvl.onVer("Bob-Realm", { "0.4.0" })
+check(
+	"verify_refreshes_badges: VER upgrade dispatches and clears outdated",
+	ilvlChanged == changedBeforeUpgrade + 1 and ilvl.isOutdated("Bob-Realm") == false
+)
 ilvl.reset()
-check("reset dispatches", ilvlChanged == 2)
+check("reset dispatches", ilvlChanged == changedBeforeUpgrade + 2)
 check("reset clears entries", next(ilvl.entries) == nil)
 
 -- A full round trip records the member and clears pending silence.
@@ -106,7 +120,13 @@ S.sent = {}
 -- Leaving the group clears entries, windows, and dedupe state.
 S.setGroup({})
 S.fire("GROUP_ROSTER_UPDATE")
-check("leave clears entries", next(ilvl.entries) == nil)
+check(
+	"leave clears peers and keeps live self",
+	ilvl.entries["Bob-Realm"] == nil
+		and ilvl.entries["Me-Realm"] ~= nil
+		and ilvl.entries["Me-Realm"].cur == 401.25
+		and ilvl.entries["Me-Realm"].max == 401.25
+)
 check("leave clears windows", ilvl.syncUntil == nil and ilvl.verifyUntil == nil)
 S.fire("PLAYER_ENTERING_WORLD")
 check("solo world quiet", #S.sent == 0)

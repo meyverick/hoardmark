@@ -223,7 +223,7 @@ for _, field in
 	ipairs(assert(ns.factsWire.encode({
 		classToken = "WARRIOR",
 		level = 60,
-		specName = "Arms/Fury",
+		specName = "Fury",
 		secondSpec = false,
 		professions = {},
 	})))
@@ -236,6 +236,43 @@ inspect.reset()
 ns.drawhost.onFacts("Warrior-Realm", freshFacts)
 check("maybe_inspect_fresh_skip: enqueue is called when no fresh reading exists (control)", enqueueCalls == 1)
 inspect.enqueue = origEnqueue
+ns.draw.current = nil
+
+-- A mismatched reported spec (Arms against a fresh Fury reading) invalidates and re-enqueues.
+reset()
+inspectOne("Warrior-Realm", "party1")
+ns.draw.current = {
+	id = "9:inspect-mismatch",
+	phase = "open",
+	host = true,
+	filter = armsFilter,
+	facts = {},
+}
+local mismatchFacts = { ns.draw.current.id }
+for _, field in
+	ipairs(assert(ns.factsWire.encode({
+		classToken = "WARRIOR",
+		level = 60,
+		specName = "Arms",
+		secondSpec = false,
+		professions = {},
+	})))
+do
+	mismatchFacts[#mismatchFacts + 1] = field
+end
+local mismatchEnqueues = 0
+local origEnqueueAgain = inspect.enqueue
+inspect.enqueue = function(name)
+	mismatchEnqueues = mismatchEnqueues + 1
+	return origEnqueueAgain(name)
+end
+ns.drawhost.onFacts("Warrior-Realm", mismatchFacts)
+check("maybe_inspect_fresh_skip: mismatched spec against fresh inspect enqueues a re-inspect", mismatchEnqueues >= 1)
+check(
+	"maybe_inspect_fresh_skip: mismatched facts drop the stale cache entry",
+	select(2, inspect.freshActiveSpec("Warrior-Realm")) ~= true
+)
+inspect.enqueue = origEnqueueAgain
 ns.draw.current = nil
 
 -- Inspected 0/0/0 (false): a claimed real spec contradicts; a claimed none agrees.
@@ -444,6 +481,302 @@ ok, why, unv = elig.hostAllows(armsFilter, "Warrior-Realm", "N", {
 check(
 	"missing_inspect_falls_back_unverified: stale inspect never rejects, falls back unverified",
 	ok == true and unv == true
+)
+
+-- Spec-change invalidation, bounded one-shot re-inspect holds, and the
+-- anti-spoof closure for declares that arrive during a pending re-inspect.
+local function openHostDraw(id, filter)
+	S.items[777] = { name = "Helm", equipLoc = "INVTYPE_HEAD", ilvl = 60, req = 55 }
+	local opened = ns.draw.open({
+		id = id,
+		epoch = 9,
+		link = "|cffffffff|Hitem:777::::::::60:::::|h[Helm]|h|r",
+		itemId = 777,
+		filter = filter,
+		host = true,
+	})
+	opened.openedAt = ns.now()
+	ns.draw.respondents = { ["Warrior-Realm"] = true }
+	return opened
+end
+local function warriorFacts(specName)
+	return {
+		classToken = "WARRIOR",
+		level = 60,
+		specName = specName,
+		secondSpec = false,
+		professions = {},
+		ownedLevel = 42,
+	}
+end
+local function factsFieldsFor(drawId, set)
+	local fields = { drawId }
+	for _, field in ipairs(assert(ns.factsWire.encode(set))) do
+		fields[#fields + 1] = field
+	end
+	return fields
+end
+local function ackTexts()
+	local out = {}
+	for _, entry in ipairs(S.sent) do
+		if entry.text:find("^HDM1|ACK|", 1) then
+			out[#out + 1] = entry.text
+		end
+	end
+	return out
+end
+local function isQueuedOrPending(name)
+	return inspect.queueLength() >= 1 or inspect.pendingName() == name
+end
+-- specContradicts is the exact inverse of the tied-claim containment check.
+check(
+	"spec_change_invalidates_and_reenqueues",
+	ns.eligibility.specContradicts("Arms", "Fury") == true
+		and ns.eligibility.specContradicts("Fury", "Fury") == false
+		and ns.eligibility.specContradicts("Arms/Fury", "Fury/Arms") == false
+		and ns.eligibility.specContradicts(false, "Fury") == true
+		and ns.eligibility.specContradicts("Arms", false) == true
+		and ns.eligibility.specContradicts(nil, "Fury") == false
+)
+-- FACTS, PROFILE, and PLAYER_SPECIALIZATION_CHANGED each invalidate + enqueue.
+reset()
+inspectOne("Warrior-Realm", "party1")
+local cachedSpec, cachedFresh = inspect.freshActiveSpec("Warrior-Realm")
+check("spec_change_invalidates_and_reenqueues", cachedFresh == true and cachedSpec == "Fury")
+local drawA = openHostDraw("9:inv-a", armsFilter)
+ns.drawhost.onFacts("Warrior-Realm", factsFieldsFor(drawA.id, warriorFacts("Arms")))
+check("spec_change_invalidates_and_reenqueues", select(2, inspect.freshActiveSpec("Warrior-Realm")) ~= true)
+check("spec_change_invalidates_and_reenqueues", isQueuedOrPending("Warrior-Realm"))
+check("spec_change_invalidates_and_reenqueues", inspect.attemptsFor("Warrior-Realm") == 0)
+S.advance(inspect.PACE + 0.1)
+check("spec_change_invalidates_and_reenqueues", inspect.pendingName() == "Warrior-Realm")
+readyFor("party1")
+check("spec_change_invalidates_and_reenqueues", select(2, inspect.freshActiveSpec("Warrior-Realm")) == true)
+S.advance(10.1) -- past the claim-invalidation cooldown
+ns.route(assert(ns.encode("PROFILE", { "Protection", "-", "" })), "Warrior-Realm")
+check("spec_change_invalidates_and_reenqueues", select(2, inspect.freshActiveSpec("Warrior-Realm")) ~= true)
+check("spec_change_invalidates_and_reenqueues", isQueuedOrPending("Warrior-Realm"))
+S.advance(inspect.PACE + 0.1)
+readyFor("party1")
+check("spec_change_invalidates_and_reenqueues", select(2, inspect.freshActiveSpec("Warrior-Realm")) == true)
+local specEventRegistered = false
+for _, eventName in ipairs(ns.OPTIONAL_EVENTS) do
+	if eventName == "PLAYER_SPECIALIZATION_CHANGED" then
+		specEventRegistered = true
+	end
+end
+check("spec_change_invalidates_and_reenqueues", specEventRegistered)
+S.advance(10.1) -- past the claim-invalidation cooldown
+S.fire("PLAYER_SPECIALIZATION_CHANGED", "party1")
+check("spec_change_invalidates_and_reenqueues", select(2, inspect.freshActiveSpec("Warrior-Realm")) ~= true)
+check("spec_change_invalidates_and_reenqueues", isQueuedOrPending("Warrior-Realm"))
+S.advance(inspect.PACE + 0.1)
+readyFor("party1")
+check("spec_change_invalidates_and_reenqueues", select(2, inspect.freshActiveSpec("Warrior-Realm")) == true)
+S.fire("PLAYER_SPECIALIZATION_CHANGED", "player")
+check("spec_change_invalidates_and_reenqueues", select(2, inspect.freshActiveSpec("Warrior-Realm")) == true)
+S.fire("PLAYER_SPECIALIZATION_CHANGED", S.sealed())
+check("spec_change_invalidates_and_reenqueues", select(2, inspect.freshActiveSpec("Warrior-Realm")) == true)
+S.fire("PLAYER_SPECIALIZATION_CHANGED", "party9")
+check("spec_change_invalidates_and_reenqueues", select(2, inspect.freshActiveSpec("Warrior-Realm")) == true)
+ns.draw.clear()
+-- Honest Dual Spec swap inside the TTL: held once, then accepted verified.
+reset()
+S.traitFixture.inspect = { trees = { "Arms", "Fury", "Protection" }, spent = { { 0, 0, 51 } } }
+inspectOne("Warrior-Realm", "party1")
+cachedSpec, cachedFresh = inspect.freshActiveSpec("Warrior-Realm")
+check("honest_spec_swap_inside_ttl_accepted_verified", cachedFresh == true and cachedSpec == "Protection")
+S.advance(60)
+local furyFilter = { specs = { "Warrior:Fury" }, professions = {} }
+local drawB = openHostDraw("9:honest-b", furyFilter)
+S.sent = {}
+local honestAccepted, honestWhy = ns.drawhost.accept("Warrior-Realm", "N", drawB.id, warriorFacts("Fury"))
+check(
+	"honest_spec_swap_inside_ttl_accepted_verified",
+	honestAccepted == false and honestWhy ~= nil and drawB.tally["Warrior-Realm"] == nil
+)
+check("honest_spec_swap_inside_ttl_accepted_verified", #ackTexts() == 0)
+S.traitFixture.inspect.spent = { { 0, 51, 0 } }
+S.advance(0)
+check("honest_spec_swap_inside_ttl_accepted_verified", inspect.pendingName() == "Warrior-Realm")
+readyFor("party1")
+local honestRow = drawB.tally["Warrior-Realm"]
+check("honest_spec_swap_inside_ttl_accepted_verified", honestRow ~= nil and honestRow.tier == "N")
+check("honest_spec_swap_inside_ttl_accepted_verified", honestRow ~= nil and honestRow.unverified ~= true)
+local honestAcks = ackTexts()
+check(
+	"honest_spec_swap_inside_ttl_accepted_verified",
+	#honestAcks >= 1 and honestAcks[#honestAcks] == "HDM1|ACK|" .. drawB.id .. "|1|N"
+)
+check("honest_spec_swap_inside_ttl_accepted_verified", callsFor("party1") == 2)
+ns.draw.clear()
+-- Spoofed spec: held for one re-inspect, then rejected with no loop.
+reset()
+inspectOne("Warrior-Realm", "party1")
+local drawC = openHostDraw("9:spoof-c", armsFilter)
+S.sent = {}
+local spoofAccepted = ns.drawhost.accept("Warrior-Realm", "N", drawC.id, warriorFacts("Arms"))
+check(
+	"spoofed_spec_rejected_after_single_reinspect",
+	spoofAccepted == false and drawC.tally["Warrior-Realm"] == nil and #ackTexts() == 0
+)
+S.advance(inspect.PACE + 0.1)
+check("spoofed_spec_rejected_after_single_reinspect", inspect.pendingName() == "Warrior-Realm")
+readyFor("party1")
+local spoofAcks = ackTexts()
+check("spoofed_spec_rejected_after_single_reinspect", drawC.tally["Warrior-Realm"] == nil)
+check(
+	"spoofed_spec_rejected_after_single_reinspect",
+	#spoofAcks >= 1 and spoofAcks[#spoofAcks]:find("reported spec contradicts inspect", 1, true) ~= nil
+)
+check("spoofed_spec_rejected_after_single_reinspect", callsFor("party1") == 2)
+local spoofAgain = ns.drawhost.accept("Warrior-Realm", "N", drawC.id, warriorFacts("Arms"))
+S.advance(inspect.PACE + 0.1)
+check(
+	"spoofed_spec_rejected_after_single_reinspect",
+	spoofAgain == false
+		and drawC.tally["Warrior-Realm"] == nil
+		and callsFor("party1") == 2
+		and inspect.queueLength() == 0
+		and inspect.pendingName() == nil
+)
+ns.draw.clear()
+-- A repeat DECLARE during the hold refreshes the declaration but never the deadline.
+reset()
+inspectOne("Warrior-Realm", "party1")
+local repeatT0 = S.clock
+local drawD = openHostDraw("9:repeat-d", armsFilter)
+S.sent = {}
+local repeatFirst = ns.drawhost.accept("Warrior-Realm", "N", drawD.id, warriorFacts("Arms"))
+check("repeat_declare_during_reinspect_hold_stays_held", repeatFirst == false and drawD.tally["Warrior-Realm"] == nil)
+S.advance(3.5)
+check("repeat_declare_during_reinspect_hold_stays_held", inspect.pendingName() == "Warrior-Realm")
+local acksBeforeRepeat = #ackTexts()
+local repeatSecond = ns.drawhost.accept("Warrior-Realm", "N", drawD.id, warriorFacts("Arms"))
+check(
+	"repeat_declare_during_reinspect_hold_stays_held",
+	repeatSecond == false and drawD.tally["Warrior-Realm"] == nil and #ackTexts() == acksBeforeRepeat
+)
+S.advance(0.6)
+ns.drawhost.flushHeld()
+local repeatRow = drawD.tally["Warrior-Realm"]
+check(
+	"repeat_declare_during_reinspect_hold_stays_held",
+	repeatRow ~= nil and repeatRow.tier == "N" and repeatRow.unverified == true
+)
+check("repeat_declare_during_reinspect_hold_stays_held", S.clock < repeatT0 + 7.5)
+ns.draw.clear()
+-- A forged PROFILE that drops the cached contradiction cannot bypass the hold.
+reset()
+inspectOne("Warrior-Realm", "party1")
+local drawE = openHostDraw("9:forged-e", armsFilter)
+S.sent = {}
+ns.route(assert(ns.encode("PROFILE", { "Arms", "-", "" })), "Warrior-Realm")
+check("forged_profile_then_declare_still_rejected", select(2, inspect.freshActiveSpec("Warrior-Realm")) ~= true)
+check("forged_profile_then_declare_still_rejected", isQueuedOrPending("Warrior-Realm"))
+local forgedAccepted = ns.drawhost.accept("Warrior-Realm", "N", drawE.id, warriorFacts("Arms"))
+check(
+	"forged_profile_then_declare_still_rejected",
+	forgedAccepted == false and drawE.tally["Warrior-Realm"] == nil and #ackTexts() == 0
+)
+S.advance(inspect.PACE + 0.1)
+check("forged_profile_then_declare_still_rejected", inspect.pendingName() == "Warrior-Realm")
+readyFor("party1")
+local forgedAcks = ackTexts()
+check(
+	"forged_profile_then_declare_still_rejected",
+	drawE.tally["Warrior-Realm"] == nil
+		and #forgedAcks >= 1
+		and forgedAcks[#forgedAcks]:find("reported spec contradicts inspect", 1, true) ~= nil
+)
+check("forged_profile_then_declare_still_rejected", callsFor("party1") == 2)
+ns.draw.clear()
+-- Unreachable re-inspect: prompt unverified fallback, never a false rejection.
+reset()
+S.traitFixture.inspect = { trees = { "Arms", "Fury", "Protection" }, spent = { { 0, 0, 51 } } }
+inspectOne("Warrior-Realm", "party1")
+local drawF = openHostDraw("9:unreach-f", furyFilter)
+S.noInspect = { party1 = true }
+S.sent = {}
+local holdStart = S.clock
+local unreachableAccepted = ns.drawhost.accept("Warrior-Realm", "N", drawF.id, warriorFacts("Fury"))
+check(
+	"unreachable_reinspect_falls_back_unverified",
+	unreachableAccepted == false and drawF.tally["Warrior-Realm"] == nil
+)
+S.advance(inspect.PACE + 0.1)
+S.advance(0.6)
+ns.drawhost.flushHeld()
+local unreachableRow = drawF.tally["Warrior-Realm"]
+check("unreachable_reinspect_falls_back_unverified", unreachableRow ~= nil and unreachableRow.unverified == true)
+check("unreachable_reinspect_falls_back_unverified", S.clock - holdStart < ns.drawhost.REINSPECT_HOLD)
+check("unreachable_reinspect_falls_back_unverified", callsFor("party1") == 1)
+S.noInspect = nil
+ns.draw.clear()
+-- Claim-driven invalidation cooldown: burst PROFILEs inside the window cost
+-- exactly one re-inspect; the reactive DECLARE path is exempt.
+reset()
+inspectOne("Warrior-Realm", "party1")
+check("claim_invalidation_cooldown: constant is ten seconds", inspect.INVALIDATE_COOLDOWN == 10)
+ns.route(assert(ns.encode("PROFILE", { "Arms", "-", "" })), "Warrior-Realm")
+check(
+	"claim_invalidation_cooldown: first contradicting PROFILE invalidates",
+	select(2, inspect.freshActiveSpec("Warrior-Realm")) ~= true
+)
+S.advance(inspect.PACE + 0.1)
+readyFor("party1")
+check(
+	"claim_invalidation_cooldown: one extra notify for the first claim",
+	callsFor("party1") == 2 and select(2, inspect.freshActiveSpec("Warrior-Realm")) == true
+)
+for _ = 1, 3 do
+	ns.route(assert(ns.encode("PROFILE", { "Arms", "-", "" })), "Warrior-Realm")
+end
+check(
+	"claim_invalidation_cooldown: burst inside window does not invalidate again",
+	select(2, inspect.freshActiveSpec("Warrior-Realm")) == true and inspect.queueLength() == 0
+)
+S.advance(inspect.PACE + 0.1)
+check(
+	"claim_invalidation_cooldown: burst costs no extra NotifyInspect",
+	callsFor("party1") == 2 and inspect.pendingName() == nil
+)
+local drawG = openHostDraw("9:cooldown-g", armsFilter)
+S.sent = {}
+local reactiveAccepted = ns.drawhost.accept("Warrior-Realm", "N", drawG.id, warriorFacts("Arms"))
+check(
+	"claim_invalidation_cooldown: reactive declare still held inside window",
+	reactiveAccepted == false and drawG.tally["Warrior-Realm"] == nil
+)
+S.advance(inspect.PACE + 0.1)
+check(
+	"claim_invalidation_cooldown: reactive re-inspect notifies inside window",
+	inspect.pendingName() == "Warrior-Realm" and callsFor("party1") == 3
+)
+readyFor("party1")
+local reactiveAcks = ackTexts()
+check(
+	"claim_invalidation_cooldown: reactive path rejects on fresh contradiction inside window",
+	drawG.tally["Warrior-Realm"] == nil
+		and #reactiveAcks >= 1
+		and reactiveAcks[#reactiveAcks]:find("reported spec contradicts inspect", 1, true) ~= nil
+)
+ns.draw.clear()
+S.advance(inspect.INVALIDATE_COOLDOWN + 0.1)
+ns.route(assert(ns.encode("PROFILE", { "Arms", "-", "" })), "Warrior-Realm")
+check(
+	"claim_invalidation_cooldown: contradiction after window invalidates again",
+	select(2, inspect.freshActiveSpec("Warrior-Realm")) ~= true
+)
+S.advance(inspect.PACE + 0.1)
+check(
+	"claim_invalidation_cooldown: post-window re-inspect notifies",
+	inspect.pendingName() == "Warrior-Realm" and callsFor("party1") == 4
+)
+readyFor("party1")
+check(
+	"claim_invalidation_cooldown: fresh reading restored after window re-inspect",
+	select(2, inspect.freshActiveSpec("Warrior-Realm")) == true
 )
 
 S.realPrint("test_inspect ok")

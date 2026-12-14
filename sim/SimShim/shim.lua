@@ -318,6 +318,20 @@ SlashCmdList["SIMLINK"] = function(input)
 	chatUtil.InsertLink(link or ("item:" .. id))
 end
 
+-- /simseedip <name> <amount> fixture-seeds one session IP through Hoardmark's own
+-- adjust path, so standings scenarios can show wide IP cells without hand-driving
+-- the inline confirmation UI for setup. Seeding only; production rules still apply.
+_G.SLASH_SIMSEEDIP1 = "/simseedip"
+SlashCmdList["SIMSEEDIP"] = function(input)
+	local name, amount = string.match(input or "", "^%s*(%S+)%s+(%d+)")
+	assert(name and amount, "/simseedip expects: <name> <amount>")
+	local hm = _G.Hoardmark
+	assert(hm and hm.actions and hm.actions.adjust, "/simseedip needs Hoardmark standings actions")
+	local canonical = hm.canonical and hm.canonical(name) or name
+	local result, why = hm.actions.adjust(canonical, tonumber(amount), "sim seed")
+	assert(result, "/simseedip refused: " .. tostring(why))
+end
+
 -- /simscale <scale> sets the simulator UI scale through the WowUiSim control (a simulated
 -- reload constructs a fresh client at scale 1.0, so set it after load in scenario order).
 _G.SLASH_SIMSCALE1 = "/simscale"

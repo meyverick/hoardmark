@@ -79,6 +79,13 @@ client = "Host"
 name = "inspector-open"
 
 # CreateSlider stepper + preset pill selection; confirm broadcasts the adjustment inline.
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings-apply-cancel-geometry"
+frame = "HoardmarkTool"
+zoom = 2
 [[steps]]
 action = "click"
 client = "Host"
@@ -176,6 +183,13 @@ client = "Host"
 name = "export-session"
 
 # Copy from the envelope: guarded clipboard call, select-all fallback, zero errors.
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "lone-primary-geometry"
+frame = "HoardmarkTool"
+zoom = 2
 [[steps]]
 action = "click"
 client = "Host"

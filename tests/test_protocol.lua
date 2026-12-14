@@ -195,5 +195,39 @@ for index = 2, #aliceSnap do
 end
 check("leaving group resets assembly", afterLeave == nil)
 
+-- PROFILE is a member-origin single; REQPROFILE stays host-only. ILVL shape is unchanged.
+S.setGroup({ "Alice", "Bob" })
+check("profile_and_reqprofile_routing: PROFILE is single-message", ns.WIRE_KINDS.single.PROFILE == true)
+check("profile_and_reqprofile_routing: REQPROFILE is single-message", ns.WIRE_KINDS.single.REQPROFILE == true)
+check(
+	"profile_and_reqprofile_routing: ILVL wire shape is byte-identical",
+	ns.encode("ILVL", { "418.10", "0.2.0" }) == "HDM1|ILVL|418.10|0.2.0"
+)
+check(
+	"profile_and_reqprofile_routing: oversize PROFILE refuses to encode",
+	ns.encode("PROFILE", { string.rep("A", 300), "?", "?" }) == nil
+)
+local profileSeen, reqProfileSeen = {}, 0
+ns.msgHandlers.PROFILE = function(sender, fields)
+	profileSeen[#profileSeen + 1] = { sender = sender, spec = fields[1], second = fields[2], profs = fields[3] }
+end
+ns.msgHandlers.REQPROFILE = function()
+	reqProfileSeen = reqProfileSeen + 1
+end
+local profileMsg = assert(ns.encode("PROFILE", { "Fury", "-", "Mining:200" }))
+check("profile_and_reqprofile_routing: PROFILE fits one message", #profileMsg <= 255)
+ns.route(profileMsg, "Bob-Realm")
+check(
+	"profile_and_reqprofile_routing: member PROFILE delivered",
+	#profileSeen == 1 and profileSeen[1].sender == "Bob-Realm" and profileSeen[1].spec == "Fury"
+)
+ns.route(profileMsg, "Alice-Realm")
+check("profile_and_reqprofile_routing: host PROFILE also delivered as member traffic", #profileSeen == 2)
+local reqProfileMsg = assert(ns.encode("REQPROFILE", { "nonce1" }))
+ns.route(reqProfileMsg, "Bob-Realm")
+check("profile_and_reqprofile_routing: non-host REQPROFILE ignored", reqProfileSeen == 0)
+ns.route(reqProfileMsg, "Alice-Realm")
+check("profile_and_reqprofile_routing: host REQPROFILE delivered", reqProfileSeen == 1)
+
 print = S.realPrint
 io.write("test_protocol ok\n")

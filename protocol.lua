@@ -19,6 +19,8 @@ local SINGLE = {
 	VER = true,
 	REQILVL = true,
 	REQVER = true,
+	PROFILE = true,
+	REQPROFILE = true,
 }
 -- Always chunked: HDM1|KIND|<nonce>|<i>/<n>|<slice of the joined fields>
 local CHUNKED = {
@@ -287,7 +289,7 @@ local OPEN = {
 }
 -- Member-origin presence traffic: accepted from any group member (membership is
 -- authenticated upstream in onAddonMessage). Pull requests and ACK stay host-only.
-local MEMBER = { ILVL = true, VER = true }
+local MEMBER = { ILVL = true, VER = true, PROFILE = true }
 
 ns.solicited = {}
 ns.msgHandlers = {}

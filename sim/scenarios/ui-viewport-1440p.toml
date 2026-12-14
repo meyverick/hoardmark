@@ -24,6 +24,21 @@ quality = "legendary"
 icon = "Interface\\Icons\\INV_Sword_39"
 tooltip = ["Binds when picked up", "One-Hand Sword"]
 
+[[clients.items]]
+id = 18803
+item_level = 81
+name = "Second Test Blade"
+quality = "rare"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients.items]]
+id = 17182
+name = "Sulfuras, Hand of Ragnaros"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "Two-Hand Mace"]
+
 [[clients]]
 name = "Bob"
 class = "MAGE"
@@ -57,6 +72,52 @@ name = "vp1440-standings"
 frame = "HoardmarkTool"
 annotate = true
 backdrops = ["black", "grey", "white"]
+
+# Unannotated 2x read-back capture at the default 1100x540 over the same backdrops.
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings-1100-viewports-2x"
+zoom = 2
+backdrops = ["black", "grey", "white"]
+
+# Traceability captures at 2560x1440: roll list with long-named drops, Config search.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.create"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019 18803 17182"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "create-roll-list-2x"
+frame = "HoardmarkTool.create.leftPane"
+zoom = 2
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.config"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "config-search-2x"
+frame = "HoardmarkTool.config.leftPane"
+zoom = 2
 
 [[steps]]
 action = "click"

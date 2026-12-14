@@ -68,10 +68,12 @@ queue.lua
 lootintake.lua
 draw.lua
 drawseal.lua
+drawhost_hold.lua
 drawhost.lua
 audit.lua
 peerstate.lua
 ilvl.lua
+profile.lua
 combat.lua
 sync.lua
 recovery.lua

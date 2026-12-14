@@ -575,6 +575,15 @@ action = "snapshot"
 client = "Host"
 name = "pad-final"
 
+# Exact-name traceability for sim-json:create-padnav-parity: end state of the full
+# controller walk (every row/remove/toolbar/filter control reached, Validate focused
+# last via the walk above).
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "create-padnav-parity"
+frame = "HoardmarkTool"
+zoom = 2
 
 [lint]
 allow_file = "lint-allow.toml"

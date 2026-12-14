@@ -206,6 +206,19 @@ action = "snapshot"
 client = "Host"
 name = "config-search-combat"
 
+# Exact-name traceability for sim-json:config-search-focus-and-combat (focus pause
+# at config-search-pad-paused + Escape/PAD2 keys above + this combat blur) and its
+# main-spec twin sim-json:config-search-combat-and-padnav (same state).
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "config-search-focus-and-combat"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "config-search-combat-and-padnav"
+
 [[steps]]
 action = "combat"
 client = "Host"

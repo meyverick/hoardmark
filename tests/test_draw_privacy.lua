@@ -345,8 +345,15 @@ end
 -- lines never load, so his answered FACTS still report professions unknown and the
 -- host must not nudge again.
 do
-	local nw2 = group({ "Me", "Bob", "Cat" }, { Me = "WARRIOR", Bob = "MAGE", Cat = "PRIEST" })
+	-- Bob's skill lines must be unloaded from creation: profile reads during the
+	-- creation ticks would otherwise resolve his professions as known-empty.
+	local nw2 = W.new({ "Me", "Bob", "Cat" }, "Me")
+	nw2.classes = { Me = "WARRIOR", Bob = "MAGE", Cat = "PRIEST" }
 	nw2.byName.Bob.numSkillLines = 0
+	for _, name in ipairs({ "Me", "Bob", "Cat" }) do
+		nw2.fire(name, "GROUP_ROSTER_UPDATE")
+	end
+	nw2.advance(2)
 	local reqCount2, droppedFacts2 = 0, false
 	nw2.drop = function(entry, to)
 		if

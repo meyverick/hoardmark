@@ -137,6 +137,13 @@ action = "snapshot"
 client = "Host"
 name = "config-saved"
 
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "config-save-forget-geometry"
+frame = "HoardmarkTool.config"
+zoom = 2
 [[steps]]
 action = "click"
 client = "Host"

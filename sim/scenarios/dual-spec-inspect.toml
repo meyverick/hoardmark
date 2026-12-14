@@ -430,9 +430,10 @@ text = "HDM1|DECLARE|1:3|N|WARRIOR|Arms|60|?|?|?|1|-|?|Protection"
 channel = "WHISPER"
 target = "Host"
 
+# The contradiction is held for one bounded re-inspect (pace 1.5s + ready), then rejected.
 [[steps]]
 action = "advance"
-seconds = 0.5
+seconds = 5.0
 
 [[steps]]
 action = "snapshot"

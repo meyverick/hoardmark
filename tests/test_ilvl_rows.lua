@@ -172,4 +172,84 @@ do
 end
 check("name clip keeps reserve", missingRow.name.text ~= nil)
 
+-- Full profile tooltip details: one builder for mouse hover and PadNav focus.
+ns.profile = {
+	entries = {
+		["Alice-Realm"] = {
+			specName = "Protection",
+			secondSpec = "Fury",
+			professions = { Blacksmithing = 300, Engineering = 285 },
+			source = "profile",
+		},
+	},
+}
+local aliceItem
+for _, item in ipairs(rows.build(rows.presentNames())) do
+	if item.name == "Alice-Realm" then
+		aliceItem = item
+	end
+end
+local aliceRow = bind(aliceItem)
+check("tooltip_shows_full_profile_details: spec line", aliceRow.specLine == "Spec: Protection (Dual: Fury)")
+check(
+	"tooltip_shows_full_profile_details: professions line",
+	aliceRow.profsLine == "Professions: Blacksmithing 300, Engineering 285"
+)
+check(
+	"tooltip_shows_full_profile_details: ilvl line",
+	(aliceRow.ilvlLine or ""):find("iLvl 409.00 / 412.36", 1, true) ~= nil
+)
+check(
+	"tooltip_shows_full_profile_details: compact cells",
+	aliceRow.specs.text == "Prot / Fury" and aliceRow.profs.text == "BS / Eng"
+)
+aliceRow:onHot(true)
+local aliceTip = table.concat(GameTooltip.lines, "|")
+check(
+	"tooltip_shows_full_profile_details: mouse hover shows all three lines",
+	aliceTip:find("Spec: Protection (Dual: Fury)", 1, true) ~= nil
+		and aliceTip:find("Professions: Blacksmithing 300, Engineering 285", 1, true) ~= nil
+		and aliceTip:find("iLvl 409.00 / 412.36", 1, true) ~= nil
+)
+aliceRow:onHot(false)
+aliceRow.padFocused = true
+aliceRow:onHot(true)
+check(
+	"tooltip_shows_full_profile_details: PadNav focus shows identical lines",
+	table.concat(GameTooltip.lines, "|") == aliceTip
+)
+aliceRow:onHot(false)
+
+-- A reporting profile with no ilvl entry is 'waiting', never 'noaddon': the member
+-- answered (PROFILE arrived), only the level is missing. Inspect-only stays noaddon.
+ns.profile.entries["Dora-Realm"] = { specName = "Fury", source = "profile" }
+ns.profile.entries["Eve-Realm"] = { specName = "Fury", source = "inspect" }
+local function builtItem(name)
+	for _, item in ipairs(rows.build({ name })) do
+		return item
+	end
+end
+local dora = builtItem("Dora-Realm")
+check("reporting_profile_without_ilvl_waits: ilvl state", dora.ilvlState == "waiting")
+local _, doraProfileState = rows.profileFor(dora)
+check("reporting_profile_without_ilvl_waits: never noaddon in profileFor", doraProfileState ~= "noaddon")
+local doraRow = bind(dora)
+check(
+	"reporting_profile_without_ilvl_waits: waiting mark",
+	doraRow.waitMark.shown == true and doraRow.noAddonMark.shown == false
+)
+check("reporting_profile_without_ilvl_waits: waiting line", doraRow.ilvlLine == "iLvl: not reported yet")
+check(
+	"reporting_profile_without_ilvl_waits: waiting hint",
+	(doraRow.ilvlHint or ""):find("has sent no item level", 1, true) ~= nil
+)
+local eve = builtItem("Eve-Realm")
+check("reporting_profile_without_ilvl_waits: inspect-only stays noaddon", eve.ilvlState == "noaddon")
+local eveRow = bind(eve)
+check(
+	"reporting_profile_without_ilvl_waits: inspect-only no-addon mark",
+	eveRow.noAddonMark.shown == true and eveRow.waitMark.shown == false
+)
+check("reporting_profile_without_ilvl_waits: inspect-only line", eveRow.ilvlLine == "iLvl: no reply yet")
+
 S.realPrint("test_ilvl_rows ok\n")

@@ -27,11 +27,11 @@ check("major beats minor", ilvl.compareVersions({ 1, 0, 0 }, { 0, 99, 99 }) > 0)
 check("patch decides", ilvl.compareVersions({ 0, 1, 1 }, { 0, 1, 2 }) < 0)
 
 -- Record: max watermark never drops; garbage dropped.
-check("record ok", ilvl.record("Bob-Realm", 412.35, "0.1.0") == true)
-check("cur stored", ilvl.entries["Bob-Realm"].cur == 412.35)
+check("max_watermark_never_drops: record ok", ilvl.record("Bob-Realm", 412.35, "0.1.0") == true)
+check("max_watermark_never_drops: cur stored", ilvl.entries["Bob-Realm"].cur == 412.35)
 ilvl.record("Bob-Realm", 409.0, "0.1.0")
-check("cur drops", ilvl.entries["Bob-Realm"].cur == 409.0)
-check("max sticks", ilvl.entries["Bob-Realm"].max == 412.35)
+check("max_watermark_never_drops: cur drops", ilvl.entries["Bob-Realm"].cur == 409.0)
+check("max_watermark_never_drops: max sticks", ilvl.entries["Bob-Realm"].max == 412.35)
 for _, bad in ipairs({ 0, -5, 100000, 1e12 }) do
 	check("drops level " .. tostring(bad), ilvl.record("Bob-Realm", bad, "0.1.0") == false)
 end
@@ -76,7 +76,15 @@ S.avgIlvl = 418.1
 
 -- Sends: solo stays silent; grouped sends once per change; force resends.
 S.setGroup({})
-check("solo silent", ilvl.sendIlvl(false) == false and #S.sent == 0)
+check("solo_records_own_level_silently: solo send stays silent", ilvl.sendIlvl(false) == false and #S.sent == 0)
+check(
+	"solo_records_own_level_silently: self recorded cur and max",
+	ilvl.entries["Me-Realm"] ~= nil and ilvl.entries["Me-Realm"].cur == 418.1 and ilvl.entries["Me-Realm"].max == 418.1
+)
+check(
+	"solo_records_own_level_silently: recordOwn alone sends nothing",
+	ilvl.recordOwn() == true and #S.sent == 0 and ilvl.entries["Me-Realm"].cur == 418.1
+)
 S.setGroup({ "Alice", "Bob" })
 check("join sends", ilvl.sendIlvl(false) == true)
 check("one message queued", #S.sent == 1)
@@ -111,9 +119,28 @@ check("routed max keeps best", ilvl.entries["Bob-Realm"].max == 412.35)
 ns.route(assert(ns.encode("VER", { "0.3.0" })), "Zed-Realm")
 check("ver keeps level data", ilvl.entries["Zed-Realm"].cur == 1.0 and ilvl.entries["Zed-Realm"].version == "0.3.0")
 
--- Leaving the group clears the session map.
+-- Leaving the group clears peers and resets the watermark, keeping live self.
+ilvl.record("Me-Realm", 500, "0.2.0")
+check("disband_clears_peers_and_resets_watermark: self watermark raised", ilvl.entries["Me-Realm"].max == 500)
+local sentBeforeLeave = #S.sent
 S.setGroup({})
 S.fire("GROUP_ROSTER_UPDATE")
-check("leave clears", next(ilvl.entries) == nil and ilvl.lastSent == nil)
+check(
+	"disband_clears_peers_and_resets_watermark: peer entries cleared",
+	ilvl.entries["Bob-Realm"] == nil and ilvl.entries["Alice-Realm"] == nil and ilvl.entries["Zed-Realm"] == nil
+)
+check(
+	"disband_clears_peers_and_resets_watermark: only live self remains",
+	ilvl.entries["Me-Realm"] ~= nil and next(ilvl.entries, "Me-Realm") == nil
+)
+check(
+	"disband_clears_peers_and_resets_watermark: watermark resets to fresh live level",
+	ilvl.entries["Me-Realm"].cur == 418.1 and ilvl.entries["Me-Realm"].max == 418.1
+)
+check(
+	"disband_clears_peers_and_resets_watermark: send state cleared",
+	ilvl.lastSent == nil and ilvl.syncUntil == nil and ilvl.verifyUntil == nil
+)
+check("disband_clears_peers_and_resets_watermark: solo disband sends nothing", #S.sent == sentBeforeLeave)
 
 S.realPrint("test_ilvl ok\n")

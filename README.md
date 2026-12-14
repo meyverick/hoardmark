@@ -50,7 +50,7 @@ Hoardmark looks like it belongs in the game. It adopts the FlareUI Heavy Bronze 
 
 **Everyone else**
 - Votes on the card that appears.
-- Checks the Standings tab to see where they stand and the Logs tab to see what happened.
+- Checks the Standings tab to see where they stand — points, tickets, specs, professions, and item level for everyone present — and the Logs tab to see what happened.
 - Tunes the look and feel in Settings.
 
 **Players without the addon** still follow every draw through plain chat lines. They just cannot vote with the card, so get your whole raid on it for the best night.

@@ -129,6 +129,13 @@ zoom = 2
 annotate = true
 backdrops = ["black", "white"]
 
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "validate-0-width"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
 [[steps]]
 action = "snapshot"
 client = "Host"
@@ -147,6 +154,13 @@ zoom = 2
 annotate = false
 backdrops = ["black", "white"]
 
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "primary-states-stable"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
 [[steps]]
 action = "slash"
 client = "Host"
@@ -165,6 +179,27 @@ zoom = 2
 annotate = true
 backdrops = ["black", "white"]
 
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "validate-button-text-inside"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "create-validate-geometry"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "validate-enabled-primary"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
 [[steps]]
 action = "slash"
 client = "Host"
@@ -282,6 +317,13 @@ zoom = 2
 annotate = true
 backdrops = ["black", "white"]
 
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "validate-counts-fit"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
 [[steps]]
 action = "click"
 client = "Host"
@@ -299,6 +341,76 @@ frame = "HoardmarkTool.create.rightPane"
 zoom = 2
 annotate = true
 backdrops = ["black", "white"]
+
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "validate-shrinks-back"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.validate"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.create"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+# Host combat cancels the open draw into WAITING_COMBAT: Stop appears beside
+# Validate in the action row with the uniform gap between them.
+[[steps]]
+action = "combat"
+client = "Host"
+active = true
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "validate-stop-gap"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "validate-combat-blocked"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+
+[[steps]]
+action = "combat"
+client = "Host"
+active = false
 
 [lint]
 allow_file = "lint-allow.toml"

@@ -15,6 +15,7 @@ ns.ilvl = ilvl
 
 ilvl.entries = {} -- [canonical Name-Realm] = { cur, max, at, version }
 ilvl.lastSent = nil -- last broadcast level text ("%.2f"), change detection
+ilvl.dirty = false -- local level differs from lastSent, or last read was incomplete
 ilvl.syncUntil = nil -- Sync completion deadline or nil
 ilvl.verifyUntil = nil -- Verify completion deadline or nil
 ilvl.seenReq = {} -- recent pull nonces, duplicate suppression
@@ -48,7 +49,13 @@ function ilvl.ownLevel()
 		return nil
 	end
 	local ok, overall = pcall(get)
-	if not ok or type(overall) ~= "number" then
+	if not ok then
+		return nil
+	end
+	if ns.readable then
+		overall = ns.readable(overall)
+	end
+	if type(overall) ~= "number" then
 		return nil
 	end
 	if not (overall > 0) or overall >= ilvl.MAX_LEVEL then
@@ -127,6 +134,23 @@ function ilvl.record(name, level, version)
 	return true
 end
 
+-- Record our own live level locally, solo included. Never transmits. A
+-- readable level that differs from the last broadcast (or an unreadable one)
+-- marks the entry dirty for the combat-end catch-up.
+function ilvl.recordOwn()
+	local level = ilvl.ownLevel()
+	if not level then
+		ilvl.dirty = true
+		return false
+	end
+	if not ilvl.record(ns.playerName(), level, ilvl.ownVersion()) then
+		ilvl.dirty = true
+		return false
+	end
+	ilvl.dirty = ilvl.lastSent ~= string.format("%.2f", level)
+	return true
+end
+
 local function send(kind, fields)
 	if not ns.channel() or not ns.tx then
 		return false
@@ -139,9 +163,11 @@ local function send(kind, fields)
 	return true
 end
 
--- Broadcast our own level (and record it locally so our row stays live).
--- Skips when unchanged unless forced; never sends without a group channel.
+-- Broadcast our own level (recording it locally first so our row stays live
+-- even solo). Skips when unchanged unless forced; never sends without a
+-- group channel; wire shape stays byte-identical.
 function ilvl.sendIlvl(force)
+	ilvl.recordOwn()
 	if not ns.channel() then
 		return false
 	end
@@ -151,14 +177,15 @@ function ilvl.sendIlvl(force)
 	end
 	local text = string.format("%.2f", level)
 	if not force and ilvl.lastSent == text then
+		ilvl.dirty = false
 		return false
 	end
-	local version = ilvl.ownVersion()
-	if not send("ILVL", { text, version }) then
+	if not send("ILVL", { text, ilvl.ownVersion() }) then
+		ilvl.dirty = true
 		return false
 	end
 	ilvl.lastSent = text
-	ilvl.record(ns.playerName(), level, version)
+	ilvl.dirty = false
 	return true
 end
 
@@ -214,7 +241,7 @@ function ilvl.requestVerify()
 end
 
 function ilvl.reset()
-	ilvl.entries, ilvl.lastSent = {}, nil
+	ilvl.entries, ilvl.lastSent, ilvl.dirty = {}, nil, false
 	ilvl.syncUntil, ilvl.verifyUntil, ilvl.seenReq = nil, nil, {}
 	if ns.dispatch then
 		ns.dispatch("ILVL_CHANGED")
@@ -266,13 +293,39 @@ ns.msgHandlers.REQVER = ilvl.onReqVer
 -- Live triggers: gear changes push, roster/world transitions push on join,
 -- the host pulls on login and on loot-method takeover, and leaving the group
 -- clears the session map.
+local function inCombat()
+	local call = _G.InCombatLockdown
+	if type(call) ~= "function" then
+		return false
+	end
+	local ok, value = pcall(call)
+	return ok and ns.readable(value) == true
+end
+
 ns.on("PLAYER_AVG_ITEM_LEVEL_UPDATE", function()
+	if inCombat() then
+		ilvl.recordOwn()
+		return
+	end
 	ilvl.sendIlvl(false)
+end)
+
+-- Combat end: catch up exactly once when dirty or previously incomplete;
+-- a clean, unchanged client transmits nothing.
+ns.on("PLAYER_REGEN_ENABLED", function()
+	ilvl.recordOwn()
+	if not ns.channel() then
+		return
+	end
+	if ilvl.dirty then
+		ilvl.sendIlvl(false)
+	end
 end)
 
 local function pushOnPresence()
 	if not ns.channel() then
 		ilvl.reset()
+		ilvl.recordOwn()
 		return
 	end
 	ilvl.sendIlvl(false)
@@ -282,6 +335,7 @@ ns.on("GROUP_ROSTER_UPDATE", pushOnPresence)
 ns.on("PLAYER_ENTERING_WORLD", pushOnPresence)
 
 local function pullAsHost()
+	ilvl.recordOwn()
 	if ns.canHost and ns.canHost() then
 		ilvl.requestSync()
 		ilvl.requestVerify()

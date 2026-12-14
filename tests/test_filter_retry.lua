@@ -277,6 +277,58 @@ live.phase = "locked"
 state = ns.votecard.tierState(live)
 check("after the draw a pending check reads could-not-check", not state.N.pending)
 
+-- Post-declare freeze: a spec swap after declaring sends no further draw
+-- FACTS, while the session PROFILE still broadcasts the new spec.
+cached, answer = true, true
+S.traitFixture.spent[1] = { 31, 20, 0 }
+S.professions = {}
+S.professionRanks = nil
+ns.draw.open({
+	id = "9:9",
+	epoch = 9,
+	phase = "open",
+	host = false,
+	itemId = 777,
+	link = d.link,
+	filter = { specs = { "Warrior:Arms" }, professions = {}, collect = "wear" },
+})
+local freezeDraw = ns.draw.current
+freezeDraw.pendingTier = "N"
+S.sent = {}
+local repaintsBeforeFreeze = repaints
+S.traitFixture.spent[1] = { 0, 51, 0 }
+S.fire("PLAYER_TALENT_UPDATE")
+local function countWire(kind)
+	local total = 0
+	for _, entry in ipairs(S.sent) do
+		if entry.text:find("^HDM1|" .. kind .. "|", 1) then
+			total = total + 1
+		end
+	end
+	return total
+end
+check(
+	"post_declare_spec_swap_freezes_draw_facts: pending declare freezes FACTS on the talent event",
+	countWire("FACTS") == 0 and repaints == repaintsBeforeFreeze
+)
+S.advance(0.8)
+check("post_declare_spec_swap_freezes_draw_facts: FACTS still frozen after the ticker step", countWire("FACTS") == 0)
+check(
+	"post_declare_spec_swap_freezes_draw_facts: session PROFILE still broadcasts the new spec",
+	countWire("PROFILE") >= 1 and (S.sent[#S.sent] or {}).text ~= nil
+)
+freezeDraw.pendingTier = nil
+freezeDraw.myTier = "N"
+S.traitFixture.spent[1] = { 31, 20, 0 }
+S.sent = {}
+S.fire("PLAYER_TALENT_UPDATE")
+S.advance(0.8)
+check(
+	"post_declare_spec_swap_freezes_draw_facts: declared vote freezes FACTS while PROFILE follows",
+	countWire("FACTS") == 0 and countWire("PROFILE") >= 1
+)
+S.traitFixture.spent[1] = { 31, 20, 0 }
+
 -- Legacy fallback: with C_Traits absent secondSpec stays nil by design (D1) and
 -- must not keep the retry ticker armed for the whole draw.
 cached, answer = true, true

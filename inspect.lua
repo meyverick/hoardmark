@@ -13,12 +13,15 @@ local inspect = {
 	MAX_ATTEMPTS = 3,
 	CACHE_TTL = 180,
 	EXTERNAL_YIELD = 2.0,
+	INVALIDATE_COOLDOWN = 10, -- min seconds between claim-driven invalidations per name
 }
 ns.inspect = inspect
 
 local cache = {}
 local queue = {}
 local attempts = {}
+local invalidated = {} -- names whose cached reading was dropped as stale on this cycle
+local claimInvalidatedAt = {} -- name -> time of last claim-driven invalidation
 local pending = nil
 local lastNotifyAt = nil
 local externalBusyUntil = 0
@@ -118,25 +121,94 @@ function inspect.freshActiveSpec(name)
 	return entry.activeSpec, true
 end
 
-function inspect.enqueue(name)
+local function enqueueBlocked(name)
 	if type(name) ~= "string" or name == "" then
-		return false
+		return true
 	end
 	local me = ns.playerName and ns.playerName() or nil
 	if me and ns.sameCharacter and ns.sameCharacter(name, me) then
-		return false
+		return true
 	end
 	local _, fresh = inspect.freshActiveSpec(name)
 	if fresh then
-		return false
+		return true
 	end
 	if (attempts[name] or 0) >= inspect.MAX_ATTEMPTS then
-		return false
+		return true
 	end
-	if isQueued(name) or (pending ~= nil and pending.name == name) then
+	return isQueued(name) or (pending ~= nil and pending.name == name)
+end
+
+function inspect.enqueue(name)
+	if enqueueBlocked(name) then
 		return false
 	end
 	queue[#queue + 1] = name
+	return true
+end
+
+-- Priority enqueue for an active voter whose declaration is held on a
+-- re-inspect: ahead of any background sweep already queued.
+function inspect.enqueueFront(name)
+	if enqueueBlocked(name) then
+		return false
+	end
+	table.insert(queue, 1, name)
+	return true
+end
+
+function inspect.cachedEntry(name)
+	return cache[name]
+end
+
+function inspect.hasPending(name)
+	return isQueued(name) or (pending ~= nil and pending.name == name)
+end
+
+function inspect.wasInvalidated(name)
+	return invalidated[name] == true
+end
+
+-- Drop a cached reading as stale (peer reported a different active spec),
+-- reset its retry budget, and cancel any matching in-flight inspect. The
+-- name stays marked invalidated until a fresh reading caches, so the draw
+-- host can tell a re-inspect apart from a background sweep.
+function inspect.invalidate(name)
+	if type(name) ~= "string" or name == "" then
+		return false
+	end
+	local dropped = cache[name] ~= nil or isQueued(name) or (pending ~= nil and pending.name == name)
+	cache[name] = nil
+	attempts[name] = nil
+	invalidated[name] = true
+	for index = #queue, 1, -1 do
+		if queue[index] == name then
+			table.remove(queue, index)
+		end
+	end
+	if pending ~= nil and pending.name == name then
+		pending = nil
+		safeClear()
+	end
+	return dropped
+end
+
+-- Claim-driven invalidation (untrusted peer reports and specialization
+-- events): at most once per name per INVALIDATE_COOLDOWN seconds, so a member
+-- spamming contradicting PROFILE/FACTS cannot force endless re-inspects or
+-- keep resetting their MAX_ATTEMPTS budget. The trusted reactive DECLARE path
+-- in drawhost calls inspect.invalidate directly and is NOT rate-limited.
+function inspect.claimInvalidate(name)
+	if type(name) ~= "string" or name == "" then
+		return false
+	end
+	local now = ns.now()
+	local last = claimInvalidatedAt[name]
+	if last ~= nil and now - last < inspect.INVALIDATE_COOLDOWN then
+		return false
+	end
+	claimInvalidatedAt[name] = now
+	inspect.invalidate(name)
 	return true
 end
 
@@ -162,7 +234,7 @@ function inspect.attemptsFor(name)
 end
 
 function inspect.reset()
-	cache, queue, attempts = {}, {}, {}
+	cache, queue, attempts, invalidated, claimInvalidatedAt = {}, {}, {}, {}, {}
 	pending, lastNotifyAt, externalBusyUntil, ownNotify = nil, nil, 0, false
 end
 
@@ -212,7 +284,11 @@ local function onInspectReady(guid)
 	end
 	cache[name] = { activeSpec = spec, at = ns.now(), guid = read }
 	attempts[name] = nil
+	invalidated[name] = nil
 	safeClear()
+	if ns.profile and ns.profile.recordFromInspect then
+		ns.profile.recordFromInspect(name, spec)
+	end
 	if ns.drawhost and ns.drawhost.flushHeld then
 		ns.drawhost.flushHeld()
 	end
@@ -236,7 +312,7 @@ if type(_G.hooksecurefunc) == "function" then
 	pcall(_G.hooksecurefunc, "NotifyInspect", onExternalNotify)
 end
 
-function inspect.tick(_elapsed)
+function inspect.tick()
 	local now = ns.now()
 	if pending ~= nil and (inCombat() or now >= pending.deadline) then
 		local name = pending.name
@@ -245,6 +321,12 @@ function inspect.tick(_elapsed)
 			safeClear()
 		end
 		requeue(name)
+		-- Promptly release any declaration held on this re-inspect when the
+		-- queue gave the name up (attempts exhausted) instead of making it
+		-- wait out the full hold deadline.
+		if ns.drawhost and ns.drawhost.flushHeld then
+			ns.drawhost.flushHeld()
+		end
 	end
 	if inspect.isBlocked() then
 		return
@@ -263,6 +345,9 @@ function inspect.tick(_elapsed)
 			-- Exhausted, out of range, or a sealed GUID: skip (no attempt consumed
 			-- unless a notify actually goes out below).
 			table.remove(queue, 1)
+			if ns.drawhost and ns.drawhost.flushHeld then
+				ns.drawhost.flushHeld()
+			end
 		else
 			table.remove(queue, 1)
 			attempts[name] = (attempts[name] or 0) + 1
@@ -282,5 +367,33 @@ ns.on("GROUP_ROSTER_UPDATE", function()
 end)
 ns.on("DRAW_STARTED", function()
 	attempts = {}
+	invalidated = {}
 	inspect.enqueueAll()
+end)
+
+-- Opportunistic extra signal: a group member's specialization changed, so
+-- any cached reading for them is stale. Self and non-group units are ignored;
+-- sealed unit tokens fail closed.
+ns.on("PLAYER_SPECIALIZATION_CHANGED", function(unitTarget)
+	if not ns.canHost or not ns.canHost() then
+		return
+	end
+	local token = ns.readable(unitTarget)
+	if type(token) ~= "string" or token == "" or token == "player" then
+		return
+	end
+	local name = ns.fullName and ns.fullName(token) or nil
+	if type(name) ~= "string" or name == "" then
+		return
+	end
+	local me = ns.playerName and ns.playerName() or nil
+	if me and ns.sameCharacter and ns.sameCharacter(name, me) then
+		return
+	end
+	if ns.isGroupMember and not ns.isGroupMember(name) then
+		return
+	end
+	if inspect.claimInvalidate(name) then
+		inspect.enqueue(name)
+	end
 end)

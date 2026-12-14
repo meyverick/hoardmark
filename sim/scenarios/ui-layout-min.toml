@@ -20,6 +20,28 @@ kind = "user"
 controller = true
 addons = ["SimShim", "Hoardmark"]
 
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients.items]]
+id = 18803
+item_level = 81
+name = "Second Test Blade"
+quality = "rare"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients.items]]
+id = 17182
+name = "Sulfuras, Hand of Ragnaros"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "Two-Hand Mace"]
+
 [[steps]]
 action = "slash"
 client = "Host"
@@ -39,6 +61,13 @@ dy = 2000.0
 [[steps]]
 action = "snapshot"
 client = "Host"
+name = "toolwindow-min-size-1100x540"
+frame = "HoardmarkTool"
+zoom = 2
+
+[[steps]]
+action = "snapshot"
+client = "Host"
 name = "min-standings"
 frame = "HoardmarkTool"
 annotate = true
@@ -51,6 +80,32 @@ path = "HoardmarkTool.body.leftBox.nav.create"
 [[steps]]
 action = "advance"
 seconds = 0.25
+
+# Exact-name traceability for sim-json:validate-empty-disabled: empty roll list at
+# minimum size, Validate & Roll in its disabled styling.
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "validate-empty-disabled"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+
+# Multiple long-named drops for the roll-list traceability capture at minimum size.
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019 18803 17182"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "create-roll-list-2x"
+frame = "HoardmarkTool.create.leftPane"
+zoom = 2
 
 [[steps]]
 action = "snapshot"
@@ -67,6 +122,15 @@ path = "HoardmarkTool.body.leftBox.nav.config"
 [[steps]]
 action = "advance"
 seconds = 0.25
+
+# Exact-name traceability for human-vision:config-search-2x.png at minimum size:
+# count header, 24u search input, and item list inside the left pane.
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "config-search-2x"
+frame = "HoardmarkTool.config.leftPane"
+zoom = 2
 
 [[steps]]
 action = "snapshot"

@@ -1,6 +1,6 @@
 -- standings_inspector.lua -- right-pane Standings inspector: focus summary, signed -IP/+IP
 -- actions, Step stepper, inline Amount + 1-80 char Reason confirmation (without leaving Standings),
--- New session, and Import/Export entry.
+-- New session, Import/Export entry, and the Raider Profile detail block.
 
 local ns = _G.Hoardmark
 local UIStyle = ns.UIStyle
@@ -45,6 +45,26 @@ local function refreshHeader()
 	local head, sub = headerLines()
 	insp.title:SetText(head)
 	insp.summary:SetText(sub)
+end
+
+-- Raider Profile block: the same full spec/profession/iLvl lines the row tooltip
+-- shows, for the focused raider. Lives inside idleWrap, so inline confirmation
+-- hides it and cancel/commit restores it with no extra plumbing.
+local function refreshProfile()
+	if not insp.profileHeader then
+		return
+	end
+	local row = insp.focused
+	if row then
+		local entry, state = ns.standingsRows.profileFor(row)
+		insp.profileSpec:SetText(ns.standingsRows.specLine(entry, state))
+		insp.profileProfs:SetText(ns.standingsRows.profsLine(entry, state))
+		insp.profileIlvl:SetText(ns.standingsRows.ilvlLine(row))
+	else
+		insp.profileSpec:SetText("Spec: not reported yet")
+		insp.profileProfs:SetText("Professions: not reported yet")
+		insp.profileIlvl:SetText("iLvl: not reported yet")
+	end
 end
 
 local function addText(parent, variant, color, y, text)
@@ -123,6 +143,7 @@ function insp.sync(opts)
 			)
 	)
 	refreshHeader()
+	refreshProfile()
 	if C().pending then
 		C().syncButton()
 	end
@@ -143,6 +164,16 @@ local function buildIdleWrap(pane)
 	insp.lock = addText(wrap, "small", "bad", -34)
 	insp.sessionHeader = addText(wrap, "small", "voice", -60, "Session")
 	insp.ioHeader = addText(wrap, "small", "voice", -120, "Ledger Transfer")
+	insp.profileHeader = addText(wrap, "small", "voice", -176, "Raider Profile")
+	insp.profileSpec = addText(wrap, "small", "text", -194)
+	insp.profileSpec:SetHeight(16)
+	insp.profileProfs = addText(wrap, "small", "text", -212)
+	insp.profileProfs:SetHeight(28)
+	if insp.profileProfs.SetWordWrap then
+		insp.profileProfs:SetWordWrap(true)
+	end
+	insp.profileIlvl = addText(wrap, "small", "dim", -242)
+	insp.profileIlvl:SetHeight(16)
 	for _, a in ipairs(IDLE_ACTIONS) do
 		local act = a[3]
 		insp[a[1]] = UIStyle.CreateButton(wrap, a[2], 120, function()
@@ -212,6 +243,10 @@ function insp.build(pane, page, opts)
 		"newSession",
 		"import",
 		"export",
+		"profileHeader",
+		"profileSpec",
+		"profileProfs",
+		"profileIlvl",
 		"amount",
 		"reason",
 		"cancel",
@@ -225,5 +260,6 @@ function insp.build(pane, page, opts)
 	page.inspector = pane
 	insp.layout()
 	refreshHeader()
+	refreshProfile()
 	return insp
 end

@@ -165,10 +165,31 @@ check("sync refused in combat", #S.sent == sentBefore)
 spage.verifyBtn:Click()
 check("verify refused in combat", #S.sent == sentBefore)
 S.combat = false
+if ns.tx and ns.tx.reset then
+	ns.tx.reset()
+end
+local function sentSince(mark)
+	local texts = {}
+	for index = mark + 1, #S.sent do
+		texts[#texts + 1] = S.sent[index].text
+	end
+	return texts
+end
+local function deltaHas(texts, needle)
+	for _, text in ipairs(texts) do
+		if text:find(needle, 1, true) then
+			return true
+		end
+	end
+	return false
+end
 spage.syncBtn:Click()
-check("sync pulls outside combat", #S.sent == sentBefore + 1 and S.sent[#S.sent].text:find("REQILVL", 1, true) ~= nil)
+local syncDelta = sentSince(sentBefore)
+check("sync pulls outside combat", deltaHas(syncDelta, "REQILVL") and deltaHas(syncDelta, "REQPROFILE"))
+local beforeVerifyDelta = #S.sent
 spage.verifyBtn:Click()
-check("verify pulls outside combat", #S.sent == sentBefore + 2 and S.sent[#S.sent].text:find("REQVER", 1, true) ~= nil)
+local verifyDelta = sentSince(beforeVerifyDelta)
+check("verify pulls outside combat", deltaHas(verifyDelta, "REQVER") and not deltaHas(verifyDelta, "REQPROFILE"))
 
 -- Logs: live and archive modes, PAD3 filter cycle, empty text, focus.
 tool.open("logs")

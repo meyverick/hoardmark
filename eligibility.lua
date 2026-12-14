@@ -61,6 +61,23 @@ local function specMatches(required, held)
 	return false
 end
 
+-- True when a claimed active spec definitely contradicts an inspected one:
+-- the exact inverse of claimWithinInspect, plus the known-none cases (a
+-- claimed string contradicts inspected none; a claimed none contradicts any
+-- inspected string). Unknown claimed (nil) never contradicts.
+function elig.specContradicts(claimed, inspected)
+	if claimed == nil then
+		return false
+	end
+	if claimed == false then
+		return type(inspected) == "string"
+	end
+	if type(inspected) ~= "string" then
+		return inspected == false
+	end
+	return not claimWithinInspect(claimed, inspected)
+end
+
 -- Class token of a unit ("WARRIOR"), nil when unknown or sealed.
 function elig.classToken(unit)
 	if not _G.UnitClass then
@@ -366,12 +383,7 @@ local function rosterCheck(voter, reported)
 		end
 	end
 	if hasInspect and type(reported) == "table" then
-		local claimed = reported.specName
-		if type(claimed) == "string" then
-			if inspectedSpec == false or not claimWithinInspect(claimed, inspectedSpec) then
-				return nil, nil, "reported spec contradicts inspect"
-			end
-		elseif claimed == false and type(inspectedSpec) == "string" then
+		if elig.specContradicts(reported.specName, inspectedSpec) then
 			return nil, nil, "reported spec contradicts inspect"
 		end
 	end

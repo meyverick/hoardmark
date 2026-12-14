@@ -97,6 +97,12 @@ function retry.reevaluate()
 	if not d then
 		return false
 	end
+	-- Draw facts freeze once the player has declared (pending or accepted):
+	-- a post-vote spec swap updates the session PROFILE for future draws
+	-- without mutating this draw's in-flight seal eligibility.
+	if d.myTier ~= nil or d.pendingTier ~= nil then
+		return false
+	end
 	local now, pending = computeState(d)
 	tracked.pending = pending
 	if now == tracked.signature then
@@ -161,7 +167,13 @@ end
 
 local function onFactsEvent()
 	local d = ns.draw.current
-	if d and tracked.key == d.id then
+	if not d then
+		return
+	end
+	if d.myTier ~= nil or d.pendingTier ~= nil then
+		return
+	end
+	if tracked.key == d.id then
 		retry.reevaluate()
 	end
 end

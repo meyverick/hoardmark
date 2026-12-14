@@ -118,6 +118,14 @@ action = "snapshot"
 client = "Host"
 name = "queue-hover-remove1"
 
+# Exact-name traceability for sim-json:roll-list-hover-remove (same hover-remove state).
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "roll-list-hover-remove"
+frame = "HoardmarkTool.create.leftPane"
+zoom = 2
+
 [[steps]]
 action = "hover"
 client = "Host"
@@ -169,6 +177,23 @@ seconds = 0.3
 action = "snapshot"
 client = "Host"
 name = "queue-selected-hover"
+
+# Leaving row1 for row2 hides row1's wash/tooltip/remove immediately.
+[[steps]]
+action = "hover"
+client = "Host"
+path = "HoardmarkTool.create.queueList.row2"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "roll-list-leave-hides-remove"
+frame = "HoardmarkTool.create.leftPane"
+zoom = 2
 
 [lint]
 allow_file = "lint-allow.toml"

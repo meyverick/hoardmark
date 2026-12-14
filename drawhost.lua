@@ -4,37 +4,12 @@
 
 local ns = _G.Hoardmark
 
-local host = {}
+local host = ns.drawhost or {}
 ns.drawhost = host
 
 local VALID_TIERS = { N = true, G = true, R = true, X = true }
 local TIER_NAME = { N = "Need", G = "Greed", R = "Roll", X = "Pass" }
 host.TIER_NAME = TIER_NAME
-
--- Declarations that arrive before the voter's HELLO or while roster class is unreadable.
-host.HOLD_WINDOW = 2.5
-local heldDeclares = {}
-
-function host.flushHeld()
-	local d = ns.draw.current
-	local now = ns.now()
-	local due = {}
-	for voter, held in pairs(heldDeclares) do
-		local live = d ~= nil and d.host and d.phase == "open" and held.drawId == d.id
-		local keepUntilLock = held.roster or held.lockHold
-		local expired = not live or (not keepUntilLock and now - held.at >= host.HOLD_WINDOW)
-		if expired then
-			heldDeclares[voter] = nil
-		elseif keepUntilLock or ns.draw.respondents[voter] then
-			due[#due + 1] = voter
-		end
-	end
-	for _, voter in ipairs(due) do
-		local held = heldDeclares[voter]
-		heldDeclares[voter] = nil
-		host.accept(voter, held.tier, held.drawId, held.facts)
-	end
-end
 
 local flushWait = 0
 
@@ -271,6 +246,10 @@ function host.onFacts(sender, fields)
 		return
 	end
 	ns.drawseal.recordFacts(d, voter, set)
+	if ns.profile and ns.profile.recordFromFacts then
+		ns.profile.recordFromFacts(voter, set)
+	end
+	host.invalidateIfContradicts(voter, set.specName)
 	maybeInspect(voter)
 	host.flushHeld()
 end
@@ -290,8 +269,25 @@ function host.accept(voter, tier, drawId, factSet)
 	if not ns.isGroupMember(voter) then
 		return false, "not a handshake respondent"
 	end
+	d.reinspected = d.reinspected or {}
+	-- A repeat DECLARE while a re-inspect hold is live refreshes the stored
+	-- declaration (client retry or group fallback) but keeps the ORIGINAL
+	-- deadline: it is never evaluated against missing inspect data and the
+	-- hold never extends.
+	local existingHeld = host.heldFor(voter)
+	if existingHeld and existingHeld.reinspect and existingHeld.drawId == drawId then
+		host.holdDeclare(voter, {
+			tier = tier,
+			drawId = drawId,
+			facts = factSet or existingHeld.facts,
+			at = existingHeld.at,
+			reinspect = true,
+			deadline = existingHeld.deadline,
+		})
+		return false, "waiting for re-inspect"
+	end
 	if not ns.draw.respondents[voter] then
-		heldDeclares[voter] = { tier = tier, drawId = drawId, facts = factSet, at = ns.now() }
+		host.holdDeclare(voter, { tier = tier, drawId = drawId, facts = factSet, at = ns.now() })
 		return false, "waiting for handshake"
 	end
 	if d.tally[voter] then
@@ -299,23 +295,45 @@ function host.accept(voter, tier, drawId, factSet)
 		return false, "already declared"
 	end
 	local effectiveFacts = factSet or (d.facts[voter] and d.facts[voter].latest) or nil
+	local insp = ns.inspect
+	-- Anti-spoof closure (see drawhost_hold.shouldHoldReinspect): hold once on
+	-- the bounded clock; only the deadline lapse or INSPECT_READY resolves it.
+	if host.shouldHoldReinspect(d, voter, tier, effectiveFacts) then
+		d.reinspected[voter] = true
+		host.holdDeclare(voter, host.reinspectHoldEntry(tier, drawId, factSet))
+		return false, "waiting for re-inspect"
+	end
 	local allowed, why, unverified = ns.eligibility.hostAllows(d.filter, voter, tier, effectiveFacts, d.itemId)
 	if not allowed then
 		if why == "hold" then
-			heldDeclares[voter] = { tier = tier, drawId = drawId, facts = factSet, at = ns.now(), roster = true }
+			host.holdDeclare(voter, { tier = tier, drawId = drawId, facts = factSet, at = ns.now(), roster = true })
 			return false, "waiting for roster"
+		end
+		if why == "reported spec contradicts inspect" and not d.reinspected[voter] then
+			-- One bounded re-inspect at the front of the queue, then resolve on
+			-- the fresh reading or the deadline -- never a second loop.
+			d.reinspected[voter] = true
+			host.holdDeclare(voter, host.reinspectHoldEntry(tier, drawId, factSet))
+			if insp and type(insp.invalidate) == "function" and type(insp.enqueueFront) == "function" then
+				insp.invalidate(voter)
+				insp.enqueueFront(voter)
+			end
+			return false, "waiting for re-inspect"
 		end
 		sendAck(voter, d.id, false, why or "ineligible tier")
 		return false, why or "ineligible tier"
 	end
 	if factSet then
 		ns.drawseal.recordFacts(d, voter, factSet)
+		if ns.profile and ns.profile.recordFromFacts then
+			ns.profile.recordFromFacts(voter, factSet)
+		end
 	end
 	if tier == ns.TIER.NEED and ns.drawseal.itemHasSlot(d) and ns.drawseal.ownedFor(d, voter) == nil then
-		heldDeclares[voter] = { tier = tier, drawId = drawId, at = ns.now(), lockHold = true }
+		host.holdDeclare(voter, { tier = tier, drawId = drawId, at = ns.now(), lockHold = true })
 		return false, "waiting for owned level"
 	end
-	heldDeclares[voter] = nil
+	host.dropHeld(voter)
 	local row = {
 		voter = voter,
 		tier = tier,
@@ -363,7 +381,7 @@ function host.lock()
 	if not d or d.phase ~= "open" then
 		return false
 	end
-	heldDeclares = {}
+	host.clearHeld()
 	ns.draw.pruneLeavers()
 	local result, record, closeFields = ns.drawseal.resolve(d)
 	if result.winner and ns.isGroupMember(result.winner) then
@@ -443,7 +461,7 @@ local function cancelDraw(cause, nextRunState, message)
 	if not d or not d.host then
 		return nil, "no open draw to cancel"
 	end
-	heldDeclares = {}
+	host.clearHeld()
 	ns.queue.pushFront({
 		link = d.link,
 		itemId = d.itemId,

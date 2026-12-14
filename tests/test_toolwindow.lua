@@ -23,19 +23,38 @@ end
 local ns = client(true)
 local tool = ns.tool
 local window = tool.window
-check("Heavy Bronze dimensions are 940x540", window:GetWidth() == 940 and window:GetHeight() == 540)
-check("minimum equals default 940x540", tool.MIN_WIDTH == 940 and tool.MIN_HEIGHT == 540)
+check("Heavy Bronze dimensions are 1100x540", window:GetWidth() == 1100 and window:GetHeight() == 540)
+check("minimum equals default 1100x540", tool.MIN_WIDTH == 1100 and tool.MIN_HEIGHT == 540)
+check(
+	"legacy_saved_size_clamps_to_1100x540: tool constants",
+	tool.WIDTH == 1100 and tool.MIN_WIDTH == 1100 and tool.HEIGHT == 540 and tool.MIN_HEIGHT == 540
+)
 do
 	local save = { w = 780, h = 520 }
-	local probe = ns.UIStyle.CreateWindow("HoardmarkProbeMin", 940, 540, "Probe", save, nil, {
+	local probe = ns.UIStyle.CreateWindow("HoardmarkProbeMin", 1100, 540, "Probe", save, nil, {
 		columns = true,
 		leftWidth = 164,
-		minWidth = 940,
+		minWidth = 1100,
 		minHeight = 540,
 		rightWidth = 0,
 		bareMiddle = true,
 	})
-	check("saved 780x520 opens clamped at 940x540", probe:GetWidth() == 940 and probe:GetHeight() == 540)
+	check(
+		"legacy_saved_size_clamps_to_1100x540: saved 780x520 opens clamped at 1100x540",
+		probe:GetWidth() == 1100 and probe:GetHeight() == 540
+	)
+	local legacy = ns.UIStyle.CreateWindow("HoardmarkProbeLegacy", 1100, 540, "Probe", { w = 940, h = 540 }, nil, {
+		columns = true,
+		leftWidth = 164,
+		minWidth = 1100,
+		minHeight = 540,
+		rightWidth = 0,
+		bareMiddle = true,
+	})
+	check(
+		"legacy_saved_size_clamps_to_1100x540: saved 940x540 opens clamped at 1100x540",
+		legacy:GetWidth() == 1100 and legacy:GetHeight() == 540
+	)
 end
 check(
 	"FlareUI Heavy Bronze shell, close, and resize present",
@@ -63,7 +82,10 @@ check(
 tool.select("standings")
 check("select switches to standings", tool.active == "standings" and window.pages.standings:IsShown())
 tool.select("create")
-check("creation header names the timer", window.header.text == "Vote Creation - 60s roll timer")
+check(
+	"creation_header_names_timer: creation header names the timer",
+	window.header.text == "Vote Creation - 60s roll timer"
+)
 tool.select("standings")
 check("other headers", window.header.text == "IP Standings")
 
@@ -73,7 +95,7 @@ local box = {
 		return "EditBox"
 	end,
 }
-check("typing blocks cycling", tool.shouldCycle(box) == false)
+check("typing_suspends_controller_capture: typing blocks cycling", tool.shouldCycle(box) == false)
 check("no focus allows cycling", tool.shouldCycle(nil) == true and tool.shouldCycle({
 	GetObjectType = function()
 		return "Frame"
@@ -115,7 +137,7 @@ ns.recoveryPrompt.show()
 S.lootMethod = { 2, 1, nil }
 ns.tool.onRoleChange()
 check(
-	"role loss closes recovery prompt, cancels pending confirm, and hides right inspector pane",
+	"role_loss_exits_privileged_subpages: role loss closes recovery prompt, cancels pending confirm, and hides right inspector pane",
 	not ns.recoveryPrompt.window:IsShown()
 		and ns.standingsConfirm.pending == nil
 		and tool.active == "standings"
@@ -127,10 +149,78 @@ tool.select("create")
 check("privileged tabs redirect to standings", tool.active == "standings")
 S.lootMethod = { 2, 0, nil }
 
+-- Inspector Raider Profile: full details for the selected raider, hidden while
+-- inline IP confirmation is active and restored on cancel; no-data wording
+-- matches the row states.
+ns.profile = {
+	entries = {
+		["Alice-Realm"] = {
+			specName = "Protection",
+			secondSpec = "Fury",
+			professions = { Blacksmithing = 300, Engineering = 285 },
+			source = "profile",
+		},
+	},
+}
+ns.ilvl.entries["Alice-Realm"] = { cur = 64.25, max = 66.10 }
+ns.standingsView.select("Alice-Realm")
+do
+	local insp = ns.standingsInspector
+	check("inspector profile block exists", insp.profileHeader ~= nil and insp.profileSpec ~= nil)
+	check(
+		"inspector Raider Profile shows full spec and professions",
+		insp.profileSpec.text == "Spec: Protection (Dual: Fury)"
+			and insp.profileProfs.text == "Professions: Blacksmithing 300, Engineering 285"
+	)
+	check(
+		"inspector Raider Profile shows iLvl",
+		(insp.profileIlvl.text or ""):find("iLvl 64.25 / 66.10", 1, true) ~= nil
+	)
+	local _, hrel, _, _, hy = insp.profileHeader:GetPoint(1)
+	local _, irel, _, _, iy = insp.profileIlvl:GetPoint(1)
+	check(
+		"inspector Raider Profile sits inside idleWrap at the designed offsets",
+		hrel == insp.idleWrap and hy == -176 and irel == insp.idleWrap and iy == -242
+	)
+	local idleH = insp.idleWrap:GetHeight()
+	check(
+		"inspector Raider Profile leaves at least 72u spare in idleWrap",
+		not idleH or idleH <= 258 or idleH - 258 >= 72
+	)
+	check(
+		"inspector profile block exposes pane dot-paths",
+		ns.standingsView.page.rightPane.profileSpec == insp.profileSpec
+	)
+	ns.standingsInspector.arm({ kind = "adjust", target = "Alice-Realm", delta = 1 })
+	-- The block lives inside idleWrap, so idleWrap visibility is the toggle:
+	-- children inherit it on the client.
+	check(
+		"inspector Raider Profile hides while inline confirmation is active",
+		ns.standingsConfirm.pending ~= nil and insp.idleWrap:IsShown() == false
+	)
+	ns.standingsInspector.abort(true)
+	check(
+		"inspector Raider Profile restores on cancel",
+		ns.standingsConfirm.pending == nil
+			and insp.idleWrap:IsShown() == true
+			and insp.profileSpec.text == "Spec: Protection (Dual: Fury)"
+	)
+	insp.sync({
+		focused = { name = "Ghost-Realm", ip = 0, tickets = 100, ilvlState = "noaddon", outdated = false },
+		host = true,
+		canEdit = false,
+	})
+	check(
+		"inspector Raider Profile no-addon wording matches the row",
+		insp.profileSpec.text == "Spec: no reply yet" and insp.profileProfs.text == "Professions: no reply yet"
+	)
+	ns.standingsView.refresh()
+end
+
 -- Non-hosts land on standings and cannot open host modals/sub-pages.
 local peer = client(false)
 peer.tool.open()
-check("non-host lands on standings", peer.tool.active == "standings")
+check("non_host_lands_on_standings: non-host lands on standings", peer.tool.active == "standings")
 check(
 	"inspector confirmation refused for non-host",
 	select(2, peer.standingsInspector.arm({ kind = "session" })) == "only the Master Looter can change standings"

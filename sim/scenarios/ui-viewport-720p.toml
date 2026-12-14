@@ -58,6 +58,14 @@ frame = "HoardmarkTool"
 annotate = true
 backdrops = ["black", "grey", "white"]
 
+# Unannotated 2x read-back capture at the default 1100x540 over the same backdrops.
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings-1100-viewports-2x"
+zoom = 2
+backdrops = ["black", "grey", "white"]
+
 [[steps]]
 action = "click"
 client = "Host"

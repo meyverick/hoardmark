@@ -1,4 +1,4 @@
--- toolwindow.lua -- FlareUI Left-Nav 3-Column Heavy Bronze HoardmarkTool window (940x540 min):
+-- toolwindow.lua -- FlareUI Left-Nav 3-Column Heavy Bronze HoardmarkTool window (1100x540 min):
 -- circular header logo, grouped RingIcon nav rail (Loot [host-only], Ledger, System), bare
 -- middle workspace hosting split or single dark bronze panes, and PadNav spatial navigation.
 
@@ -6,9 +6,9 @@ local ns = _G.Hoardmark
 local UIStyle = ns.UIStyle
 
 local tool = {
-	WIDTH = 940,
+	WIDTH = 1100,
 	HEIGHT = 540,
-	MIN_WIDTH = 940,
+	MIN_WIDTH = 1100,
 	MIN_HEIGHT = 540,
 	LEFT_WIDTH = 164,
 	DEFAULT_POS = { point = "LEFT", x = 32, y = 0 },
@@ -293,6 +293,7 @@ ns.on("GROUP_ROSTER_UPDATE", tool.onRoleChange)
 ns.on("LEDGER_CHANGED", tool.refresh)
 ns.on("PROFILE_BOUND", tool.refresh)
 ns.on("ILVL_CHANGED", tool.refresh)
+ns.on("PROFILE_CHANGED", tool.refresh)
 ns.on("DRAW_FINISHED", tool.refresh)
 ns.on("DRAW_LOCKED", tool.refresh)
 ns.on("PLAYER_LOGIN", function()

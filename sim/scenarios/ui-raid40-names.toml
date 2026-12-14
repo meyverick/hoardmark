@@ -232,6 +232,13 @@ dy = 2000.0
 [[steps]]
 action = "snapshot"
 client = "Host"
+name = "standings-40-min-2x"
+frame = "HoardmarkTool"
+zoom = 2
+
+[[steps]]
+action = "snapshot"
+client = "Host"
 name = "standings-40-min"
 frame = "HoardmarkTool"
 annotate = true

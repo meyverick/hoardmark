@@ -167,5 +167,12 @@ action = "snapshot"
 client = "Host"
 name = "recovery-prompt"
 
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "recovery-hides-tool"
+frame = "HoardmarkTool"
+zoom = 2
 [lint]
 allow_file = "lint-allow.toml"

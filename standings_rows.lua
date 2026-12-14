@@ -13,18 +13,207 @@ local rows = {
 	-- Per-column starting direction: Raider ascending, the numbers descending (Tickets first by default).
 	START_DIR = { name = "asc", ip = "desc", tickets = "desc", ilvlCur = "desc", ilvlMax = "desc" },
 	DEFAULT_SORT = { key = "tickets", dir = "desc" },
-	-- One column table for cells and headers (D7): Tickets 50 wide at 10 from the
-	-- right, IP 44 at 68, iLvl 80 at 120; the name starts 32 from the left and the
-	-- numbers reserve 208, so the name region is the row width minus 240.
+	-- One column table for cells and headers (D5 Option B): every column sits 8u
+	-- clear of its neighbour -- Tickets 50 wide at 10 from the right, IP 44 at 68,
+	-- iLvl 80 at 120, Profs 88 at 208, Specs 100 at 304; the name starts 32 from
+	-- the left and the columns together reserve 412, so at the 1100x540 host split
+	-- (row width 553) the name room is 109u, ending 8u before the Specs column.
 	NAME_LEFT = 32,
-	NAME_RESERVE = 208,
+	NAME_RESERVE = 412,
 	COLUMNS = {
 		{ key = "tickets", label = "Tickets", width = 50, offset = 10 },
 		{ key = "ip", label = "IP", width = 44, offset = 68 },
 		{ key = "ilvl", label = "iLvl", width = 80, offset = 120 },
+		{ key = "profs", label = "Profs", width = 88, offset = 208 },
+		{ key = "specs", label = "Specs", width = 100, offset = 304 },
 	},
 }
 ns.standingsRows = rows
+
+-- Compact cell abbreviations (D5). Tied trees arrive "/"-joined ("Arms/Fury") and
+-- render "+"-joined so " / " stays unambiguous for Active / Dual; professions sort
+-- alphabetically by FULL name before abbreviating.
+rows.PROF_ABBR = {
+	Alchemy = "Alch",
+	Blacksmithing = "BS",
+	Enchanting = "Ench",
+	Engineering = "Eng",
+	Herbalism = "Herb",
+	Leatherworking = "LW",
+	Mining = "Mine",
+	Skinning = "Skin",
+	Tailoring = "Tailor",
+}
+rows.SPEC_ABBR = {
+	Protection = "Prot",
+	Retribution = "Ret",
+	["Beast Mastery"] = "BM",
+	Marksmanship = "MM",
+	Survival = "Surv",
+	Assassination = "Assa",
+	Combat = "Comb",
+	Subtlety = "Sub",
+	Discipline = "Disc",
+	Shadow = "Shad",
+	Enhancement = "Enh",
+	Restoration = "Resto",
+	Arcane = "Arc",
+	Affliction = "Affl",
+	Demonology = "Demo",
+	Destruction = "Destro",
+	Balance = "Bal",
+	["Feral Combat"] = "Feral",
+}
+
+-- Profession entries sorted by full name: { { name = ..., rank = ... }, ... }.
+function rows.sortedProfessions(profs)
+	local list = {}
+	if type(profs) ~= "table" then
+		return list
+	end
+	local names = {}
+	for name in pairs(profs) do
+		if type(name) == "string" and name ~= "" then
+			names[#names + 1] = name
+		end
+	end
+	table.sort(names)
+	for _, name in ipairs(names) do
+		list[#list + 1] = { name = name, rank = profs[name] }
+	end
+	return list
+end
+
+local function abbrevProf(name)
+	return rows.PROF_ABBR[name] or name:sub(1, 5)
+end
+
+local function abbrevSpec(value)
+	local parts = {}
+	for token in (value .. "/"):gmatch("(.-)/") do
+		parts[#parts + 1] = rows.SPEC_ABBR[token] or token
+	end
+	return table.concat(parts, "+")
+end
+
+-- Resolve the session profile entry and cell state for one row item. State mapping:
+-- host-inspected addon-less members are "inspected"; no ilvl entry AND no profile
+-- entry is "noaddon"; an ilvl entry (or a non-inspect profile entry) with profile
+-- fields still nil is "waiting"; any known field makes the entry "ok".
+function rows.profileFor(item)
+	local entry = item.profile
+	if entry == nil and ns.profile and ns.profile.entries then
+		entry = ns.profile.entries[item.name]
+	end
+	-- No preset state is honoured: entries mutate in place (an inspect-only entry
+	-- can gain a real reporter's secondSpec/professions and flip source), so the
+	-- state always derives from the entry's CURRENT source and fields.
+	if entry and entry.source == "inspect" then
+		return entry, "inspected"
+	end
+	if entry == nil then
+		if item.ilvlState == "noaddon" then
+			return nil, "noaddon"
+		end
+		if item.ilvlState == "ok" or item.ilvlState == "waiting" then
+			return nil, "waiting"
+		end
+		if ns.ilvl and ns.ilvl.entries and ns.ilvl.entries[item.name] then
+			return nil, "waiting"
+		end
+		return nil, "noaddon"
+	end
+	if entry.specName ~= nil or entry.secondSpec ~= nil or entry.professions ~= nil then
+		return entry, "ok"
+	end
+	return entry, "waiting"
+end
+
+-- Compact Specs cell text: "Prot / Fury", "Arms+Fury / Prot"; "-" for known none
+-- or no-addon, "?" while an addon-present profile is still pending.
+function rows.specsCell(entry, state)
+	local active = entry and type(entry.specName) == "string" and abbrevSpec(entry.specName) or nil
+	local dual = entry and type(entry.secondSpec) == "string" and abbrevSpec(entry.secondSpec) or nil
+	if active and dual then
+		return active .. " / " .. dual
+	end
+	if active or dual then
+		return active or dual
+	end
+	if entry and entry.specName == false then
+		return "-"
+	end
+	return state == "noaddon" and "-" or "?"
+end
+
+-- Compact Profs cell text: "BS / Eng" sorted by full profession name; "-" for a
+-- known-empty profile or no-addon, "?" while pending (host-inspected stays "?").
+function rows.profsCell(entry, state)
+	if entry and type(entry.professions) == "table" then
+		local sorted = rows.sortedProfessions(entry.professions)
+		if #sorted == 0 then
+			return "-"
+		end
+		local parts = {}
+		for _, prof in ipairs(sorted) do
+			parts[#parts + 1] = abbrevProf(prof.name)
+		end
+		return table.concat(parts, " / ")
+	end
+	return state == "noaddon" and "-" or "?"
+end
+
+-- Full un-abbreviated tooltip lines, shared by mouse hover, PadNav focus, and the
+-- Inspector Raider Profile block (one builder, one code path).
+function rows.specLine(entry, state)
+	if entry and type(entry.specName) == "string" then
+		local line = "Spec: " .. entry.specName
+		if type(entry.secondSpec) == "string" then
+			line = line .. " (Dual: " .. entry.secondSpec .. ")"
+		elseif entry.source == "inspect" then
+			line = line .. " (inspected)"
+		end
+		return line
+	end
+	if entry and entry.specName == false then
+		local line = "Spec: None"
+		if type(entry.secondSpec) == "string" then
+			line = line .. " (Dual: " .. entry.secondSpec .. ")"
+		end
+		return line
+	end
+	return state == "noaddon" and "Spec: no reply yet" or "Spec: not reported yet"
+end
+
+function rows.profsLine(entry, state)
+	if entry and type(entry.professions) == "table" then
+		local sorted = rows.sortedProfessions(entry.professions)
+		if #sorted == 0 then
+			return "Professions: None"
+		end
+		local parts = {}
+		for _, prof in ipairs(sorted) do
+			local rank = prof.rank
+			local rankText = type(rank) == "number" and string.format("%.0f", rank) or tostring(rank or 0)
+			parts[#parts + 1] = prof.name .. " " .. rankText
+		end
+		return "Professions: " .. table.concat(parts, ", ")
+	end
+	return state == "noaddon" and "Professions: no reply yet" or "Professions: not reported yet"
+end
+
+function rows.ilvlLine(item)
+	if item.ilvlState == "ok" then
+		return "iLvl "
+			.. string.format("%.2f", item.ilvlCur or 0)
+			.. " / "
+			.. string.format("%.2f", item.ilvlMax or 0)
+			.. (item.outdated and " (addon outdated)" or "")
+	elseif item.ilvlState == "waiting" then
+		return "iLvl: not reported yet"
+	end
+	return "iLvl: no reply yet"
+end
 
 -- "Meyverick-Stormrage" shows as "Meyverick"; surnamed characters keep their surname.
 function rows.displayName(full)
@@ -39,19 +228,30 @@ function rows.sessionStartText(ts)
 end
 
 -- One entry per present member (the player included); tracked-but-absent members never show.
--- Item-level state derives from the ephemeral presence map: no entry means no
--- answer ever arrived, an entry without a level means the addon is present but
--- silent, otherwise the cell renders session current over session max.
+-- Item-level state: 'ok' with a level, 'waiting' when the addon is present but silent
+-- (a version-only ilvl entry, or a reporting profile with no ilvl entry — the member
+-- answered PROFILE, so 'no addon' would be false), and 'noaddon' only when neither an
+-- ilvl entry nor a reporting-source profile entry exists. An inspect-only entry
+-- (addon-less member the host inspected) stays 'noaddon' for iLvl.
 function rows.build(present)
 	local list = {}
 	local map = ns.ilvl and ns.ilvl.entries
+	local profiles = ns.profile and ns.profile.entries
 	for _, name in ipairs(present) do
 		local row = ns.session.row(name) or { ip = ns.session.DEFAULT_IP }
 		local ip = row.ip or 0
 		local entry = map and map[name]
+		local profEntry = profiles and profiles[name] or nil
 		local cur = entry and entry.cur
-		local state = entry == nil and "noaddon" or (cur == nil and "waiting" or "ok")
-		list[#list + 1] = {
+		local state
+		if entry then
+			state = cur == nil and "waiting" or "ok"
+		elseif profEntry and profEntry.source ~= "inspect" then
+			state = "waiting"
+		else
+			state = "noaddon"
+		end
+		local item = {
 			name = name,
 			ip = ip,
 			tickets = ns.tickets and ns.tickets.weight(ip) or 100,
@@ -59,7 +259,11 @@ function rows.build(present)
 			ilvlMax = entry and entry.max,
 			ilvlState = state,
 			outdated = state == "ok" and ns.ilvl and ns.ilvl.isOutdated(name) or false,
+			profile = profEntry,
 		}
+		local _, profileState = rows.profileFor(item)
+		item.profileState = profileState
+		list[#list + 1] = item
 	end
 	return list
 end
@@ -150,6 +354,14 @@ rows.HEADER_TIPS = {
 		"Item Level",
 		"Session current over session max average item level, two decimals. The badge marks an outdated addon; version strings are never shown.",
 	},
+	specs = {
+		"Specs",
+		"Active / Dual talent specialization, abbreviated. Hover or focus a row for the full spec names.",
+	},
+	profs = {
+		"Professions",
+		"Primary professions with skill ranks, abbreviated. Hover or focus a row for the full names and ranks.",
+	},
 }
 
 -- Explicit name room for a row width (D7): never negative, so a zero room shows "...".
@@ -194,9 +406,16 @@ function rows.buildRow(row)
 	row.name:SetJustifyH("LEFT")
 	row.name:SetWordWrap(false)
 	for _, col in ipairs(rows.COLUMNS) do
-		local num = UIStyle.Text(row, "number", "RIGHT")
+		local textCol = col.key == "specs" or col.key == "profs"
+		local num = UIStyle.Text(row, textCol and "small" or "number", textCol and "CENTER" or "RIGHT")
 		num:SetWidth(col.width)
-		num:SetTextColor(UIStyle.Color(col.key == "tickets" and "titleYellow" or "text"))
+		if num.SetWordWrap then
+			num:SetWordWrap(false)
+		end
+		if num.SetMaxLines then
+			num:SetMaxLines(1)
+		end
+		num:SetTextColor(UIStyle.Color(col.key == "tickets" and "titleYellow" or textCol and "textSoft" or "text"))
 		num:SetPoint("RIGHT", row, "RIGHT", -col.offset, 0)
 		row[col.key] = num
 	end
@@ -220,6 +439,12 @@ function rows.buildRow(row)
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 			GameTooltip:SetText(rows.displayName(self.target))
 			GameTooltip:AddLine("IP " .. self.ipValue .. "  Tickets " .. self.ticketsValue)
+			if self.specLine then
+				GameTooltip:AddLine(self.specLine)
+			end
+			if self.profsLine then
+				GameTooltip:AddLine(self.profsLine)
+			end
 			if self.ilvlLine then
 				GameTooltip:AddLine(self.ilvlLine)
 			end
@@ -233,30 +458,44 @@ function rows.buildRow(row)
 	end
 end
 
-function rows.bindRow(row, item, _selectedTarget, rowWidth)
+function rows.bindRow(row, item, selectedTarget, rowWidth)
+	local UIStyle = ns.UIStyle
 	row.target, row.ipValue, row.ticketsValue = item.name, item.ip, item.tickets
+	local profEntry, profileState = rows.profileFor(item)
+	row.specLine = rows.specLine(profEntry, profileState)
+	row.profsLine = rows.profsLine(profEntry, profileState)
+	row.ilvlLine = rows.ilvlLine(item)
+	local specsKnown = profEntry ~= nil
+		and (
+			type(profEntry.specName) == "string"
+			or type(profEntry.secondSpec) == "string"
+			or profEntry.specName == false
+		)
+	local profsKnown = profEntry ~= nil and type(profEntry.professions) == "table"
+	-- Over the bronze selection band, textSoft measures 4.17:1 and dim 2.10:1 in the
+	-- Specs cell (pixel-sampled); the white 'text' token holds >= 5.88:1 there and
+	-- stays inside the fixed Bronze/Gold palette, so a selected row binds Specs/Profs
+	-- in 'text' regardless of known state. Unselected rows keep textSoft/dim.
+	local selected = selectedTarget ~= nil and item.name == selectedTarget
+	clipName(row.specs, rows.specsCell(profEntry, profileState), (row.specs.GetWidth and row.specs:GetWidth()) or 100)
+	row.specs:SetTextColor(UIStyle.Color(selected and "text" or (specsKnown and "textSoft" or "dim")))
+	clipName(row.profs, rows.profsCell(profEntry, profileState), (row.profs.GetWidth and row.profs:GetWidth()) or 88)
+	row.profs:SetTextColor(UIStyle.Color(selected and "text" or (profsKnown and "textSoft" or "dim")))
 	if item.ilvlState == "ok" then
 		row.ilvl:SetText(string.format("%.2f/%.2f", item.ilvlCur, item.ilvlMax))
 		row.waitMark:Hide()
 		row.noAddonMark:Hide()
-		row.ilvlLine = "iLvl "
-			.. string.format("%.2f", item.ilvlCur)
-			.. " / "
-			.. string.format("%.2f", item.ilvlMax)
-			.. (item.outdated and " (addon outdated)" or "")
 		row.ilvlHint = nil
 	elseif item.ilvlState == "waiting" then
 		row.ilvl:SetText("")
 		row.waitMark:Show()
 		row.noAddonMark:Hide()
-		row.ilvlLine = "iLvl: not reported yet"
 		row.ilvlHint = "Hoardmark is present but has sent no item level."
 			.. ((ns.canHost and ns.canHost()) and " Sync asks again." or "")
 	else
 		row.ilvl:SetText("")
 		row.waitMark:Hide()
 		row.noAddonMark:Show()
-		row.ilvlLine = "iLvl: no reply yet"
 		row.ilvlHint = "Hoardmark has not answered for this member. It may not be installed."
 			.. ((ns.canHost and ns.canHost()) and " Sync asks again." or "")
 	end
@@ -271,7 +510,6 @@ function rows.bindRow(row, item, _selectedTarget, rowWidth)
 	else
 		row.roleIcon:Hide()
 	end
-	local UIStyle = ns.UIStyle
 	local actualW = row.GetWidth and row:GetWidth()
 	local w = (actualW and actualW > 40) and math.min(rowWidth or actualW, actualW) or (rowWidth or 320)
 	local room = rows.nameRoom(w)

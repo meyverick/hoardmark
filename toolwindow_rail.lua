@@ -27,10 +27,10 @@ end
 local railMod = {}
 ns.toolrail = railMod
 
-function railMod.createSplitPanes(page, window, ratio)
+function railMod.createSplitPanes(page, window, ratio, minLeft)
 	return UIStyle.SplitPanes(page, window, {
 		ratio = ratio or 0.39,
-		minLeft = (ratio and ratio > 0.5) and 385 or 120,
+		minLeft = minLeft or ((ratio and ratio > 0.5) and 385 or 120),
 		gap = 8,
 		inset = 0,
 		alpha = UIStyle.DRAWN.middleBoxAlpha,
@@ -38,11 +38,11 @@ function railMod.createSplitPanes(page, window, ratio)
 	})
 end
 
-function railMod.layoutSplit(left, right, page, ratio, defaultWidth)
+function railMod.layoutSplit(left, right, page, ratio, defaultWidth, minLeft)
 	local pw = page and page:GetWidth()
-	local totalW = (pw and pw > 40) and pw or ((defaultWidth or 940) - 200)
+	local totalW = (pw and pw > 40) and pw or ((defaultWidth or 1100) - 200)
 	local gap = 8
-	local minL = (ratio and ratio > 0.5) and 385 or 220
+	local minL = minLeft or ((ratio and ratio > 0.5) and 385 or 220)
 	left:SetWidth(math.max(minL, math.floor((totalW - gap) * (ratio or 0.39))))
 	if right then
 		right:ClearAllPoints()
@@ -90,11 +90,11 @@ function railMod.attachHelpers(tool)
 	function tool.headerFor(key)
 		return HEADERS[key] or ""
 	end
-	function tool.createSplitPanes(page, window, ratio)
-		return railMod.createSplitPanes(page, window, ratio)
+	function tool.createSplitPanes(page, window, ratio, minLeft)
+		return railMod.createSplitPanes(page, window, ratio, minLeft)
 	end
-	function tool.layoutSplit(left, right, page, ratio)
-		return railMod.layoutSplit(left, right, page, ratio, tool.WIDTH)
+	function tool.layoutSplit(left, right, page, ratio, minLeft)
+		return railMod.layoutSplit(left, right, page, ratio, tool.WIDTH, minLeft)
 	end
 	function tool.alignActions(primary, secondary, gap)
 		gap = gap or UIStyle.Size("gap")

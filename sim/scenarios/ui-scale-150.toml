@@ -46,6 +46,12 @@ action = "slash"
 client = "Host"
 text = "/simloot 19019"
 
+# Restage with multiple long-named drops for the roll-list traceability capture.
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019 18803 17182"
+
 [[steps]]
 action = "advance"
 seconds = 1.0
@@ -68,6 +74,23 @@ zoom = 2
 annotate = false
 backdrops = ["black", "white"]
 
+# Exact-name traceability: human-vision:create-150pct-note-gap.png (same state).
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "create-150pct-note-gap"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+
+# Exact-name traceability: human-vision:create-roll-list-2x.png at 150% (same state
+# as scale150-create-list, unannotated without backdrops).
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "create-roll-list-2x"
+frame = "HoardmarkTool.create.leftPane"
+zoom = 2
+
 [[steps]]
 action = "click"
 client = "Host"
@@ -85,6 +108,14 @@ frame = "HoardmarkTool.config.rightPane"
 zoom = 2
 annotate = false
 
+# Exact-name traceability: human-vision:config-search-2x.png at 150% (search left pane).
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "config-search-2x"
+frame = "HoardmarkTool.config.leftPane"
+zoom = 2
+
 [[steps]]
 action = "click"
 client = "Host"
@@ -99,6 +130,15 @@ action = "snapshot"
 client = "Host"
 name = "scale150-standings"
 annotate = false
+
+# Unannotated 2x read-back capture at 150% scale (the inspector margin proof).
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings-1100-viewports-2x"
+zoom = 2
+annotate = false
+backdrops = ["black", "grey", "white"]
 
 [lint]
 allow_file = "lint-allow.toml"

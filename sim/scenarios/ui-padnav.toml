@@ -59,6 +59,66 @@ client = "Host"
 name = "padnav-tool-standings"
 annotate = true
 
+# Gamepad half of standings-padnav-and-mkb-dormancy: initial focus sits on Verify with
+# the gold ring and the top-left glyph hints bar (absent in the MKB standings-ilvl run).
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings-padnav-and-mkb-dormancy"
+frame = "HoardmarkTool"
+zoom = 2
+
+# PadNav controls: right from Verify lands on Sync; PAD1 pulls (REQILVL + REQPROFILE
+# in events.json). Down from Sync lands on the Specs header with its explanation tip.
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "single-padnav-hints"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "padnav-reaches-all-actions"
+frame = "HoardmarkTool"
+zoom = 2
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDRIGHT"
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PAD1"
+
+[[steps]]
+action = "advance"
+seconds = 2.0
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings-padnav-controls"
+frame = "HoardmarkTool"
+zoom = 2
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDDOWN"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings-padnav-header-tip"
+frame = "HoardmarkTool"
+zoom = 2
+
 # Arm Standings inline confirm and cancel cleanly via PAD2 without closing HoardmarkTool.
 [[steps]]
 action = "click"

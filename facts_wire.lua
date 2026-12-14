@@ -122,6 +122,10 @@ local function decodeProfs(text)
 	return result, true
 end
 
+-- PROFILE reuses these tri-state codecs verbatim (D2).
+wire.encodeSpec, wire.decodeSpec = encodeSpec, decodeSpec
+wire.encodeProfs, wire.decodeProfs = encodeProfs, decodeProfs
+
 local function encodeOwned(value)
 	if value == false then
 		return "-"

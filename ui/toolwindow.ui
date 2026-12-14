@@ -1,11 +1,11 @@
-<Frame id="HoardmarkTool" width="940" height="540" template="dialog" layout="column" padding="14" gap="8" frame-strata="DIALOG">
-  <Frame id="titleStrip" height="46" width="912" layout="row" justify="space-between" align="center">
+<Frame id="HoardmarkTool" width="1100" height="540" template="dialog" layout="column" padding="14" gap="8" frame-strata="DIALOG">
+  <Frame id="titleStrip" height="46" width="1072" layout="row" justify="space-between" align="center">
     <Frame id="logoSlot" width="44" height="44" template="plain" />
     <FontString id="title" text="Hoardmark" font-size="16" text-align="left" width="160" height="24" />
-    <FontString id="subtitle" text="Vote Creation - 60s roll timer" font-size="11" text-align="left" width="600" height="18" />
+    <FontString id="subtitle" text="Vote Creation - 60s roll timer" font-size="11" text-align="left" width="760" height="18" />
     <Button id="close" width="28" height="28" template="close" />
   </Frame>
-  <Frame id="body" height="458" width="912" layout="row" gap="8">
+  <Frame id="body" height="458" width="1072" layout="row" gap="8">
     <Frame id="leftBox" width="164" height="458" template="inset" layout="column" padding="6" gap="4">
       <FontString id="grpLoot" text="Loot" font-size="11" text-align="left" width="152" height="18" />
       <Button id="navCreate" text="Create" width="152" height="28" template="button" />
@@ -16,44 +16,44 @@
       <FontString id="grpSystem" text="System" font-size="11" text-align="left" width="152" height="18" />
       <Button id="navSettings" text="Settings" width="152" height="28" template="button" />
     </Frame>
-    <Frame id="middle" width="740" height="458" layout="row" gap="8">
-      <Frame id="leftPane" width="286" height="458" template="inset" layout="column" padding="10" gap="6">
-        <FontString id="leftHeader" text="Roll List (3)" font-size="12" text-align="left" width="266" height="20" />
-        <Frame id="queueList" width="266" height="372" layout="column" gap="4">
-          <Button id="row1" width="266" height="26" template="button" layout="row" justify="space-between" align="center">
-            <FontString id="rowText" text="1. T2 Chestplate" font-size="11" text-align="left" width="200" height="18" />
+    <Frame id="middle" width="900" height="458" layout="row" gap="8">
+      <Frame id="leftPane" width="340" height="458" template="inset" layout="column" padding="10" gap="6">
+        <FontString id="leftHeader" text="Roll List (3)" font-size="12" text-align="left" width="320" height="20" />
+        <Frame id="queueList" width="320" height="372" layout="column" gap="4">
+          <Button id="row1" width="320" height="26" template="button" layout="row" justify="space-between" align="center">
+            <FontString id="rowText" text="1. T2 Chestplate" font-size="11" text-align="left" width="254" height="18" />
             <Button id="remove" text="x" width="26" height="22" template="button" />
           </Button>
-          <Button id="row2" width="266" height="26" template="button" layout="row" justify="space-between" align="center">
-            <FontString id="rowText" text="2. Ashkandi" font-size="11" text-align="left" width="200" height="18" />
+          <Button id="row2" width="320" height="26" template="button" layout="row" justify="space-between" align="center">
+            <FontString id="rowText" text="2. Ashkandi" font-size="11" text-align="left" width="254" height="18" />
             <Button id="remove" text="x" width="26" height="22" template="button" />
           </Button>
-          <Button id="row3" width="266" height="26" template="button" layout="row" justify="space-between" align="center">
-            <FontString id="rowText" text="3. Enchanting Formula" font-size="11" text-align="left" width="200" height="18" />
+          <Button id="row3" width="320" height="26" template="button" layout="row" justify="space-between" align="center">
+            <FontString id="rowText" text="3. Enchanting Formula" font-size="11" text-align="left" width="254" height="18" />
             <Button id="remove" text="x" width="26" height="22" template="button" />
           </Button>
         </Frame>
-        <Frame id="toolbar" width="266" height="22" layout="row" gap="6">
+        <Frame id="toolbar" width="320" height="22" layout="row" gap="6">
           <Button id="btnAdd" text="Add" width="52" height="22" template="button" />
           <Button id="btnUp" text="Up" width="40" height="22" template="button" />
           <Button id="btnDown" text="Down" width="56" height="22" template="button" />
           <Button id="btnClear" text="Clear" width="60" height="22" template="button" />
         </Frame>
       </Frame>
-      <Frame id="rightPane" width="446" height="458" template="inset" layout="column" padding="10" gap="6">
-        <Frame id="itemHeader" width="426" height="48" layout="row" gap="8" align="center">
+      <Frame id="rightPane" width="552" height="458" template="inset" layout="column" padding="10" gap="6">
+        <Frame id="itemHeader" width="532" height="48" layout="row" gap="8" align="center">
           <Frame id="itemSocket" width="32" height="32" template="inset" />
-          <Frame id="itemTexts" width="378" height="40" layout="column" gap="2">
-            <FontString id="itemName" text="Thunderfury, Blessed Blade of the Windseeker" font-size="12" text-align="left" width="378" height="20" />
+          <Frame id="itemTexts" width="492" height="40" layout="column" gap="2">
+            <FontString id="itemName" text="Thunderfury, Blessed Blade of the Windseeker" font-size="12" text-align="left" width="492" height="20" />
             <FontString id="itemBadge" text="Default" font-size="11" text-align="left" width="120" height="18" />
           </Frame>
         </Frame>
-        <FontString id="specLabel" text="Class:Spec" font-size="11" text-align="left" width="426" height="16" />
-        <Frame id="specChips" width="426" height="84" template="plain" />
-        <FontString id="profLabel" text="Professions" font-size="11" text-align="left" width="426" height="16" />
-        <Frame id="profChips" width="426" height="84" template="plain" />
-        <Frame id="noteField" width="426" height="24" template="plain" />
-        <Frame id="actionRow" width="426" height="24" layout="row" justify="end" gap="6">
+        <FontString id="specLabel" text="Class:Spec" font-size="11" text-align="left" width="532" height="16" />
+        <Frame id="specChips" width="532" height="84" template="plain" />
+        <FontString id="profLabel" text="Professions" font-size="11" text-align="left" width="532" height="16" />
+        <Frame id="profChips" width="532" height="84" template="plain" />
+        <Frame id="noteField" width="532" height="24" template="plain" />
+        <Frame id="actionRow" width="532" height="24" layout="row" justify="end" gap="6">
           <Button id="btnStop" text="Stop" width="64" height="22" template="button" />
           <Button id="btnValidate" text="Validate &amp; Roll (3)" width="200" height="22" template="button" />
         </Frame>

@@ -54,6 +54,7 @@ function draw.open(fields)
 		remaining = fields.remaining or fields.duration or draw.DURATION,
 		tally = {},
 		facts = {},
+		reinspected = {}, -- voters already granted their one bounded re-inspect on this draw
 		record = fields.record,
 		order = 0,
 		host = fields.host == true,
@@ -370,6 +371,9 @@ ticker:SetScript("OnUpdate", function(_, elapsed)
 	-- Fact retries run even while the vote strip stays hidden.
 	if ns.filterRetry then
 		ns.filterRetry.step(elapsed)
+	end
+	if ns.profile and ns.profile.tick then
+		ns.profile.tick(elapsed)
 	end
 	if ns.inspect then
 		ns.inspect.tick(elapsed)

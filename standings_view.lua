@@ -22,7 +22,9 @@ local function listWidth()
 		return 320
 	end
 	local w = page.list:GetWidth()
-	return (w and w > 40) and (w - 16 - 8) or (ns.canHost() and 340 or 680)
+	-- Fallback row width at the 1100x540 host minimum (left pane 593 - wrap insets
+	-- 16 - scrollbar/pad 24 = 553) and the full-width peer pane (900 - 40 = 860).
+	return (w and w > 40) and (w - 16 - 8) or (ns.canHost() and 553 or 860)
 end
 
 function view.select(target)
@@ -85,7 +87,7 @@ function view.layout()
 	page.list:SetPoint("TOPLEFT", wrap, "TOPLEFT", 0, (host and -52 or -36) - rowH)
 	page.list:SetPoint("BOTTOMRIGHT", wrap, "BOTTOMRIGHT", 0, 0)
 	if host then
-		ns.tool.layoutSplit(page.leftPane, page.rightPane, page, 0.56)
+		ns.tool.layoutSplit(page.leftPane, page.rightPane, page, 0.665, 590)
 		ns.standingsInspector.layout()
 	else
 		page.leftPane:ClearAllPoints()
@@ -97,7 +99,7 @@ end
 function view.build(page)
 	view.page = page
 	local rowH = UIStyle.Size("target")
-	local left, right = ns.tool.createSplitPanes(page, ns.tool.window, 0.56)
+	local left, right = ns.tool.createSplitPanes(page, ns.tool.window, 0.665, 590)
 	page.leftPane, page.rightPane = left, right
 	local wrap = CreateFrame("Frame", nil, left)
 	page.tableWrap = wrap

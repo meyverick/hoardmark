@@ -1,0 +1,913 @@
+# Spec-swap inspect freshness (spec-refresh behaviours a-d):
+#   wow-ui-sim run sim/scenarios/spec-swap-refresh.toml --addon sim/SimShim --out <dir> --fail-on-error --fail-on-lint warning
+# The host inspect sweep caches Bob as Fury during the handshake (180s TTL). Then:
+#   A honest swap: Bob flips to Protection after START on a Protection draw; his Need
+#     declare contradicts the stale cache, is held for one bounded re-inspect, and is
+#     acked VERIFIED (events.json).
+#   B forged DECLARE: a Need DECLARE claiming Arms (real active: Protection) is held
+#     once, re-inspected, and rejected naming the spec contradiction.
+#   C forged PROFILE + DECLARE: a forged PROFILE claiming Arms invalidates the cache;
+#     the re-inspect lands on Protection, and the forged Arms DECLARE is rejected after
+#     exactly one further re-inspect.
+#   D hold expiry: Bob (cached in range) flips spec, set_inspect_range takes him out
+#     before his Need declare can be re-inspected; the claim is held, a repeat DECLARE
+#     during the hold does not extend it, and at the 4.0s deadline it is accepted
+#     UNVERIFIED and the draw seals.
+#   E out of range: Cat (inspect_range=false, never cached) flips to Arms and declares
+#     Greed with a real click; accepted unverified with no hold and no deadlock.
+#   F post-declare freeze: Bob declares Need, then flips spec; no further FACTS leave his
+#     client for the in-flight draw (seal uses the frozen facts) while his session PROFILE
+#     updates Standings Specs for the next view.
+format_version = 1
+seed = 20261214
+start_epoch = 1794918600
+resolution = [1920, 1080]
+
+[class_specs]
+WARRIOR = ["Arms", "Fury", "Protection"]
+
+[group]
+kind = "raid"
+leader = "Host"
+loot_method = "master"
+master_looter = "Host"
+
+[[clients]]
+name = "Host"
+class = "WARRIOR"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+spec = "Fury"
+second_spec = "Protection"
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients]]
+name = "Bob"
+class = "WARRIOR"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+spec = "Fury"
+second_spec = "Protection"
+professions = [{ name = "Mining", skill = 200, max = 300 }]
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients]]
+name = "Cat"
+class = "WARRIOR"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+spec = "Protection"
+second_spec = "Arms"
+unusable_items = [19019]
+inspect_range = false
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+# Handshake + host inspect sweep: Bob is cached as Fury well inside the 180s TTL.
+[[steps]]
+action = "advance"
+seconds = 6.0
+
+# Draw A (honest swap): fresh tags, Warrior chip on (All), narrow to Protection.
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.create"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specs.Warrior"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specDrop"
+
+[[steps]]
+action = "advance"
+seconds = 0.4
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "UIParent/Button[text=Protection]"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specDrop"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "swap-a-tagged"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.validate"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+# Bob flips Fury -> Protection after START, then declares Need.
+[[steps]]
+action = "swap_spec"
+client = "Bob"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Bob"
+path = "HoardmarkVoteCard.content.need"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "swap-a-pending"
+frame = "HoardmarkVoteCard"
+zoom = 2
+
+[[steps]]
+action = "advance"
+seconds = 5.0
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "swap-a-verified"
+frame = "HoardmarkVoteCard"
+zoom = 2
+
+[[steps]]
+action = "click"
+client = "Cat"
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "advance"
+seconds = 0.05
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "swap-a-sealed"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "advance"
+seconds = 1.95
+
+# Draw B (forged DECLARE): retag Warrior from Protection to Arms.
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.create"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specs.Warrior"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specs.Warrior"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specDrop"
+
+[[steps]]
+action = "advance"
+seconds = 0.4
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "UIParent/Button[text=Arms]"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specDrop"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "swap-b-tagged"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.validate"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+[[steps]]
+action = "addon_message"
+client = "Bob"
+prefix = "Hoardmark"
+text = "HDM1|DECLARE|1:2|N|WARRIOR|Arms|60|?|?|?|1|-|?|Fury"
+channel = "WHISPER"
+target = "Host"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "swap-b-pending"
+zoom = 2
+
+[[steps]]
+action = "advance"
+seconds = 5.0
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "swap-b-rejected"
+zoom = 2
+
+[[steps]]
+action = "click"
+client = "Bob"
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Cat"
+path = "HoardmarkVoteCard.content.greed"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "advance"
+seconds = 0.05
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "swap-b-sealed"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+
+# Space before the next claim-driven invalidation (engine cooldown ~10s).
+[[steps]]
+action = "advance"
+seconds = 10.0
+
+# Draw C (forged PROFILE then DECLARE): tags persist (Arms) from Draw B.
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.create"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "swap-c-tagged"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.validate"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+[[steps]]
+action = "addon_message"
+client = "Bob"
+prefix = "Hoardmark"
+text = "HDM1|PROFILE|Arms|Fury|Mining:200"
+channel = "RAID"
+
+[[steps]]
+action = "advance"
+seconds = 3.0
+
+[[steps]]
+action = "addon_message"
+client = "Bob"
+prefix = "Hoardmark"
+text = "HDM1|DECLARE|1:3|N|WARRIOR|Arms|60|?|?|?|1|-|?|Fury"
+channel = "WHISPER"
+target = "Host"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "swap-c-pending"
+zoom = 2
+
+[[steps]]
+action = "advance"
+seconds = 5.0
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "swap-c-rejected"
+zoom = 2
+
+[[steps]]
+action = "click"
+client = "Bob"
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Cat"
+path = "HoardmarkVoteCard.content.greed"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "advance"
+seconds = 0.05
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "swap-c-sealed"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "advance"
+seconds = 1.95
+
+# Draw D (hold expiry): retag to Fury. Bob is cached in range as Protection; he flips to
+# Fury and goes out of inspect range (set_inspect_range, delivery-time evaluated) before
+# his Need declare on the Fury draw. The contradicting claim is held; no re-inspect can
+# land, so after the 4.0s REINSPECT_HOLD it is accepted UNVERIFIED and the draw seals.
+# A repeat DECLARE during the hold must not extend the deadline.
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.create"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specs.Warrior"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specs.Warrior"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specDrop"
+
+[[steps]]
+action = "advance"
+seconds = 0.4
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "UIParent/Button[text=Fury]"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specDrop"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "swap-d-tagged"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.validate"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+[[steps]]
+action = "swap_spec"
+client = "Bob"
+
+[[steps]]
+action = "set_inspect_range"
+client = "Bob"
+in_range = false
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Bob"
+path = "HoardmarkVoteCard.content.need"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "swap-d-hold"
+frame = "HoardmarkVoteCard"
+zoom = 2
+
+[[steps]]
+action = "advance"
+seconds = 1.5
+
+# Repeat DECLARE during the hold: the original deadline must not move.
+[[steps]]
+action = "addon_message"
+client = "Bob"
+prefix = "Hoardmark"
+text = "HDM1|DECLARE|1:4|N|WARRIOR|Fury|60|Mining:200|?|?|1|-|?|Protection"
+channel = "WHISPER"
+target = "Host"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "swap-d-hold2"
+frame = "HoardmarkVoteCard"
+zoom = 2
+
+[[steps]]
+action = "advance"
+seconds = 2.5
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "swap-d-unverified"
+frame = "HoardmarkVoteCard"
+zoom = 2
+
+[[steps]]
+action = "set_inspect_range"
+client = "Bob"
+in_range = true
+
+[[steps]]
+action = "click"
+client = "Cat"
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "advance"
+seconds = 0.05
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "swap-d-sealed"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "advance"
+seconds = 1.95
+# Draw E (out of inspect range): Cat flips Protection -> Arms and declares Greed on an Arms
+# draw with a real click. She was never inspectable (inspect_range = false), so there is
+# no cached reading to contradict: accepted unverified, no hold, no deadlock.
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.create"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specs.Warrior"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specs.Warrior"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specDrop"
+
+[[steps]]
+action = "advance"
+seconds = 0.4
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "UIParent/Button[text=Arms]"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specDrop"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "swap-e-tagged"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "swap_spec"
+client = "Cat"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.validate"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+[[steps]]
+action = "click"
+client = "Cat"
+path = "HoardmarkVoteCard.content.greed"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Cat"
+name = "swap-e-unverified"
+frame = "HoardmarkVoteCard"
+zoom = 2
+
+[[steps]]
+action = "click"
+client = "Bob"
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "advance"
+seconds = 0.05
+
+[[steps]]
+action = "snapshot"
+client = "Cat"
+name = "swap-e-sealed"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "advance"
+seconds = 1.95
+# Draw F (post-declare freeze): retag to Fury. Bob declares Need on his active spec, then
+# flips to Protection; the in-flight draw keeps his frozen Need, Standings moves on.
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.create"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specs.Warrior"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specs.Warrior"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specDrop"
+
+[[steps]]
+action = "advance"
+seconds = 0.4
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "UIParent/Button[text=Fury]"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specDrop"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "swap-f-tagged"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+annotate = true
+
+# Bob is Fury-active after Draw D's flip, so the Fury draw opens Need as-is.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.validate"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+[[steps]]
+action = "click"
+client = "Bob"
+path = "HoardmarkVoteCard.content.need"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "swap_spec"
+client = "Bob"
+
+[[steps]]
+action = "advance"
+seconds = 2.0
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "swap-f-card"
+frame = "HoardmarkVoteCard"
+zoom = 2
+
+[[steps]]
+action = "click"
+client = "Cat"
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "advance"
+seconds = 0.05
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "swap-f-sealed"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.standings"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "swap-f-standings"
+frame = "HoardmarkTool"
+zoom = 2
+
+[lint]
+allow_file = "lint-allow.toml"

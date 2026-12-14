@@ -33,7 +33,8 @@ check("sort column chains off Sync", relCol == page.syncBtn and xCol == 6)
 local _, relDir, _, xDir = point(page.sortDirDrop)
 check("sort direction chains off the column", relDir == page.sortColDrop and xDir == 6)
 local right = 60 + 6 + 52 + 6 + 112 + 6 + 108
-check("toolbar fits the model wrap", right == 350 and right <= 365)
+-- Host-minimum left pane is 593u wide (1100x540, 0.665 split); its wrap is 577u.
+check("toolbar fits the host-minimum wrap", right == 350 and right <= 577)
 local _, _, _, hx = page.header:GetPoint(1)
 check("toolbar left equals header left", hx == 0 and x == hx)
 -- Host keeps the old top stack: status below the full toolbar row, header at -50.
@@ -45,7 +46,7 @@ local _, _, _, hlx, hly = page.list:GetPoint(1)
 check("host list keeps its offset", hlx == 0 and hly == -(52 + 22))
 
 -- A grown window keeps the chain: the resize reflow re-anchors the same row.
-ns.tool.window:SetSize(900, 600)
+ns.tool.window:SetSize(1200, 600)
 ns.standingsView.onResize()
 local gpt, grel, _, gx = point(page.verifyBtn)
 check("grown window keeps Verify at the header's left", gpt == "TOPLEFT" and grel == wrap and gx == 0)
@@ -85,5 +86,42 @@ local _, _, _, hhx, hhy = ppage.header:GetPoint(1)
 check("header sits below the shared row", hhx == 0 and hhy == -34)
 local _, _, _, plx, ply = ppage.list:GetPoint(1)
 check("peer list sits below the header", plx == 0 and ply == -(36 + 22))
+
+-- Combat blocks both pulls: no requestSync/requestVerify transmission, refusal named.
+-- (The Sync handler also gains profile.requestSync wiring from the engine worker;
+-- combat must block whichever pulls the handler issues.)
+do
+	local syncCalls, verifyCalls = 0, 0
+	local origSync, origVerify = ns.ilvl.requestSync, ns.ilvl.requestVerify
+	ns.ilvl.requestSync = function()
+		syncCalls = syncCalls + 1
+		return true
+	end
+	ns.ilvl.requestVerify = function()
+		verifyCalls = verifyCalls + 1
+		return true
+	end
+	S.combat = true
+	-- Combat muting disables the plates; re-enable so the activation attempt
+	-- reaches the handler, whose own Locked() guard must refuse it.
+	page.syncBtn:SetEnabled(true)
+	page.verifyBtn:SetEnabled(true)
+	local chatBefore = #S.chat
+	page.syncBtn:Click()
+	page.verifyBtn:Click()
+	S.combat = false
+	local refusal = false
+	for i = chatBefore + 1, #S.chat do
+		if S.chat[i]:find("not available in combat", 1, true) then
+			refusal = true
+		end
+	end
+	check("combat_blocks_sync_and_verify: combat transmits no Sync or Verify pull", syncCalls == 0 and verifyCalls == 0)
+	check("combat_blocks_sync_and_verify: refusal is named", refusal)
+	page.syncBtn:Click()
+	page.verifyBtn:Click()
+	check("combat_blocks_sync_and_verify: out of combat both controls pull again", syncCalls == 1 and verifyCalls == 1)
+	ns.ilvl.requestSync, ns.ilvl.requestVerify = origSync, origVerify
+end
 
 S.realPrint("test_standings_toolbar ok")
