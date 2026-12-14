@@ -251,5 +251,30 @@ check(
 	eveRow.noAddonMark.shown == true and eveRow.waitMark.shown == false
 )
 check("reporting_profile_without_ilvl_waits: inspect-only line", eveRow.ilvlLine == "iLvl: no reply yet")
+-- The whole inspect-only row reads as no-reply: Profs dash + "no reply yet"
+-- (matching iLvl), while Specs still shows the inspected active spec.
+check(
+	"reporting_profile_without_ilvl_waits: inspect-only profs dash and no-reply line",
+	eveRow.profs.text == "-" and eveRow.profsLine == "Professions: no reply yet"
+)
+check(
+	"reporting_profile_without_ilvl_waits: inspect-only spec still inspected",
+	eveRow.specs.text == "Fury" and eveRow.specLine == "Spec: Fury (inspected)"
+)
+-- An inspect-sourced entry for a member who DID answer (ilvl ok) stays pending:
+-- their PROFILE may still arrive, so Profs keeps "?" / "not reported yet".
+ns.profile.entries["Frank-Realm"] = { specName = "Fury", source = "inspect" }
+ilvl.record("Frank-Realm", 400, "0.2.0")
+local frank = builtItem("Frank-Realm")
+check("reporting_profile_without_ilvl_waits: inspected member who answered ilvl is ok", frank.ilvlState == "ok")
+local frankRow = bind(frank)
+check(
+	"reporting_profile_without_ilvl_waits: answered inspected profs stays pending",
+	frankRow.profs.text == "?" and frankRow.profsLine == "Professions: not reported yet"
+)
+check(
+	"reporting_profile_without_ilvl_waits: answered inspected spec still inspected",
+	frankRow.specs.text == "Fury" and frankRow.specLine == "Spec: Fury (inspected)"
+)
 
 S.realPrint("test_ilvl_rows ok\n")

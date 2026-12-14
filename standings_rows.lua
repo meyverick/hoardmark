@@ -55,6 +55,7 @@ rows.SPEC_ABBR = {
 	Subtlety = "Sub",
 	Discipline = "Disc",
 	Shadow = "Shad",
+	Elemental = "Ele",
 	Enhancement = "Enh",
 	Restoration = "Resto",
 	Arcane = "Arc",
@@ -100,6 +101,12 @@ end
 -- host-inspected addon-less members are "inspected"; no ilvl entry AND no profile
 -- entry is "noaddon"; an ilvl entry (or a non-inspect profile entry) with profile
 -- fields still nil is "waiting"; any known field makes the entry "ok".
+-- The third return is the effective Profs state: an inspected member who never
+-- answered (ilvlState "noaddon") will never send professions, so Profs reads as
+-- "noaddon" ("-" / "no reply yet", matching iLvl) while Specs keeps "inspected";
+-- an inspected member who DID answer (ilvlState "waiting"/"ok") keeps "inspected"
+-- so Profs stays pending ("?" / "not reported yet"). Everywhere else it equals
+-- the second return. bindRow and the Inspector both pass it to the profs builders.
 function rows.profileFor(item)
 	local entry = item.profile
 	if entry == nil and ns.profile and ns.profile.entries then
@@ -109,24 +116,25 @@ function rows.profileFor(item)
 	-- can gain a real reporter's secondSpec/professions and flip source), so the
 	-- state always derives from the entry's CURRENT source and fields.
 	if entry and entry.source == "inspect" then
-		return entry, "inspected"
+		local profsState = item.ilvlState == "noaddon" and "noaddon" or "inspected"
+		return entry, "inspected", profsState
 	end
 	if entry == nil then
 		if item.ilvlState == "noaddon" then
-			return nil, "noaddon"
+			return nil, "noaddon", "noaddon"
 		end
 		if item.ilvlState == "ok" or item.ilvlState == "waiting" then
-			return nil, "waiting"
+			return nil, "waiting", "waiting"
 		end
 		if ns.ilvl and ns.ilvl.entries and ns.ilvl.entries[item.name] then
-			return nil, "waiting"
+			return nil, "waiting", "waiting"
 		end
-		return nil, "noaddon"
+		return nil, "noaddon", "noaddon"
 	end
 	if entry.specName ~= nil or entry.secondSpec ~= nil or entry.professions ~= nil then
-		return entry, "ok"
+		return entry, "ok", "ok"
 	end
-	return entry, "waiting"
+	return entry, "waiting", "waiting"
 end
 
 -- Compact Specs cell text: "Prot / Fury", "Arms+Fury / Prot"; "-" for known none
@@ -147,7 +155,8 @@ function rows.specsCell(entry, state)
 end
 
 -- Compact Profs cell text: "BS / Eng" sorted by full profession name; "-" for a
--- known-empty profile or no-addon, "?" while pending (host-inspected stays "?").
+-- known-empty profile or no-addon (including inspected addon-less, via the
+-- effective Profs state), "?" while pending.
 function rows.profsCell(entry, state)
 	if entry and type(entry.professions) == "table" then
 		local sorted = rows.sortedProfessions(entry.professions)
@@ -461,9 +470,9 @@ end
 function rows.bindRow(row, item, selectedTarget, rowWidth)
 	local UIStyle = ns.UIStyle
 	row.target, row.ipValue, row.ticketsValue = item.name, item.ip, item.tickets
-	local profEntry, profileState = rows.profileFor(item)
+	local profEntry, profileState, profsState = rows.profileFor(item)
 	row.specLine = rows.specLine(profEntry, profileState)
-	row.profsLine = rows.profsLine(profEntry, profileState)
+	row.profsLine = rows.profsLine(profEntry, profsState)
 	row.ilvlLine = rows.ilvlLine(item)
 	local specsKnown = profEntry ~= nil
 		and (
@@ -479,7 +488,7 @@ function rows.bindRow(row, item, selectedTarget, rowWidth)
 	local selected = selectedTarget ~= nil and item.name == selectedTarget
 	clipName(row.specs, rows.specsCell(profEntry, profileState), (row.specs.GetWidth and row.specs:GetWidth()) or 100)
 	row.specs:SetTextColor(UIStyle.Color(selected and "text" or (specsKnown and "textSoft" or "dim")))
-	clipName(row.profs, rows.profsCell(profEntry, profileState), (row.profs.GetWidth and row.profs:GetWidth()) or 88)
+	clipName(row.profs, rows.profsCell(profEntry, profsState), (row.profs.GetWidth and row.profs:GetWidth()) or 88)
 	row.profs:SetTextColor(UIStyle.Color(selected and "text" or (profsKnown and "textSoft" or "dim")))
 	if item.ilvlState == "ok" then
 		row.ilvl:SetText(string.format("%.2f/%.2f", item.ilvlCur, item.ilvlMax))

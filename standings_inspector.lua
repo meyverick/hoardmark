@@ -56,9 +56,9 @@ local function refreshProfile()
 	end
 	local row = insp.focused
 	if row then
-		local entry, state = ns.standingsRows.profileFor(row)
+		local entry, state, profsState = ns.standingsRows.profileFor(row)
 		insp.profileSpec:SetText(ns.standingsRows.specLine(entry, state))
-		insp.profileProfs:SetText(ns.standingsRows.profsLine(entry, state))
+		insp.profileProfs:SetText(ns.standingsRows.profsLine(entry, profsState))
 		insp.profileIlvl:SetText(ns.standingsRows.ilvlLine(row))
 	else
 		insp.profileSpec:SetText("Spec: not reported yet")

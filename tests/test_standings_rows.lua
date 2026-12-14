@@ -245,6 +245,49 @@ check(
 	"specs_and_profs_compact_formatting: Destro / Demo",
 	rows.specsCell({ specName = "Destruction", secondSpec = "Demonology", source = "profile" }, "ok") == "Destro / Demo"
 )
+-- Every Forever tree renders its D5 abbreviation: Arms/Fury/Holy/Fire/Frost stay
+-- full by design, the other 19 unique trees abbreviate. Iterating all 27 class
+-- entries pins a future omission (Elemental was missing: "Elemental / Resto").
+local SPEC_ABBR_EXPECTED = {
+	Arms = "Arms",
+	Fury = "Fury",
+	Protection = "Prot",
+	Holy = "Holy",
+	Retribution = "Ret",
+	["Beast Mastery"] = "BM",
+	Marksmanship = "MM",
+	Survival = "Surv",
+	Assassination = "Assa",
+	Combat = "Comb",
+	Subtlety = "Sub",
+	Discipline = "Disc",
+	Shadow = "Shad",
+	Elemental = "Ele",
+	Enhancement = "Enh",
+	Restoration = "Resto",
+	Arcane = "Arc",
+	Fire = "Fire",
+	Frost = "Frost",
+	Affliction = "Affl",
+	Demonology = "Demo",
+	Destruction = "Destro",
+	Balance = "Bal",
+	["Feral Combat"] = "Feral",
+}
+do
+	local treeCount = 0
+	for _, trees in pairs(ns.tagpanelSpecs.FOREVER_TREES) do
+		for _, tree in ipairs(trees) do
+			treeCount = treeCount + 1
+			check(
+				"specs_and_profs_compact_formatting: D5 abbreviation for " .. tree,
+				SPEC_ABBR_EXPECTED[tree] ~= nil
+					and rows.specsCell({ specName = tree, source = "profile" }, "ok") == SPEC_ABBR_EXPECTED[tree]
+			)
+		end
+	end
+	check("specs_and_profs_compact_formatting: all 27 Forever trees iterated", treeCount == 27)
+end
 local reversedProfs = { specName = "Fire", professions = { Tailoring = 300, Enchanting = 285 }, source = "profile" }
 check(
 	"specs_and_profs_compact_formatting: professions sort by full name, not abbreviation",
@@ -387,14 +430,48 @@ check(
 	silentItem.ilvlState == "noaddon"
 )
 local seenRow, seenItem = builtRow("Seen-Realm")
+-- Inspected AND never answered (ilvlState noaddon): the whole row reads as
+-- no-reply -- Profs dash + "no reply yet", matching the iLvl red X -- while
+-- Specs still shows the inspected active spec.
 check(
-	"profile_missing_waiting_and_inspected_states: host-inspected spec shows, profs unreported",
+	"profile_missing_waiting_and_inspected_states: host-inspected addon-less spec shows, profs no reply",
 	seenItem.profileState == "inspected"
 		and seenItem.ilvlState == "noaddon"
 		and seenRow.specs.text == "Fury"
-		and seenRow.profs.text == "?"
+		and seenRow.profs.text == "-"
 		and seenRow.specLine == "Spec: Fury (inspected)"
-		and seenRow.profsLine == "Professions: not reported yet"
+		and seenRow.profsLine == "Professions: no reply yet"
+)
+local _, _, seenProfsState = rows.profileFor(seenItem)
+check(
+	"profile_missing_waiting_and_inspected_states: effective profs state for inspected addon-less is noaddon",
+	seenProfsState == "noaddon"
+)
+-- Inspected source but the member DID answer something (ilvl waiting/ok): the
+-- profile may still arrive, so Profs stays pending "?" / "not reported yet".
+ns.profile.entries["SeenAnswered-Realm"] = { specName = "Fury", source = "inspect" }
+ns.ilvl.entries["SeenAnswered-Realm"] = { version = "0.3.1" }
+local seenAnsweredRow, seenAnsweredItem = builtRow("SeenAnswered-Realm")
+check(
+	"profile_missing_waiting_and_inspected_states: inspected member who answered waiting keeps profs pending",
+	seenAnsweredItem.profileState == "inspected"
+		and seenAnsweredItem.ilvlState == "waiting"
+		and seenAnsweredRow.specs.text == "Fury"
+		and seenAnsweredRow.profs.text == "?"
+		and seenAnsweredRow.specLine == "Spec: Fury (inspected)"
+		and seenAnsweredRow.profsLine == "Professions: not reported yet"
+)
+ns.profile.entries["SeenOk-Realm"] = { specName = "Arms", source = "inspect" }
+ns.ilvl.entries["SeenOk-Realm"] = { cur = 100, max = 100 }
+local seenOkRow, seenOkItem = builtRow("SeenOk-Realm")
+check(
+	"profile_missing_waiting_and_inspected_states: inspected member who answered ok keeps profs pending",
+	seenOkItem.profileState == "inspected"
+		and seenOkItem.ilvlState == "ok"
+		and seenOkRow.specs.text == "Arms"
+		and seenOkRow.profs.text == "?"
+		and seenOkRow.specLine == "Spec: Arms (inspected)"
+		and seenOkRow.profsLine == "Professions: not reported yet"
 )
 local noneRow = builtRow("None-Realm")
 check(
