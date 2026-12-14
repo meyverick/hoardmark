@@ -86,22 +86,39 @@ function facts.readTraitSpec(configID)
 		return nil
 	end
 	local spentByGroup = {}
-	for _, entry in ipairs(currency) do
-		if type(entry) == "table" then
-			local groupID = readableNumber(entry.traitNodeGroupID)
-			local infos = ns.readable(entry.currencyInfos)
-			local first = type(infos) == "table" and ns.readable(infos[1]) or nil
-			if groupID ~= nil and type(first) == "table" then
-				spentByGroup[groupID] = readableNumber(first.spent)
+	for _, rawEntry in ipairs(currency) do
+		local entry = ns.readable(rawEntry)
+		if type(entry) ~= "table" then
+			return nil
+		end
+		local groupID = readableNumber(entry.traitNodeGroupID)
+		if groupID == nil then
+			return nil
+		end
+		local infos = ns.readable(entry.currencyInfos)
+		if type(infos) ~= "table" then
+			return nil
+		end
+		local rawFirst = infos[1]
+		if rawFirst == nil then
+			spentByGroup[groupID] = 0
+		else
+			local first = ns.readable(rawFirst)
+			if type(first) ~= "table" then
+				return nil
 			end
+			local spent = readableNumber(first.spent)
+			if spent == nil then
+				return nil
+			end
+			spentByGroup[groupID] = spent
 		end
 	end
 	local maxSpent = 0
 	for _, group in ipairs(groups) do
-		local spent = spentByGroup[group.groupID]
-		if spent == nil then
-			return nil
-		end
+		-- Forever omits 0-point trees from GetGroupCurrencyInfo; a group absent above
+		-- (or returned only with empty currencyInfos, recorded as 0) has 0 spent.
+		local spent = spentByGroup[group.groupID] or 0
 		group.spent = spent
 		maxSpent = math.max(maxSpent, spent)
 	end

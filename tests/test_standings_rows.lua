@@ -313,7 +313,7 @@ check(
 check(
 	"specs_and_profs_compact_formatting: known none spells and professions",
 	rows.specsCell({ specName = false, secondSpec = false, source = "profile" }, "ok") == "-"
-		and rows.specLine({ specName = false, secondSpec = false, source = "profile" }, "ok") == "Spec: None"
+		and rows.specLine({ specName = false, secondSpec = false, source = "profile" }, "ok") == "Spec: None (Dual: None)"
 		and rows.profsLine({ professions = {}, source = "profile" }, "ok") == "Professions: None"
 )
 check(
@@ -352,6 +352,69 @@ check(
 	"specs_and_profs_compact_formatting: worst-case profs fit 88u leaf",
 	worstProfs.profs.text == "Ench / Tailor" and worstProfs.profs:GetStringWidth() <= COL.profs.width
 )
+-- Confirmed absent Dual Spec (secondSpec == false) is marked distinctly from
+-- unknown/inspected (secondSpec == nil) in both the cell and the full line.
+check(
+	"no_second_spec_marked_distinctly: Balance with confirmed no dual",
+	rows.specsCell({ specName = "Balance", secondSpec = false, source = "profile" }, "ok") == "Bal / -"
+		and rows.specLine({ specName = "Balance", secondSpec = false, source = "profile" }, "ok")
+			== "Spec: Balance (Dual: None)"
+)
+check(
+	"no_second_spec_marked_distinctly: tied trees with confirmed no dual",
+	rows.specsCell({ specName = "Arms/Fury", secondSpec = false, source = "profile" }, "ok") == "Arms+Fury / -"
+		and rows.specLine({ specName = "Arms/Fury", secondSpec = false, source = "profile" }, "ok")
+			== "Spec: Arms/Fury (Dual: None)"
+)
+check(
+	"no_second_spec_marked_distinctly: unspecialised active with dual",
+	rows.specsCell({ specName = false, secondSpec = "Restoration", source = "profile" }, "ok") == "- / Resto"
+		and rows.specLine({ specName = false, secondSpec = "Restoration", source = "profile" }, "ok")
+			== "Spec: None (Dual: Restoration)"
+)
+check(
+	"no_second_spec_marked_distinctly: unspecialised with confirmed no dual",
+	rows.specsCell({ specName = false, secondSpec = false, source = "profile" }, "ok") == "-"
+		and rows.specLine({ specName = false, secondSpec = false, source = "profile" }, "ok")
+			== "Spec: None (Dual: None)"
+)
+check(
+	"no_second_spec_marked_distinctly: inspected keeps inspected wording",
+	rows.specsCell({ specName = "Fury", source = "inspect" }, "inspected") == "Fury"
+		and rows.specLine({ specName = "Fury", source = "inspect" }, "inspected") == "Spec: Fury (inspected)"
+		and rows.specsCell({ specName = false, source = "inspect" }, "inspected") == "-"
+		and rows.specLine({ specName = false, source = "inspect" }, "inspected") == "Spec: None (inspected)"
+)
+check(
+	"no_second_spec_marked_distinctly: legacy reporting unknown dual stays bare",
+	rows.specsCell({ specName = "Arms", source = "profile" }, "ok") == "Arms"
+		and rows.specLine({ specName = "Arms", source = "profile" }, "ok") == "Spec: Arms"
+		and rows.specsCell({ specName = false, source = "profile" }, "ok") == "-"
+		and rows.specLine({ specName = false, source = "profile" }, "ok") == "Spec: None"
+)
+check(
+	"no_second_spec_marked_distinctly: no entry keeps no-addon and waiting wording",
+	rows.specsCell(nil, "noaddon") == "-"
+		and rows.specLine(nil, "noaddon") == "Spec: no reply yet"
+		and rows.specsCell(nil, "waiting") == "?"
+		and rows.specLine(nil, "waiting") == "Spec: not reported yet"
+)
+do
+	local noDualRow = leafRow({ specName = "Arms/Fury", secondSpec = false, source = "profile" })
+	check(
+		"no_second_spec_marked_distinctly: worst new string fits the 100u leaf",
+		noDualRow.specs.text == "Arms+Fury / -"
+			and noDualRow.specs:GetStringWidth() <= COL.specs.width
+			and noDualRow.specs.text:sub(-3) ~= "..."
+	)
+	local balRow = leafRow({ specName = "Balance", secondSpec = false, source = "profile" })
+	check(
+		"no_second_spec_marked_distinctly: Bal / - fits the 100u leaf",
+		balRow.specs.text == "Bal / -"
+			and balRow.specs:GetStringWidth() <= COL.specs.width
+			and balRow.specLine == "Spec: Balance (Dual: None)"
+	)
+end
 -- Pathological 3-way ties may ellipsize the CELL; the tooltip keeps the full text.
 local pathological = leafRow({
 	specName = "Arms/Fury/Protection",
@@ -476,7 +539,7 @@ check(
 local noneRow = builtRow("None-Realm")
 check(
 	"profile_missing_waiting_and_inspected_states: known none is dash, not waiting",
-	noneRow.specs.text == "-" and noneRow.profs.text == "-" and noneRow.specLine == "Spec: None"
+	noneRow.specs.text == "-" and noneRow.profs.text == "-" and noneRow.specLine == "Spec: None (Dual: None)"
 )
 
 -- Contract refinement: 'inspected' wording derives ONLY from source == 'inspect'.

@@ -137,16 +137,24 @@ function rows.profileFor(item)
 	return entry, "waiting", "waiting"
 end
 
--- Compact Specs cell text: "Prot / Fury", "Arms+Fury / Prot"; "-" for known none
--- or no-addon, "?" while an addon-present profile is still pending.
+-- Compact Specs cell text: "Prot / Fury", "Arms+Fury / Prot"; a confirmed absent
+-- Dual Spec (secondSpec == false) is "Bal / -" / "Arms+Fury / -" while an unknown
+-- Dual Spec (secondSpec == nil, inspected or legacy reporting) stays bare;
+-- "-" for known none or no-addon, "?" while an addon-present profile is pending.
 function rows.specsCell(entry, state)
 	local active = entry and type(entry.specName) == "string" and abbrevSpec(entry.specName) or nil
 	local dual = entry and type(entry.secondSpec) == "string" and abbrevSpec(entry.secondSpec) or nil
 	if active and dual then
 		return active .. " / " .. dual
 	end
-	if active or dual then
-		return active or dual
+	if active then
+		return entry.secondSpec == false and active .. " / -" or active
+	end
+	if dual then
+		if entry and entry.specName == false then
+			return "- / " .. dual
+		end
+		return dual
 	end
 	if entry and entry.specName == false then
 		return "-"
@@ -179,6 +187,8 @@ function rows.specLine(entry, state)
 		local line = "Spec: " .. entry.specName
 		if type(entry.secondSpec) == "string" then
 			line = line .. " (Dual: " .. entry.secondSpec .. ")"
+		elseif entry.secondSpec == false then
+			line = line .. " (Dual: None)"
 		elseif entry.source == "inspect" then
 			line = line .. " (inspected)"
 		end
@@ -188,6 +198,10 @@ function rows.specLine(entry, state)
 		local line = "Spec: None"
 		if type(entry.secondSpec) == "string" then
 			line = line .. " (Dual: " .. entry.secondSpec .. ")"
+		elseif entry.secondSpec == false then
+			line = line .. " (Dual: None)"
+		elseif entry.source == "inspect" then
+			line = line .. " (inspected)"
 		end
 		return line
 	end

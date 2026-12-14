@@ -114,6 +114,16 @@ action = "snapshot"
 client = "Host"
 name = "standings-synced"
 
+# Single-spec proof (sim-json:standings-single-spec-arms): Meyverick declared only
+# spec = "Arms" (one spec group; the simulator omits his 0-point trees like live
+# Forever), so his own PROFILE path resolves Arms with a confirmed absent Dual Spec
+# and the Specs cell reads `Arms / -` end to end instead of `?`.
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings-single-spec-arms"
+zoom = 2
+
 # MKB dormancy half of standings-padnav-and-mkb-dormancy: same synced state, no gamepad,
 # so no focus ring and no glyph hints bar may exist (tree --visual-facts cross-check).
 [[steps]]
@@ -151,6 +161,14 @@ seconds = 0.5
 action = "snapshot"
 client = "Host"
 name = "standings-tooltip-waiting"
+
+# Same Meyverick hover (sim-json:standings-single-spec-tooltip): the tooltip line
+# reads `Spec: Arms (Dual: None)` for the confirmed absent Dual Spec.
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings-single-spec-tooltip"
+zoom = 2
 
 # Header tips: the Specs hit frame explains Active / Dual; Profs names primary professions.
 [[steps]]

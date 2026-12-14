@@ -277,4 +277,87 @@ check(
 	frankRow.specs.text == "Fury" and frankRow.specLine == "Spec: Fury (inspected)"
 )
 
+-- Confirmed absent Dual Spec (secondSpec == false): mouse hover, PadNav focus,
+-- and the Master Looter Inspector Raider Profile all share specLine and must
+-- mark it, while host-inspected addon-less entries keep (inspected).
+ns.profile.entries["Grace-Realm"] = {
+	specName = "Balance",
+	secondSpec = false,
+	professions = {},
+	source = "profile",
+}
+ns.profile.entries["Heidi-Realm"] = {
+	specName = false,
+	secondSpec = false,
+	professions = {},
+	source = "profile",
+}
+local graceItem = builtItem("Grace-Realm")
+local graceRow = bind(graceItem)
+check(
+	"tooltip_marks_absent_dual_spec: Balance cell and line mark confirmed no dual",
+	graceRow.specs.text == "Bal / -" and graceRow.specLine == "Spec: Balance (Dual: None)"
+)
+graceRow:onHot(true)
+local graceMouseTip = table.concat(GameTooltip.lines, "|")
+check(
+	"tooltip_marks_absent_dual_spec: mouse hover shows Spec: Balance (Dual: None)",
+	graceMouseTip:find("Spec: Balance (Dual: None)", 1, true) ~= nil
+)
+graceRow:onHot(false)
+graceRow.padFocused = true
+graceRow:onHot(true)
+check(
+	"tooltip_marks_absent_dual_spec: PadNav focus shows identical Spec: Balance (Dual: None)",
+	table.concat(GameTooltip.lines, "|") == graceMouseTip
+)
+graceRow:onHot(false)
+local heidiItem = builtItem("Heidi-Realm")
+local heidiRow = bind(heidiItem)
+check(
+	"tooltip_marks_absent_dual_spec: unspecialised cell and line mark confirmed no dual",
+	heidiRow.specs.text == "-" and heidiRow.specLine == "Spec: None (Dual: None)"
+)
+heidiRow:onHot(true)
+check(
+	"tooltip_marks_absent_dual_spec: mouse hover shows Spec: None (Dual: None)",
+	table.concat(GameTooltip.lines, "|"):find("Spec: None (Dual: None)", 1, true) ~= nil
+)
+heidiRow:onHot(false)
+heidiRow.padFocused = true
+graceRow.padFocused = false
+heidiRow:onHot(true)
+check(
+	"tooltip_marks_absent_dual_spec: PadNav focus shows Spec: None (Dual: None)",
+	table.concat(GameTooltip.lines, "|"):find("Spec: None (Dual: None)", 1, true) ~= nil
+)
+heidiRow:onHot(false)
+check(
+	"tooltip_marks_absent_dual_spec: inspected addon-less keeps (inspected)",
+	eveRow.specLine == "Spec: Fury (inspected)" and eveRow.specs.text == "Fury"
+)
+do
+	local inspPane = CreateFrame("Frame")
+	inspPane:SetSize(381, 500)
+	local inspPage = {}
+	ns.standingsInspector.build(inspPane, inspPage, {})
+	local insp = ns.standingsInspector
+	local function inspectorSpec(item)
+		insp.sync({ focused = item, host = true, canEdit = true })
+		return insp.profileSpec.text
+	end
+	check(
+		"tooltip_marks_absent_dual_spec: Inspector Raider Profile shows Spec: Balance (Dual: None)",
+		inspectorSpec(graceItem) == "Spec: Balance (Dual: None)"
+	)
+	check(
+		"tooltip_marks_absent_dual_spec: Inspector Raider Profile shows Spec: None (Dual: None)",
+		inspectorSpec(heidiItem) == "Spec: None (Dual: None)"
+	)
+	check(
+		"tooltip_marks_absent_dual_spec: Inspector keeps inspected wording",
+		inspectorSpec(eve) == "Spec: Fury (inspected)"
+	)
+end
+
 S.realPrint("test_ilvl_rows ok\n")

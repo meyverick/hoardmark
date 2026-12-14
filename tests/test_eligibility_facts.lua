@@ -114,6 +114,110 @@ check(
 S.traitFixture.spent = { { 25, 25, 1 }, { 0, 0, 0 } }
 check("zero_and_tied_trees: 25/25/1 tie joins Arms/Fury", facts.read().specName == "Arms/Fury")
 
+-- Sparse Forever currency: omitted 0-point trees (and empty currencyInfos) count as 0 spent,
+-- while any sealed returned entry fails closed to unknown instead of collapsing to 0.
+S.traitFixture.spent = { { 31, 20, 0 }, { 0, 5, 46 } }
+S.traitFixture.currencyOverride = {
+	{ traitNodeGroupID = 1101, currencyInfos = { { spent = 31 } } },
+	{ traitNodeGroupID = 1102, currencyInfos = { { spent = 20 } } },
+}
+check(
+	"sparse_zero_point_trees_resolve: 31/20/0 with 2 of 3 currency entries resolves Arms",
+	facts.readTraitSpec(101) == "Arms" and facts.read().specName == "Arms"
+)
+S.traitFixture.currencyOverride = {}
+check(
+	"sparse_zero_point_trees_resolve: 0/0/0 with an empty currency table is known false",
+	facts.readTraitSpec(101) == false and facts.read().specName == false and facts.read().secondSpec == false
+)
+S.traitFixture.currencyOverride = {
+	{ traitNodeGroupID = 1101, currencyInfos = { { spent = 31 } } },
+	{ traitNodeGroupID = 1102, currencyInfos = {} },
+	{ traitNodeGroupID = 1103, currencyInfos = { { spent = 20 } } },
+}
+check(
+	"sparse_zero_point_trees_resolve: empty currencyInfos for a tree counts as 0 spent",
+	facts.readTraitSpec(101) == "Arms"
+)
+S.traitFixture.currencyOverride = { { traitNodeGroupID = 1101, currencyInfos = {} } }
+check(
+	"sparse_zero_point_trees_resolve: only empty currencyInfos resolves known false",
+	facts.readTraitSpec(101) == false
+)
+S.traitFixture.currencyOverride = nil
+local stubCurrency = C_Traits.GetGroupCurrencyInfo(101, { 1101, 1102, 1103 })
+check(
+	"sparse_zero_point_trees_resolve: stub omits the 0-point tree entry",
+	#stubCurrency == 2 and stubCurrency[1].traitNodeGroupID == 1101 and stubCurrency[2].traitNodeGroupID == 1102
+)
+check("sparse_zero_point_trees_resolve: stub-resolved 31/20/0 is Arms", facts.readTraitSpec(101) == "Arms")
+S.traitFixture.spent = { { 0, 0, 0 }, { 0, 0, 0 } }
+check(
+	"sparse_zero_point_trees_resolve: stub omits every entry for 0/0/0 known false",
+	#C_Traits.GetGroupCurrencyInfo(101, { 1101, 1102, 1103 }) == 0 and facts.readTraitSpec(101) == false
+)
+S.setTraits({
+	trees = { "Balance", "Feral Combat", "Restoration" },
+	spent = { { 31, 20, 0 } },
+	activeGroup = 1,
+	numGroups = 1,
+	initialized = true,
+	configIDs = { 201, 202 },
+})
+traitRead = facts.read()
+check(
+	"sparse_zero_point_trees_resolve: single-spec Druid active Balance with secondSpec false",
+	traitRead.specName == "Balance" and traitRead.secondSpec == false and facts.readTraitSpec(201) == "Balance"
+)
+S.traitFixture.inspect = {
+	trees = { "Balance", "Feral Combat", "Restoration" },
+	spent = { { 31, 20, 0 } },
+}
+S.inspectValid = true
+S.traitFixture.currencyOverride = {
+	{ traitNodeGroupID = 1101, currencyInfos = { { spent = 31 } } },
+	{ traitNodeGroupID = 1102, currencyInfos = { { spent = 20 } } },
+}
+check(
+	"sparse_zero_point_trees_resolve: inspect -1 with sparse currency resolves Balance",
+	facts.readTraitSpec(-1) == "Balance"
+)
+S.traitFixture.currencyOverride = {}
+check("sparse_zero_point_trees_resolve: inspected 0/0/0 is known false", facts.readTraitSpec(-1) == false)
+S.traitFixture.currencyOverride = nil
+check(
+	"sparse_zero_point_trees_resolve: inspect -1 stub-resolved 31/20/0 is Balance",
+	facts.readTraitSpec(-1) == "Balance"
+)
+S.traitFixture.inspect.spent = { { 0, 0, 0 } }
+check("sparse_zero_point_trees_resolve: stub-inspected 0/0/0 is known false", facts.readTraitSpec(-1) == false)
+S.inspectValid = false
+S.traitFixture.inspect = nil
+S.setTraits({
+	trees = { "Arms", "Fury", "Protection" },
+	spent = { { 31, 20, 0 }, { 0, 5, 46 } },
+	activeGroup = 1,
+	numGroups = 2,
+	initialized = true,
+	configIDs = { 101, 102 },
+})
+S.traitFixture.currencyOverride = { S.sealed() }
+check("sealed_trait_currency_fails_closed: sealed entry table is nil", facts.readTraitSpec(101) == nil)
+S.traitFixture.currencyOverride = { { traitNodeGroupID = S.sealed(), currencyInfos = { { spent = 31 } } } }
+check("sealed_trait_currency_fails_closed: sealed traitNodeGroupID is nil", facts.readTraitSpec(101) == nil)
+S.traitFixture.currencyOverride = { { traitNodeGroupID = 1101, currencyInfos = S.sealed() } }
+check("sealed_trait_currency_fails_closed: sealed currencyInfos is nil", facts.readTraitSpec(101) == nil)
+S.traitFixture.currencyOverride = { { traitNodeGroupID = 1101, currencyInfos = { S.sealed() } } }
+check("sealed_trait_currency_fails_closed: sealed infos[1] is nil", facts.readTraitSpec(101) == nil)
+S.traitFixture.currencyOverride = { { traitNodeGroupID = 1101, currencyInfos = { { spent = S.sealed() } } } }
+check("sealed_trait_currency_fails_closed: sealed first.spent is nil", facts.readTraitSpec(101) == nil)
+S.traitFixture.currencyOverride = {
+	{ traitNodeGroupID = 1101, currencyInfos = { { spent = 31 } } },
+	{ traitNodeGroupID = 1102, currencyInfos = { { spent = S.sealed() } } },
+}
+check("sealed_trait_currency_fails_closed: sealed spent beside a valid entry is nil", facts.readTraitSpec(101) == nil)
+S.traitFixture.currencyOverride = nil
+
 -- Uninitialized, erroring and sealed trait reads stay unknown (nil), never a guess.
 S.traitFixture.initialized = false
 traitRead = facts.read()

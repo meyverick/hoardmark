@@ -279,7 +279,10 @@ function S.setTraits(fixture)
 						treeIndex = index
 					end
 				end
-				out[#out + 1] = { traitNodeGroupID = groupID, currencyInfos = { { spent = spent[treeIndex] or 0 } } }
+				if (spent[treeIndex] or 0) > 0 then
+					out[#out + 1] =
+						{ traitNodeGroupID = groupID, currencyInfos = { { spent = spent[treeIndex] or 0 } } }
+				end
 			end
 			return out
 		end,
