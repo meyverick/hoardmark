@@ -14,7 +14,6 @@ Runtime module layout, `HDM1` addon wire protocol, version presence, ledger epoc
 * [Engine API consumed by the Create/Config UI](#engine-api-consumed-by-the-createconfig-ui)
 * [Handoff API consumed by the overlay](#handoff-api-consumed-by-the-overlay)
 * [Tag editor](#tag-editor)
-* [The development override](#the-development-override)
 
 ## Layout
 
@@ -29,7 +28,6 @@ One shared table, `_G.Hoardmark`, created by `core.lua`; every file reads it bac
 | FlareUI engine (6 adopted modules) | `style`, `layout`, `chrome`, `controls`, `rows`, `padnav` (`media/*.tga` clean-room textures) |
 | Tool window & HUD | `toolwindow`, `toolwindow_rail`, `toolwindow_focus`, `standings_rows`, `standings_confirm`, `standings_inspector`, `standings_toolbar`, `standings_view`, `logs_view`, `create_rows`, `create_panes`, `create_view`, `config_view`, `chipgrid`, `tagpanel`, `tagpanel_rules`, `tagpanel_specs`, `importexport_view`, `tooltips`, `sound`, `settings`, `minimap` (`HoardmarkMinimapButton` + `AddonCompartment`), `recovery_prompt`, `slash`, `actions` |
 | Vote overlay | `votecard`, `votecard_shell`, `votecard_tiers`, `votecard_view`, `votecard_focus` |
-| Development only | `dev` (host override; excluded from CurseForge packages via `#@do-not-package@` in `Hoardmark.toc` and `.pkgmeta`) |
 
 ## Wire protocol `HDM1`
 
@@ -205,10 +203,6 @@ The Create and Config tabs share one tag editor (`tagpanel.lua` + `tagpanel_rule
 The dropdown (`UIStyle.CreateCheckDropdown`) lists, under a title per selected class, the specializations from `tagpanel_specs.catalogue`, guarded by `C_SpecializationInfo.IsSpecSelectionEnabled` (missing or false hides the dropdown; a class-named entry counts as no specialization). It reads `Select a class` (disabled) with no class selected, `All Specs` with a class selected and none checked, one spec name for one checked, and `N Specs` for several. Checking a spec narrows that class (`Warrior:Arms` replaces `Warrior:All`); unchecking the last checked spec restores `Warrior:All`; clearing the class chip removes every key of that class. Every toggle checks `UIStyle.Locked()`, so combat refuses it with the locked-in-combat message. The dropdown paints its label with `OverrideText` (`SetDefaultText` keeps showing text an earlier selection update set), never rebuilds an open menu, and auto-wires `PadNav.GuardDropdown` (`padnav.lua`) so Gamepad UI opens a taint-free dark bronze list (`PadNav.OpenList`, closed cleanly by `PAD2`).
 
 Buttons use FlareUI bronze-plate chrome (`UIStyle.CreateButton` / `UIStyle.SkinButton` in `controls.lua`, skinned with `common-dropdown-c-button*` atlases), sizing through `UIStyle.FitButton` / `UIStyle.SetButtonText` (`UIStyle.FitText` text-scale fitting) and updating state font objects (`gold` / `goldSmall`, `body` / `small`, `disable` / `disableSmall`) across `SetText`, `OnSizeChanged`, `OnEnter`/`OnLeave`, and `OnEnable`/`OnDisable`. Primary actions (`opts.primary = true`) attach a subtle `UIStyle.ThinEdge` border tinted `goldHighlight` shown only while enabled and hidden on `OnDisable`, so primary and secondary bronze plates of equal height share identical frame geometry and baseline alignment in every state.
-
-## The development override
-
-`dev.lua` injects `ns.hostOverride`; `group.lua` reads only that injected table and never imports the file, so excluding `dev.lua` and its `.toc` line (handled automatically during CurseForge packaging via `#@do-not-package@` and `.pkgmeta`) returns host authority cleanly to the game's Master Loot method and breaks nothing.
 
 ---
 

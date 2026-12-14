@@ -181,7 +181,7 @@ function peer.sendFacts(d, force)
 	end
 	d.factsSentAt = ns.now()
 	d.lastFactsText = text
-	local hostName = ns.hostTarget and ns.hostTarget() or ns.masterLooterName()
+	local hostName = ns.masterLooterName()
 	if not hostName then
 		d.factsGroupSent = true
 		ns.tx.enqueue(ns.tx.LANE_VOTE, text)
@@ -444,7 +444,7 @@ function peer.declare(tier)
 	if not text then
 		return false, encodeErr or "declare over budget"
 	end
-	local hostName = ns.hostTarget and ns.hostTarget() or ns.masterLooterName()
+	local hostName = ns.masterLooterName()
 	d.pendingTier = tier
 	d.declaredAt = ns.now()
 	d.resentGroup = hostName == nil

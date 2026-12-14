@@ -1,4 +1,4 @@
--- test_group.lua -- Master Looter resolve, injected override, identity, trial refusal, forged senders.
+-- test_group.lua -- Master Looter resolve, no override hook, identity, trial refusal, forged senders.
 local S = assert(loadfile("tests/stub.lua"))()
 
 local function check(label, ok)
@@ -12,11 +12,14 @@ local ns = S.load("core.lua", "group.lua")
 S.setGroup({ "Alice" })
 S.lootMethod = { 2, 0, nil }
 check("party id 0 is the player", ns.resolveMasterLooter().isMasterLooter == true)
-check("party id 0 names the player as host", ns.isHostSender("Me-Realm") == true)
+check("party_and_raid_host_sender: party id 0 names the player as host", ns.isHostSender("Me-Realm") == true)
 check("canHost in a group", ns.canHost() == true)
 S.lootMethod = { 2, 1, nil }
 check("party id 1 is another member", ns.resolveMasterLooter().isMasterLooter == false)
-check("party id 1 host is Alice", ns.isHostSender("Alice-Realm") and not ns.isHostSender("Me-Realm"))
+check(
+	"party_and_raid_host_sender: party id 1 host is Alice",
+	ns.isHostSender("Alice-Realm") and not ns.isHostSender("Me-Realm")
+)
 check(
 	"non master loot method is nobody",
 	(function()
@@ -29,35 +32,61 @@ check(
 S.lootMethod = { 2, nil, 2 }
 S.members = { player = "Me", raid1 = "Me", raid2 = "Bob" }
 check("raid id 2 is Bob", ns.masterLooterName() == "Bob-Realm")
-check("raid host sender", ns.isHostSender("Bob-Realm") and not ns.isHostSender("Me-Realm"))
+check("party_and_raid_host_sender: raid host sender", ns.isHostSender("Bob-Realm") and not ns.isHostSender("Me-Realm"))
 
--- Injected override, never the dev.lua file.
+-- Forged draw-control from a non-host member is dropped by the router in party and raid;
+-- the delivered (session) handler list is unchanged, while the host's own control lands.
+ns = S.load("core.lua", "group.lua", "protocol.lua")
+local delivered = {}
+ns.msgHandlers.START = function(sender)
+	delivered[#delivered + 1] = sender
+end
+local function sendStart(sender, nonce)
+	for _, message in ipairs(ns.chunk("START", nonce, { "draw1" })) do
+		ns.onAddonMessage("Hoardmark", message, "PARTY", sender)
+	end
+end
+S.setGroup({ "Alice" })
+S.lootMethod = { 2, 1, nil } -- party Master Looter is Alice; Me is a non-host member
+sendStart("Me-Realm", "forgedparty")
+check(
+	"party_and_raid_host_sender: forged party START from non-host dropped, session unchanged",
+	#delivered == 0 and not ns.isHostSender("Me-Realm") and ns.isHostSender("Alice-Realm")
+)
+sendStart("Alice-Realm", "hostparty")
+check("party_and_raid_host_sender: host party START delivered", #delivered == 1 and delivered[1] == "Alice-Realm")
+S.members = { player = "Me", raid1 = "Me", raid2 = "Bob" }
+S.lootMethod = { 2, nil, 2 } -- raid Master Looter is Bob; Me is a non-host member
+delivered = {}
+sendStart("Me-Realm", "forgedraid")
+check(
+	"party_and_raid_host_sender: forged raid START from non-host dropped, session unchanged",
+	#delivered == 0 and not ns.isHostSender("Me-Realm") and ns.isHostSender("Bob-Realm")
+)
+sendStart("Bob-Realm", "hostraid")
+check("party_and_raid_host_sender: host raid START delivered", #delivered == 1 and delivered[1] == "Bob-Realm")
+
+-- No override hook: host authority comes only from the Master Loot method.
 ns = S.load("core.lua", "group.lua")
 S.setGroup({ "Alice" })
 S.lootMethod = { 0, 0, nil }
-check("no override, no host", not ns.canHost())
+check(
+	"no_override_hook_and_strict_master_loot",
+	ns.dev == nil and ns.hostOverride == nil and ns.hostTarget == nil and ns.canHost() == false
+)
 ns.hostOverride = {
 	enabled = function()
 		return true
 	end,
-	isOwner = function(name)
-		return ns.bareName(name) == "Me"
+	isOwner = function()
+		return true
 	end,
 }
-check("injected override hosts", ns.canHost() and ns.isHostSender("Me-Realm"))
-check("injected override rejects others", not ns.isHostSender("Alice-Realm"))
-
--- Loading dev.lua with its owner emptied (headless default) is inert.
-ns = S.load("core.lua", "dev.lua", "group.lua")
-S.setGroup({ "Alice" })
-S.lootMethod = { 0, 0, nil }
-check("dev.lua with an empty owner grants nothing", not ns.canHost())
-ns.dev.owner = "Me"
-check("dev.lua owner hosts", ns.canHost())
-
--- Without dev.lua the group layer still works (release deletion breaks nothing).
+check(
+	"no_override_hook_and_strict_master_loot: injected override gives no host",
+	ns.canHost() == false and ns.isHostSender("Me-Realm") == false
+)
 ns = S.load("core.lua", "group.lua")
-check("release build has no override", ns.hostOverride == nil)
 
 -- Identity: realm suffix and surname-vs-realm.
 S.setGroup({ "Thrall Stormrage" }, { party1 = "Area52" })
@@ -179,10 +208,8 @@ end
 check("sealed name reads nil", ns.fullName("party1") == nil)
 UnitFullName = original
 
--- Debug command prints diagnostics, never errors.
-S.chat = {}
-ns.commands.debug()
-check("debug prints ML ids", S.chat[1] and S.chat[1]:find("partyID", 1, true) ~= nil)
+-- No dev-only debug command exists.
+check("debug command absent: ns.commands.debug == nil", ns.commands.debug == nil)
 
 print = S.realPrint
 io.write("test_group ok\n")

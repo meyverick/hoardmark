@@ -146,7 +146,7 @@ ns.frame = frame
 
 _G.SLASH_HOARDMARK1 = "/hoardmark"
 ns.commands = {}
-local COMBAT_SAFE = { hide = true, debug = true, resume = true, stop = true, handoff = true }
+local COMBAT_SAFE = { hide = true, resume = true, stop = true, handoff = true }
 local PASS_COMBAT = { start = true, validate = true, reroll = true, dismiss = true }
 local function parseSlash(input)
 	local text = (input or ""):match("^%s*(.-)%s*$")

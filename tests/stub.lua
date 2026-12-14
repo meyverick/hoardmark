@@ -418,10 +418,6 @@ function S.load(...)
 	for _, file in ipairs({ ... }) do
 		assert(loadfile(file))()
 	end
-	-- Headless default: the dev override stays off unless a test sets ns.dev.owner.
-	if ns.dev then
-		ns.dev.owner = ""
-	end
 	if ns.tx then
 		ns.tx.reset()
 	end

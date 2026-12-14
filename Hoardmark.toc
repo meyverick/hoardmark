@@ -19,9 +19,6 @@ chrome.lua
 controls.lua
 rows.lua
 padnav.lua
-#@do-not-package@
-dev.lua
-#@end-do-not-package@
 group.lua
 protocol.lua
 facts_wire.lua

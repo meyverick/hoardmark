@@ -266,7 +266,7 @@ function recovery.tick()
 end
 
 local function currentHost()
-	return ns.masterLooterName() or (ns.canHost() and ns.playerName() or nil)
+	return ns.masterLooterName()
 end
 
 -- Loot method or roster change: a new resolved host aborts the open draw everywhere; the new

@@ -83,8 +83,25 @@ check("reset clears entries", next(ilvl.entries) == nil)
 -- A full round trip records the member and clears pending silence.
 S.sent = {}
 ns.route(assert(ns.encode("ILVL", { "377.50", "0.1.0" })), "Bob-Realm")
-check("member recorded", ilvl.entries["Bob-Realm"].cur == 377.5)
-check("version recorded", ilvl.entries["Bob-Realm"].version == "0.1.0")
+check("member_report_accepted: ML records member ILVL", ilvl.entries["Bob-Realm"].cur == 377.5)
+check("member_report_accepted: ML records member version", ilvl.entries["Bob-Realm"].version == "0.1.0")
+
+-- A version-only report from a non-host member is likewise recorded by the ML client (player hosts).
+ns.route(assert(ns.encode("VER", { "0.2.0" })), "Alice-Realm")
+check(
+	"member_report_accepted: ML records non-host VER report",
+	ilvl.entries["Alice-Realm"] ~= nil and ilvl.entries["Alice-Realm"].version == "0.2.0"
+)
+
+-- A non-host member's pull requests are dropped by this host peer: nobody replies.
+S.sent = {}
+ns.route(assert(ns.encode("REQILVL", { "pull1" })), "Alice-Realm")
+ns.route(assert(ns.encode("REQVER", { "pull2" })), "Alice-Realm")
+check("non_host_pull_dropped: non-host REQILVL/REQVER get no reply", #S.sent == 0)
+-- Positive control: the host's own pull request is honoured with a reply.
+ns.route(assert(ns.encode("REQILVL", { "pull3" })), "Me-Realm")
+check("non_host_pull_dropped: host REQILVL is honoured with a reply", #S.sent == 1 and sentKinds()[1] == "ILVL")
+S.sent = {}
 
 -- Leaving the group clears entries, windows, and dedupe state.
 S.setGroup({})

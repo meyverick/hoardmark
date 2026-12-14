@@ -2,7 +2,6 @@ package-as: Hoardmark
 enable-nolib-creation: no
 
 ignore:
-  - dev.lua
   - logo.jpeg
   - README.md
   - whitepaper.md

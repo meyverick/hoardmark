@@ -213,20 +213,11 @@ local function idIsPlayer(prefix, id)
 	return UnitIsUnit("player", prefix .. id) == true
 end
 
-local function overrideActive()
-	local override = ns.hostOverride
-	return override ~= nil and override.enabled() == true
-end
-
 -- { method, partyID, raidID, isMasterLooter } from the live loot method.
 function ns.resolveMasterLooter()
 	local method, partyID, raidID = C_PartyInfo.GetLootMethod()
 	local info = { method = method, partyID = partyID, raidID = raidID, isMasterLooter = false }
 	if ns.isTrial() then
-		return info
-	end
-	if overrideActive() then
-		info.isMasterLooter = ns.hostOverride.isOwner(ns.playerName()) == true
 		return info
 	end
 	if method ~= masterLooterValue() then
@@ -254,30 +245,10 @@ function ns.masterLooterName()
 	return nil
 end
 
--- Canonical name of the resolved host for whispers: dev override owner when active, else Master Looter.
-function ns.hostTarget()
-	if overrideActive() then
-		local me = ns.playerName()
-		if me and ns.hostOverride.isOwner(me) then
-			return me
-		end
-		for _, member in ipairs(ns.roster()) do
-			if ns.hostOverride.isOwner(member.name) then
-				return member.name
-			end
-		end
-		return nil
-	end
-	return ns.masterLooterName()
-end
-
--- True only for the authorized host: the injected override owner or the resolved Master Looter.
+-- True only for the authorized host: the resolved Master Looter.
 function ns.isHostSender(sender)
 	if type(sender) ~= "string" or sender == "" then
 		return false
-	end
-	if overrideActive() then
-		return ns.hostOverride.isOwner(sender) == true
 	end
 	local host = ns.masterLooterName()
 	return host ~= nil and ns.sameCharacter(sender, host)
@@ -320,20 +291,4 @@ function ns.groupRole(name)
 		end
 	end
 	return nil
-end
-
--- Dev-only diagnostic: ML id base and name reads. Not one of the eight user commands.
-ns.commands.debug = function()
-	local info = ns.resolveMasterLooter()
-	ns.print(
-		"lootMethod="
-			.. tostring(info.method)
-			.. " partyID="
-			.. tostring(info.partyID)
-			.. " raidID="
-			.. tostring(info.raidID)
-			.. " isML="
-			.. tostring(info.isMasterLooter)
-	)
-	ns.print("UnitName=" .. tostring(UnitName("player")) .. " fullName=" .. tostring(ns.playerName()))
 end

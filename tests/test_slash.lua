@@ -34,7 +34,10 @@ end
 
 -- Bare and `open` show the tool window on its default tab.
 local ns, line = say("Me", "")
-check("bare command opens the window", ns.tool.window:IsShown() and ns.tool.active == "standings")
+check(
+	"bare_slash_opens_window: bare command opens the window with the same state",
+	ns.tool.window:IsShown() and ns.tool.active == "standings"
+)
 ns.tool.window:Hide()
 say("Me", "open")
 check("open opens it too", ns.tool.window:IsShown())
@@ -58,7 +61,7 @@ world.flush()
 world.advance(1)
 
 -- Non-host refusals match the buttons and send nothing; retired verbs are unknown.
-local peer, refusal = say("Bob", "start")
+local _, refusal = say("Bob", "start")
 check("non-host start refused", refusal:find("only the Master Looter", 1, true) ~= nil)
 S.sent = {}
 for _, command in ipairs({ "validate", "reroll", "dismiss", "resume" }) do
@@ -100,8 +103,11 @@ S.combatNames = { Bob = true }
 world.advance(2)
 ns, line = say("Me", "start")
 check("start locked while a member fights", line:find("waiting on combat", 1, true) ~= nil)
+local queueBefore = ns.queue.count()
+local drawBefore = ns.draw.current
 ns, line = say("Me", "debug")
-check("debug prints", line:find("UnitName", 1, true) ~= nil)
+check("debug_verb_absent", line:find("unknown command: debug", 1, true) ~= nil)
+check("debug_verb_absent leaves state unchanged", ns.queue.count() == queueBefore and ns.draw.current == drawBefore)
 ns, line = say("Me", "recover")
 check("nothing to recover is reported", line:find("nothing to recover", 1, true) ~= nil)
 ns, line = say("Me", "bogus")
@@ -111,7 +117,7 @@ check("unknown commands are named", line:find("unknown command: bogus", 1, true)
 S.combat = true
 S.errors = {}
 say("Me", "hide")
-say("Me", "debug")
+say("Me", "stop")
 check("combat-safe commands never fire Locked in combat banner", #S.errors == 0)
 S.combat = false
 ns = world.as("Me")
@@ -130,9 +136,35 @@ world.advance(1)
 -- Unknown verbs report through the single `/hoardmark` handler.
 ns, line = say("Me", "bogus")
 ns = world.as("Me")
+-- Legacy alias: /lootroll has no handler registered, so the client reports it unknown;
+-- dispatching it (when a handler exists) must open nothing and mutate nothing.
+say("Me", "hide")
+world.advance(0.25)
+local aliasShown = ns.tool.window:IsShown()
+local aliasActive = ns.tool.active
+local aliasQueue = ns.queue.count()
+local aliasDraw = ns.draw.current
+local aliasSent = #S.sent
+local aliasHandler = SlashCmdList.LOOTROLL
+if aliasHandler then
+	aliasHandler("")
+end
+check(
+	"legacy_alias_absent: /lootroll unregistered, opens nothing, mutates nothing",
+	aliasHandler == nil
+		and _G.SLASH_LOOTROLL1 == nil
+		and ns.tool.window:IsShown() == aliasShown
+		and ns.tool.active == aliasActive
+		and ns.queue.count() == aliasQueue
+		and ns.draw.current == aliasDraw
+		and #S.sent == aliasSent
+)
 S.chat = {}
 SlashCmdList.HOARDMARK("bogus")
-check("single slash handler registered", SlashCmdList.HOARDMARK ~= nil and SlashCmdList.LOOTROLL == nil)
+check(
+	"legacy_alias_absent: single slash handler registered",
+	SlashCmdList.HOARDMARK ~= nil and SlashCmdList.LOOTROLL == nil
+)
 check("handler reports unknown verbs", S.chat[#S.chat] == line)
 
 print = S.realPrint
