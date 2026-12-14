@@ -243,7 +243,11 @@ local function maybeInspect(voter)
 	if not d or not d.host or #d.filter.specs == 0 or not insp or not insp.enqueue then
 		return
 	end
-	local _, fresh = insp.freshActiveSpec and insp.freshActiveSpec(voter) or nil, false
+	local fresh = false
+	if insp.freshActiveSpec then
+		local _, isFresh = insp.freshActiveSpec(voter)
+		fresh = isFresh == true
+	end
 	if not fresh then
 		insp.enqueue(voter)
 	end

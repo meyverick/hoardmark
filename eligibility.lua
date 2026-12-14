@@ -27,6 +27,26 @@ local function normalizeSpecToken(text)
 	return token
 end
 
+-- True when every token of a claimed possibly "/"-joined tied spec appears in the
+-- inspected tied spec (order-free). Used only for the host inspect anti-spoof:
+-- an honest tied claim ("Arms/Fury") must match the inspected tie, while any
+-- claimed token outside the inspected set contradicts. specMatches keeps its
+-- single filter-key semantics for classRule, where required is never tied.
+local function claimWithinInspect(claimed, inspected)
+	local inside = {}
+	for token in (inspected .. "/"):gmatch("(.-)/") do
+		inside[normalizeSpecToken(token)] = true
+	end
+	local found = false
+	for token in (claimed .. "/"):gmatch("(.-)/") do
+		if not inside[normalizeSpecToken(token)] then
+			return false
+		end
+		found = true
+	end
+	return found
+end
+
 -- True when a possibly "/"-joined tied spec value contains the required spec.
 local function specMatches(required, held)
 	if type(held) ~= "string" then
@@ -334,8 +354,9 @@ local function rosterCheck(voter, reported)
 	end
 	-- Fresh host inspect of the active spec: a definite claim (a real spec, or a
 	-- known-none `false`) that the inspected tree does not contain contradicts.
-	-- An inspected tied set containing the claim is agreement, and inspect `false`
-	-- (0/0/0) contradicts only a claimed real spec, never a claimed none.
+	-- Every claimed token must appear in the inspected tokens, so an honest tied
+	-- claim matches its inspected tie in any order; inspect `false` (0/0/0)
+	-- contradicts only a claimed real spec, never a claimed none.
 	local inspectedSpec, hasInspect = nil, false
 	local insp = ns.inspect
 	if insp and insp.freshActiveSpec then
@@ -347,7 +368,7 @@ local function rosterCheck(voter, reported)
 	if hasInspect and type(reported) == "table" then
 		local claimed = reported.specName
 		if type(claimed) == "string" then
-			if inspectedSpec == false or not specMatches(claimed, inspectedSpec) then
+			if inspectedSpec == false or not claimWithinInspect(claimed, inspectedSpec) then
 				return nil, nil, "reported spec contradicts inspect"
 			end
 		elseif claimed == false and type(inspectedSpec) == "string" then

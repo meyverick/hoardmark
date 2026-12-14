@@ -277,4 +277,42 @@ live.phase = "locked"
 state = ns.votecard.tierState(live)
 check("after the draw a pending check reads could-not-check", not state.N.pending)
 
+-- Legacy fallback: with C_Traits absent secondSpec stays nil by design (D1) and
+-- must not keep the retry ticker armed for the whole draw.
+cached, answer = true, true
+S.clearTraits()
+_G.C_SpecializationInfo = {
+	IsSpecSelectionEnabled = function()
+		return true
+	end,
+	GetSpecialization = function()
+		return 1
+	end,
+	GetSpecializationInfo = function(index)
+		return 100 + index, "Arms"
+	end,
+}
+S.professions = {}
+S.equipment = {}
+local legacyDraw = {
+	id = "9:legacy",
+	phase = "open",
+	host = false,
+	itemId = 777,
+	link = d.link,
+	filter = { specs = {}, professions = {}, collect = "wear" },
+	tally = {},
+}
+ns.draw.current = legacyDraw
+retry.begin(legacyDraw)
+local legacyRaw = ns.eligibilityFacts.read(777)
+check(
+	"legacy_second_spec_not_unknown: sanity, legacy read gives Arms with a nil secondSpec",
+	legacyRaw.specName == "Arms" and legacyRaw.secondSpec == nil and legacyRaw.professions ~= nil
+)
+check(
+	"legacy_second_spec_not_unknown: nil secondSpec without C_Traits is not a pending core fact",
+	retry.coreFactsUnknown(legacyDraw) == false and not retry.pending(legacyDraw)
+)
+
 S.realPrint("test_filter_retry ok")

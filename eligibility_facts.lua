@@ -207,14 +207,17 @@ local function readSpec(classId)
 	return type(readable) == "string" and readable or nil
 end
 
--- Primary professions the character holds, name to current skill. Slots 1 and 2 only: secondary
--- skills and skill-line headers never match. Returns nil while skill lines have not loaded
--- (pending) and {} only once the client is known to hold no primary profession.
+-- Primary professions the character holds, name to current skill. The held map covers slots
+-- 1 and 2 only (secondary skills and skill-line headers never match), but readiness follows
+-- D5: any non-nil GetProfessions() slot (primary, archaeology, fishing, or cooking) flips
+-- skillsReady, so a secondary-only character resolves to a definite {} instead of staying
+-- pending. Returns nil while skill lines have not loaded (pending) and {} only once the
+-- client is known to hold no primary profession.
 local function readProfessions()
 	if type(_G.GetProfessions) ~= "function" or type(_G.GetProfessionInfo) ~= "function" then
 		return nil
 	end
-	local ok, first, second = safe(_G.GetProfessions)
+	local ok, first, second, archaeology, fishing, cooking = safe(_G.GetProfessions)
 	if not ok then
 		return nil
 	end
@@ -223,6 +226,16 @@ local function readProfessions()
 	for slot = 1, 2 do
 		if slots[slot] ~= nil then
 			if ns.readable(slots[slot]) == nil then
+				return nil
+			end
+			anySlot = true
+		end
+	end
+	local secondarySlots = { archaeology, fishing, cooking }
+	for slot = 1, 3 do
+		local extra = secondarySlots[slot]
+		if extra ~= nil then
+			if ns.readable(extra) == nil then
 				return nil
 			end
 			anySlot = true

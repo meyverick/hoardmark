@@ -264,4 +264,22 @@ check(
 	type(ns2.eligibilityFacts.read().professions) == "table"
 )
 
+-- D5: any GetProfessions() slot (secondary included) flips skillsReady, held map stays primary-only.
+local ns3 = S.fullLoad()
+S.numSkillLines = 0
+local stubGetProfessions = GetProfessions
+GetProfessions = function()
+	return nil, nil, 3, nil, nil
+end
+local secondaryProfessions = ns3.eligibilityFacts.read().professions
+check(
+	"secondary_profession_slot_flips_skills_ready: only a secondary slot non-nil with zero skill lines is a definite empty {}",
+	type(secondaryProfessions) == "table" and next(secondaryProfessions) == nil
+)
+check(
+	"secondary_profession_slot_flips_skills_ready: skillsReady flips on the secondary slot",
+	ns3.eligibilityFacts.skillsReady() == true
+)
+GetProfessions = stubGetProfessions
+
 S.realPrint("test_eligibility_facts ok")

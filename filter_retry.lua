@@ -36,8 +36,16 @@ local function professionsText(professions)
 	return table.concat(parts, ",")
 end
 
+-- The second spec counts as unknown only on the C_Traits path: the legacy
+-- fallback (C_Traits absent) leaves it nil by design (D1), which is a known
+-- answer there, not a pending read that would arm the ticker for a full draw.
+local function secondSpecUnknown(raw)
+	return raw.secondSpec == nil and type(_G.C_Traits) == "table"
+end
+
 -- True when a core character fact is still unknown: class, professions, active spec,
--- second spec (nil only; false is a known answer), or the readable owned-gear level.
+-- second spec (nil only, and only on the C_Traits path; false is a known answer),
+-- or the readable owned-gear level.
 function retry.coreFactsUnknown(d)
 	if not d or not ns.eligibilityFacts or not ns.eligibilityFacts.read then
 		return false
@@ -46,7 +54,7 @@ function retry.coreFactsUnknown(d)
 	return raw.classToken == nil
 		or raw.professions == nil
 		or raw.specName == nil
-		or raw.secondSpec == nil
+		or secondSpecUnknown(raw)
 		or raw.ownedUnknown == true
 end
 
@@ -69,7 +77,7 @@ local function computeState(d)
 	local coreUnknown = raw.classToken == nil
 		or raw.professions == nil
 		or raw.specName == nil
-		or raw.secondSpec == nil
+		or secondSpecUnknown(raw)
 		or raw.ownedUnknown == true
 	return table.concat(parts, ","), tierPending or coreUnknown
 end

@@ -123,6 +123,41 @@ check(
 	"tied inspect: reported Protection outside the tie contradicts",
 	not ok and why == "reported spec contradicts inspect"
 )
+-- Honest tied claims: every claimed token must be present in the inspected tokens.
+ok, why, unv = elig.hostAllows(armsFilter, "Warrior-Realm", "N", {
+	classToken = "WARRIOR",
+	level = 60,
+	specName = "Arms/Fury",
+	secondSpec = false,
+})
+check("tied claim: reported Arms/Fury against inspected Arms/Fury is accepted verified", ok == true and unv ~= true)
+ok, why, unv = elig.hostAllows(
+	{ specs = { "Warrior:Fury" }, professions = {} },
+	"Warrior-Realm",
+	"N",
+	{ classToken = "WARRIOR", level = 60, specName = "Arms/Fury", secondSpec = false }
+)
+check(
+	"tied claim: peer-reported Arms/Fury still matches the Fury filter key on host re-evaluation",
+	ok == true and unv ~= true
+)
+ok, why, unv = elig.hostAllows(armsFilter, "Warrior-Realm", "N", {
+	classToken = "WARRIOR",
+	level = 60,
+	specName = "Fury/Arms",
+	secondSpec = false,
+})
+check("tied claim: reported Fury/Arms in reverse order is accepted verified", ok == true and unv ~= true)
+ok, why = elig.hostAllows(armsFilter, "Warrior-Realm", "N", {
+	classToken = "WARRIOR",
+	level = 60,
+	specName = "Arms/Protection",
+	secondSpec = false,
+})
+check(
+	"tied claim: reported Arms/Protection against inspected Arms/Fury contradicts",
+	not ok and why == "reported spec contradicts inspect"
+)
 
 -- Inspected Feral Combat matches a reported Feral.
 reset()
@@ -135,6 +170,73 @@ ok = elig.hostAllows(
 	{ classToken = "WARRIOR", level = 60, specName = "Feral", secondSpec = false }
 )
 check("feral inspect: reported Feral matches inspected Feral Combat", ok == true)
+
+-- Feral/Feral Combat normalisation inside a tie.
+reset()
+S.traitFixture.inspect = { trees = { "Feral Combat", "Balance", "Restoration" }, spent = { { 25, 25, 0 } } }
+inspectOne("Warrior-Realm", "party1")
+spec, fresh = inspect.freshActiveSpec("Warrior-Realm")
+check("tied feral inspect: Feral Combat/Balance cached", fresh == true and spec == "Feral Combat/Balance")
+ok, why, unv = elig.hostAllows(
+	{ specs = { "Warrior:Feral" }, professions = {} },
+	"Warrior-Realm",
+	"N",
+	{ classToken = "WARRIOR", level = 60, specName = "Feral/Balance", secondSpec = false }
+)
+check("tied claim: reported Feral/Balance matches inspected Feral Combat/Balance verified", ok == true and unv ~= true)
+
+-- A tied claim against a single-token inspect contradicts: Fury is not inspected.
+reset()
+S.traitFixture.inspect = { trees = { "Arms", "Fury", "Protection" }, spent = { { 31, 0, 0 } } }
+inspectOne("Warrior-Realm", "party1")
+spec, fresh = inspect.freshActiveSpec("Warrior-Realm")
+check("single inspect: Arms cached alone", fresh == true and spec == "Arms")
+ok, why = elig.hostAllows(armsFilter, "Warrior-Realm", "N", {
+	classToken = "WARRIOR",
+	level = 60,
+	specName = "Arms/Fury",
+	secondSpec = false,
+})
+check(
+	"tied claim: reported Arms/Fury against inspected single Arms contradicts",
+	not ok and why == "reported spec contradicts inspect"
+)
+
+-- maybeInspect skips enqueue when a fresh reading exists (drawhost multi-return fix).
+reset()
+inspectOne("Warrior-Realm", "party1")
+ns.draw.current = {
+	id = "9:inspect-fresh",
+	phase = "open",
+	host = true,
+	filter = armsFilter,
+	facts = {},
+}
+local enqueueCalls = 0
+local origEnqueue = inspect.enqueue
+inspect.enqueue = function(name)
+	enqueueCalls = enqueueCalls + 1
+	return origEnqueue(name)
+end
+local freshFacts = { ns.draw.current.id }
+for _, field in
+	ipairs(assert(ns.factsWire.encode({
+		classToken = "WARRIOR",
+		level = 60,
+		specName = "Arms/Fury",
+		secondSpec = false,
+		professions = {},
+	})))
+do
+	freshFacts[#freshFacts + 1] = field
+end
+ns.drawhost.onFacts("Warrior-Realm", freshFacts)
+check("maybe_inspect_fresh_skip: enqueue is not called when a fresh reading exists", enqueueCalls == 0)
+inspect.reset()
+ns.drawhost.onFacts("Warrior-Realm", freshFacts)
+check("maybe_inspect_fresh_skip: enqueue is called when no fresh reading exists (control)", enqueueCalls == 1)
+inspect.enqueue = origEnqueue
+ns.draw.current = nil
 
 -- Inspected 0/0/0 (false): a claimed real spec contradicts; a claimed none agrees.
 reset()

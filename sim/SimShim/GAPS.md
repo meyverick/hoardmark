@@ -36,7 +36,7 @@ stand-in removed from `shim.lua`). The new `ui-layout.toml` and `ui-layout-nospe
 | Items | `C_Item.GetItemInfo` dummies, `C_Item.GetItemInfoInstant` stat overrides, `GET_ITEM_INFO_RECEIVED` | B | extend the item fixtures (a new fixture field is a contract change: propose it) |
 | Chat | `INSTANCE_CHAT`, `IsInGroup(category)` arguments | A | implement in the simulator, delete the `IsInGroup` stand-in |
 | Codec | `C_EncodingUtil` | A | implement in the simulator, delete the shim table |
-| Professions | `C_TradeSkillUI.GetProfessionSkillLineID`, `SKILL_LINES_CHANGED` | B | derive from the client's declared professions (`GetProfessions`, `GetProfessionInfo`, and `C_SkillInfo` now come from the simulator) |
+| Professions | `C_TradeSkillUI.GetProfessionSkillLineID` | B | derive from the client's declared professions (`GetProfessions`, `GetProfessionInfo`, and `C_SkillInfo` now come from the simulator; `SKILL_LINES_CHANGED` is closed, fired natively via the per-client `skills_loaded_after` fixture) |
 | Combat state | `UnitAffectingCombat`, `InCombatLockdown` state, `PLAYER_REGEN_*` | B | derive from scenario state; `/simcombat` stays as a test control |
 | Identity | `GetRaidRosterInfo`, `UnitIsConnected`, `UnitGroupRolesAssigned`, `UnitFactionGroup`, `IsTrialAccount`, `IsVeteranTrialAccount` | B | derive from the roster and client spec |
 | Loot method events | `PARTY_LOOT_METHOD_CHANGED`, `ADDON_RESTRICTION_STATE_CHANGED` | B | dispatch from the scenario |
