@@ -1,0 +1,612 @@
+# Dual Spec + wear conjunction + host inspect: Forever C_Traits active vs second spec tier states.
+#   wow-ui-sim run sim/scenarios/dual-spec-inspect.toml --addon sim/SimShim --out <dir> --fail-on-error --fail-on-lint warning
+# Bob (Warrior, Fury active + Protection second) and Cat (Warrior, Protection active + Arms second,
+# but the sword is unusable for Cat and she is out of inspect range: inspect_range = false) check
+# a Warrior:Protection + wear ("Wearable now") filter:
+#   Bob: Need closed (active spec is Fury), Greed open (Protection is his second spec)
+#   Cat: Need closed (wear fails although Protection is active), Greed open (wear ignored on Greed)
+# The host inspects both Warriors out of combat during the handshake (INSPECT_READY on the host
+# in events.json), so their declarations are checked against fresh inspect data.
+# Draw 0 (unverified fallback): a Warrior:Fury draw where Bob's honest Greed DECLARE is forged
+# the tick after START, before the host's first inspect of Bob lands - accepted, and his CLOSE
+# row carries the unverified flag (events.json). Draw 2 (Warrior:Arms): Bob forges a Need
+# DECLARE claiming active Arms through an addon_message step; the host inspect cache holds Fury,
+# so the host rejects it naming the spec contradiction (ACK in events.json, rejection line in
+# Bob's chat). Draw 3 (Mining only): Bob's skill lines
+# load late (skills_loaded_after), so his professions stay unknown past the host 5s tick - the
+# host sends exactly one REQFACTS, then SKILL_LINES_CHANGED resolves his facts and Need opens.
+format_version = 1
+seed = 20261214
+start_epoch = 1794918600
+resolution = [1920, 1080]
+
+[class_specs]
+WARRIOR = ["Arms", "Fury", "Protection"]
+
+[group]
+kind = "raid"
+leader = "Host"
+loot_method = "master"
+master_looter = "Host"
+
+[[clients]]
+name = "Host"
+class = "WARRIOR"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+spec = "Fury"
+second_spec = "Protection"
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients]]
+name = "Bob"
+class = "WARRIOR"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+spec = "Fury"
+second_spec = "Protection"
+professions = [{ name = "Mining", skill = 200, max = 300 }]
+skills_loaded_after = 30.0
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients]]
+name = "Cat"
+class = "WARRIOR"
+kind = "user"
+addons = ["SimShim", "Hoardmark"]
+spec = "Protection"
+second_spec = "Arms"
+unusable_items = [19019]
+inspect_range = false
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+# Let the handshake settle, then run Draw 0 (unverified fallback) before the host inspect
+# sweep has data: stage the sword, tag Warrior:Fury, open the draw, and forge Bob's honest
+# Greed DECLARE (his real facts) the tick after START - ahead of his first INSPECT_READY.
+[[steps]]
+action = "advance"
+seconds = 4.0
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.create"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specs.Warrior"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specDrop"
+
+[[steps]]
+action = "advance"
+seconds = 0.4
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "UIParent/Button[text=Fury]"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specDrop"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.validate"
+
+[[steps]]
+action = "addon_message"
+client = "Bob"
+prefix = "Hoardmark"
+text = "HDM1|DECLARE|1:1|G|WARRIOR|Fury|60|?|?|?|1|-|?|Protection"
+channel = "WHISPER"
+target = "Host"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "dual-unverified-card"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+
+# Bob already counts as declared Greed (the ACK set his local tier), so only Cat and the host
+# still need to vote Roll to seal.
+[[steps]]
+action = "click"
+client = "Cat"
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "advance"
+seconds = 1.95
+
+# Draw 1 (dual spec + wear): stage the sword again and retag Warrior:Protection + wear. The
+# Warrior chip toggles the Draw 0 Fury key off, then back on as Warrior:All for narrowing.
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.create"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+# Narrow Warrior to Protection through the spec dropdown.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specs.Warrior"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specs.Warrior"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specDrop"
+
+[[steps]]
+action = "advance"
+seconds = 0.4
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "UIParent/Button[text=Protection]"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specDrop"
+
+# The item check cycles None, Mount, Toy, Heirloom, Wearable now.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.collectBtn"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.collectBtn"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.collectBtn"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.collectBtn"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "dual-tagged"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.validate"
+
+[[steps]]
+action = "advance"
+seconds = 1.5
+
+# Bob: Fury active, Protection second. Need closed, Greed open (unannotated 2x card).
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "dual-bob-second-only"
+frame = "HoardmarkVoteCard"
+zoom = 2
+backdrops = ["black", "grey", "white"]
+
+[[steps]]
+action = "hover"
+client = "Bob"
+path = "HoardmarkVoteCard.content.need"
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "dual-bob-need-tooltip"
+
+# Cat: Protection active but the sword is unusable for her. Need closed by wear, Greed open.
+[[steps]]
+action = "snapshot"
+client = "Cat"
+name = "dual-cat-wear-blocked"
+frame = "HoardmarkVoteCard"
+zoom = 2
+
+[[steps]]
+action = "hover"
+client = "Cat"
+path = "HoardmarkVoteCard.content.need"
+
+[[steps]]
+action = "snapshot"
+client = "Cat"
+name = "dual-cat-need-tooltip"
+
+# Votes: Bob and Cat take Greed (open for both, for opposite reasons), the host takes Roll.
+# Unanimity auto-seals; the host checks both Greed declares against its inspect cache.
+[[steps]]
+action = "click"
+client = "Bob"
+path = "HoardmarkVoteCard.content.greed"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Cat"
+path = "HoardmarkVoteCard.content.greed"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "advance"
+seconds = 0.05
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "dual-sealed"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "advance"
+seconds = 1.95
+
+# Draw 2 (spoof): stage the sword again and narrow Warrior from Protection to Arms. Bob's
+# honest card then closes Need (Fury active), but a forged DECLARE claiming active Arms goes
+# out from Bob's client anyway; the host inspect cache holds Fury, so it is rejected.
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.create"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+# Retag: Warrior chip off drops Warrior:Protection, back on gives Warrior:All, then narrow to Arms.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specs.Warrior"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specs.Warrior"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specDrop"
+
+[[steps]]
+action = "advance"
+seconds = 0.4
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "UIParent/Button[text=Arms]"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specDrop"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "dual-spoof-tagged"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.validate"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+# Forged from Bob's client: tier N, claimed active Arms, every other field Bob's honest facts.
+[[steps]]
+action = "addon_message"
+client = "Bob"
+prefix = "Hoardmark"
+text = "HDM1|DECLARE|1:3|N|WARRIOR|Arms|60|?|?|?|1|-|?|Protection"
+channel = "WHISPER"
+target = "Host"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "dual-spoof-rejected"
+zoom = 2
+
+# Honest votes seal the draw: Bob takes Roll, Cat Greed (Arms is her second spec), host Roll.
+[[steps]]
+action = "click"
+client = "Bob"
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Cat"
+path = "HoardmarkVoteCard.content.greed"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "advance"
+seconds = 0.05
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "dual-spoof-sealed"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "advance"
+seconds = 1.95
+
+# Draw 3 (delayed skills + REQFACTS): Mining only, no class/spec keys, no item check. Bob's
+# skill lines have not loaded (skills_loaded_after), so his professions read unknown past the
+# host 5s tick: exactly one REQFACTS, one still-unknown reply, then SKILL_LINES_CHANGED loads
+# his Mining and the retry resolves Need with no player action.
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.create"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specs.Warrior"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.collectBtn"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.professions.Mining"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "dual-profs-tagged"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.validate"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "dual-profs-pending"
+frame = "HoardmarkVoteCard"
+zoom = 2
+
+[[steps]]
+action = "hover"
+client = "Bob"
+path = "HoardmarkVoteCard.content.need"
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "dual-profs-pending-tooltip"
+
+# Past the host 5s tick the REQFACTS goes out (events.json); Bob answers still-unknown once.
+[[steps]]
+action = "advance"
+seconds = 6.0
+
+# Skill lines load: SKILL_LINES_CHANGED fires and the bounded retry re-reads + re-sends FACTS.
+[[steps]]
+action = "advance"
+seconds = 3.0
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "dual-profs-resolved"
+frame = "HoardmarkVoteCard"
+zoom = 2
+
+[[steps]]
+action = "click"
+client = "Bob"
+path = "HoardmarkVoteCard.content.need"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Cat"
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "advance"
+seconds = 0.05
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "dual-profs-sealed"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+
+[lint]
+allow_file = "lint-allow.toml"

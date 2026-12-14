@@ -11,7 +11,12 @@ local ns = S.load("core.lua", "protocol.lua", "facts_wire.lua")
 local fw = ns.factsWire
 
 local function equalSet(a, b)
-	if a.classToken ~= b.classToken or a.specName ~= b.specName or a.level ~= b.level then
+	if
+		a.classToken ~= b.classToken
+		or a.specName ~= b.specName
+		or a.secondSpec ~= b.secondSpec
+		or a.level ~= b.level
+	then
 		return false
 	end
 	if a.knowsRecipe ~= b.knowsRecipe or a.ownsCollectible ~= b.ownsCollectible or a.canUse ~= b.canUse then
@@ -45,6 +50,7 @@ end
 local full = {
 	classToken = "WARRIOR",
 	specName = "Protection",
+	secondSpec = "Arms",
 	level = 60,
 	professions = { Blacksmithing = 300, Engineering = 295 },
 	knowsRecipe = false,
@@ -71,6 +77,8 @@ check("unknown round-trip exact", equalSet(unknown, decU))
 -- 3. Non-equipment item (ownedLevel = false) and empty professions ({}) stay distinct from unknown.
 local nonEquip = {
 	classToken = "MAGE",
+	specName = false,
+	secondSpec = false,
 	level = 60,
 	professions = {},
 	knowsRecipe = true,
@@ -80,6 +88,7 @@ local nonEquip = {
 }
 local encNE = assert(fw.encode(nonEquip))
 check("non-equip encodes as -", encNE[8] == "-")
+check("known-unspecialized specs encode as -", encNE[2] == "-" and encNE[10] == "-")
 check("empty profs encodes as empty string", encNE[4] == "")
 local decNE = assert(fw.decode(encNE))
 check("non-equip round-trip exact", equalSet(nonEquip, decNE))
@@ -115,9 +124,11 @@ local longWire = assert(ns.encode("DECLARE", longFields))
 check("longest realistic DECLARE <= 255 bytes (" .. #longWire .. ")", #longWire <= 255)
 check("longest realistic round-trips", equalSet(longest, assert(fw.decode(encLong))))
 
--- 6. Over-budget input is rejected by encode.
-local tooLong, budgetErr = fw.encode({ specName = string.rep("A", 230) })
+-- 6. Over-budget input is rejected by encode; an over-long spec name encodes unknown.
+local tooLong, budgetErr = fw.encode({ professions = { [string.rep("A", 230)] = 300 } })
 check("oversized fact set rejected", tooLong == nil and budgetErr ~= nil)
+local longSpec = assert(fw.encode({ specName = string.rep("A", 41) }))
+check("over-long spec encodes unknown", longSpec[2] == "?" and assert(fw.decode(longSpec)).specName == nil)
 
 -- 7. Malformed fields rejected by decode.
 local badCases = {
@@ -134,11 +145,64 @@ local badCases = {
 	{ "bad owned negative", { "WARRIOR", "?", "60", "", "?", "?", "?", "-5", "?" } },
 	{ "bad avg zero", { "WARRIOR", "?", "60", "", "?", "?", "?", "0", "0" } },
 	{ "bad avg text", { "WARRIOR", "?", "60", "", "?", "?", "?", "0", "abc" } },
+	{ "bad secondSpec empty", { "WARRIOR", "?", "60", "", "?", "?", "?", "0", "?", "" } },
+	{ "bad secondSpec digits", { "WARRIOR", "?", "60", "", "?", "?", "?", "0", "?", "Arms2" } },
+	{
+		"bad secondSpec four tokens",
+		{ "WARRIOR", "?", "60", "", "?", "?", "?", "0", "?", "Arms/Fury/Protection/Holy" },
+	},
+	{
+		"bad active spec four tokens",
+		{ "WARRIOR", "Arms/Fury/Protection/Holy", "60", "", "?", "?", "?", "0", "?", "?" },
+	},
 }
 for _, case in ipairs(badCases) do
 	local res, why = fw.decode(case[2])
 	check("rejects " .. case[1], res == nil and why ~= nil)
 end
+
+-- 8. Dual Spec: tied active plus a second spec round-trips in one message under 255 bytes.
+local dual = {
+	classToken = "HUNTER",
+	specName = "Beast Mastery/Marksmanship",
+	secondSpec = "Beast Mastery/Survival",
+	level = 100,
+	professions = { Leatherworking = 300, Blacksmithing = 300 },
+	knowsRecipe = true,
+	ownsCollectible = true,
+	canUse = true,
+	ownedLevel = 9999,
+	avgIlvl = 999.99,
+}
+local encDual = assert(fw.encode(dual))
+check("dual_spec_round_trip_under_255_bytes: ten fields", #encDual == 10 and fw.FIELD_COUNT == 10)
+local dualFields = { "1234567890-abcdef-123456", "N" }
+for _, f in ipairs(encDual) do
+	dualFields[#dualFields + 1] = f
+end
+local dualWire = assert(ns.encode("DECLARE", dualFields))
+check("dual_spec_round_trip_under_255_bytes: DECLARE " .. #dualWire .. " bytes <= 255", #dualWire <= 255)
+check("dual_spec_round_trip_under_255_bytes: round-trip exact", equalSet(dual, assert(fw.decode(encDual))))
+check("dual_spec_round_trip_under_255_bytes: offset decode", equalSet(dual, assert(fw.decode(dualFields, 3))))
+
+-- 9. Legacy 9-field payloads decode cleanly with secondSpec unknown (nil).
+local legacy = {}
+for index = 1, 9 do
+	legacy[index] = encDual[index]
+end
+local decLegacy = assert(fw.decode(legacy))
+check(
+	"legacy_nine_field_compat: nine fields decode with secondSpec nil",
+	decLegacy.secondSpec == nil and decLegacy.specName == dual.specName and fw.MIN_FIELD_COUNT == 9
+)
+local withPrefixLegacy = { "draw-42", "N" }
+for _, f in ipairs(legacy) do
+	withPrefixLegacy[#withPrefixLegacy + 1] = f
+end
+check(
+	"legacy_nine_field_compat: DECLARE offset legacy decodes",
+	assert(fw.decode(withPrefixLegacy, 3)).secondSpec == nil
+)
 
 print = S.realPrint
 io.write("test_facts_wire ok\n")

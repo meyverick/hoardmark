@@ -60,10 +60,13 @@ do
 	check("Bob declares with whisper dropped", b.peerstate.declare("N") == true)
 	fw.flush()
 	fw.advance(4)
-	check("no group resend before 5s", groupResends == 0 and fw.as("Me").draw.current.tally["Bob-Realm"] == nil)
+	check(
+		"facts_whisper_group_fallback: no group resend before 5s",
+		groupResends == 0 and fw.as("Me").draw.current.tally["Bob-Realm"] == nil
+	)
 	fw.advance(1.5)
 	check(
-		"single group-channel resend after 5s accepted once",
+		"facts_whisper_group_fallback: single group-channel resend after 5s accepted once",
 		groupResends == 1 and fw.as("Me").draw.current.tally["Bob-Realm"] ~= nil
 	)
 	check("Bob confirmed via ACK after fallback", fw.as("Bob").draw.current.myTier == "N")
@@ -86,9 +89,12 @@ do
 	bobNs.tx.enqueue(bobNs.tx.LANE_VOTE, assert(bobNs.encode("DECLARE", f)), "Me-Realm")
 	rw.flush()
 	rw.advance(0.5)
-	check("host rejected forged Need", rw.as("Me").draw.current.tally["Bob-Realm"] == nil)
 	check(
-		"Bob received rejection reason and is freed to declare again",
+		"declarations_validate_or_drop: host rejected forged Need",
+		rw.as("Me").draw.current.tally["Bob-Realm"] == nil
+	)
+	check(
+		"reported_facts_rechecked: Bob received rejection reason naming the failed test and is freed to declare again",
 		bd.myTier == nil and bd.pendingTier == nil and (bd.ackError or ""):find("Blacksmithing", 1, true) ~= nil
 	)
 	check("Bob can now Roll", rw.as("Bob").peerstate.declare("R") == true)
@@ -258,7 +264,10 @@ do
 		return sealed, sealed
 	end
 	sns.drawhost.onDeclare("Bob-Realm", { sns.draw.current.id, "G" })
-	check("sealed class read holds/drops declaration", sns.draw.current.tally["Bob-Realm"] == nil)
+	check(
+		"secret_gated_checks_fail_closed: sealed class read holds/drops declaration",
+		sns.draw.current.tally["Bob-Realm"] == nil
+	)
 	UnitClass = realClass
 	UnitFullName = function()
 		return sealed, "Realm"
@@ -282,12 +291,93 @@ do
 	end
 	uns.drawhost.onDeclare("Bob-Realm", df)
 	check(
-		"unknown profession fact accepted and flagged unverified",
+		"unknown_facts_mark_unverified: unknown profession fact accepted and flagged unverified",
 		ud.tally["Bob-Realm"] ~= nil and ud.tally["Bob-Realm"].unverified == true
 	)
 	local encodedRow = uns.draw.encodeRow(ud.tally["Bob-Realm"])
 	local decodedRow = uns.draw.decodeRow(encodedRow, 1)
 	check("unverified flag round-trips through CLOSE row", decodedRow and decodedRow.unverified == true)
+end
+
+-- Host REQFACTS: one nudge per draw after 5s for a respondent whose FACTS whisper
+-- dropped; the peer answers once with fresh FACTS and no second nudge follows.
+do
+	local nw = group({ "Me", "Bob", "Cat" }, { Me = "WARRIOR", Bob = "MAGE", Cat = "PRIEST" })
+	local reqCount, droppedFacts = 0, false
+	nw.drop = function(entry, to)
+		if
+			entry.channel == "WHISPER"
+			and entry.sender == "Bob-Realm"
+			and entry.text:find("HDM1|FACTS|", 1, true)
+			and to == "Me"
+			and not droppedFacts
+		then
+			droppedFacts = true
+			return true
+		end
+		if to == "Bob" and entry.sender == "Me-Realm" and entry.text:find("HDM1|REQFACTS|", 1, true) then
+			reqCount = reqCount + 1
+		end
+		return false
+	end
+	local _, nd = stageAndStart(nw, CHEST)
+	nw.advance(6)
+	nw.flush()
+	local nns = nw.as("Me")
+	check(
+		"host_reqfacts_single_nudge: exactly one REQFACTS after 5s for dropped FACTS",
+		reqCount == 1 and nns.draw.current ~= nil and nns.draw.current.facts["Bob-Realm"] ~= nil
+	)
+	local bobNs = nw.as("Bob")
+	local bobSentBefore = #S.sent
+	bobNs.peerstate.onReqFacts("Me-Realm", { nd.id })
+	check(
+		"host_reqfacts_single_nudge: peer answers REQFACTS only once",
+		#S.sent == bobSentBefore and bobNs.draw.current.reqFactsAnswered == true
+	)
+	nw.advance(6)
+	nw.flush()
+	check("host_reqfacts_single_nudge: no further REQFACTS for the same draw", reqCount == 1)
+	nw.drop = nil
+end
+
+-- The once-per-draw flag is load-bearing while the unknown persists: Bob's skill
+-- lines never load, so his answered FACTS still report professions unknown and the
+-- host must not nudge again.
+do
+	local nw2 = group({ "Me", "Bob", "Cat" }, { Me = "WARRIOR", Bob = "MAGE", Cat = "PRIEST" })
+	nw2.byName.Bob.numSkillLines = 0
+	local reqCount2, droppedFacts2 = 0, false
+	nw2.drop = function(entry, to)
+		if
+			entry.channel == "WHISPER"
+			and entry.sender == "Bob-Realm"
+			and entry.text:find("HDM1|FACTS|", 1, true)
+			and to == "Me"
+			and not droppedFacts2
+		then
+			droppedFacts2 = true
+			return true
+		end
+		if to == "Bob" and entry.sender == "Me-Realm" and entry.text:find("HDM1|REQFACTS|", 1, true) then
+			reqCount2 = reqCount2 + 1
+		end
+		return false
+	end
+	stageAndStart(nw2, CHEST, { specs = {}, professions = { "Blacksmithing" } })
+	nw2.advance(6)
+	nw2.flush()
+	local nns2 = nw2.as("Me")
+	check(
+		"host_reqfacts_single_nudge: answered-but-unknown professions do not re-nudge",
+		reqCount2 == 1
+			and nns2.draw.current.facts["Bob-Realm"] ~= nil
+			and nns2.draw.current.facts["Bob-Realm"].latest.professions == nil
+	)
+	nw2.advance(6)
+	nw2.flush()
+	check("host_reqfacts_single_nudge: persistent unknown still gets no second nudge", reqCount2 == 1)
+	nw2.drop = nil
 end
 
 S.realPrint("test_draw_privacy ok")

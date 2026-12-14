@@ -234,6 +234,7 @@ local function applySnapshot(_, fields, isStart)
 	local prevFactsSentAt = sameDraw and current.factsSentAt or nil
 	local prevFactsGroupSent = sameDraw and current.factsGroupSent or nil
 	local prevFactsText = sameDraw and current.lastFactsText or nil
+	local prevReqFactsAnswered = sameDraw and current.reqFactsAnswered or nil
 	local prevStartSeq = sameDraw and current.startSeq or nil
 	local d = ns.draw.open(parsed)
 	d.host = false
@@ -251,6 +252,7 @@ local function applySnapshot(_, fields, isStart)
 	d.factsSentAt = prevFactsSentAt
 	d.factsGroupSent = prevFactsGroupSent
 	d.lastFactsText = prevFactsText
+	d.reqFactsAnswered = prevReqFactsAnswered
 	d.startSeq = prevStartSeq ~= nil and prevStartSeq or (ns.session and ns.session.seq() or 0)
 	local me = ns.playerName()
 	if me and d.tally[me] then
@@ -513,8 +515,23 @@ function peer.reset()
 	recentDraws, recentOrder = {}, {}
 end
 
+-- Host REQFACTS nudge: answer once per draw with fresh FACTS (host-only routing in
+-- protocol.route already drops non-host senders; re-verify the sender here too).
+function peer.onReqFacts(sender, fields)
+	if not ns.isHostSender(sender) then
+		return
+	end
+	local d = ns.draw.current
+	if not d or d.host or d.phase ~= "open" or fields[1] ~= d.id or d.reqFactsAnswered then
+		return
+	end
+	d.reqFactsAnswered = true
+	peer.sendFacts(d, true)
+end
+
 ns.msgHandlers.HELLO = peer.onHello
 ns.msgHandlers.REQSTATE = peer.onReqState
+ns.msgHandlers.REQFACTS = peer.onReqFacts
 ns.msgHandlers.START = function(sender, fields)
 	applySnapshot(sender, fields, true)
 end

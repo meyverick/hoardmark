@@ -97,6 +97,16 @@ frame = "HoardmarkTool.create.rightPane"
 zoom = 2
 annotate = true
 
+# Unannotated read-back of the same state: the Forever spec dropdown open in Create. This name is
+# the spec verifier sim-json:ui-layout-and-nospec-dropdown (openspec hoardmark-item-filters); the
+# nospec twin in ui-layout-nospec.toml carries the same name for the hidden-dropdown half.
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "ui-layout-and-nospec-dropdown"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+
 # Check specs through the open menu. The menu is a parentless popup, so each entry is reached by its
 # text (UIParent/Button[text=Arms]); the dropdown label follows the checked specs: Arms, then 2 Specs,
 # then 3 Specs. A checked entry whose text equals the dropdown's own label would share its path, so
@@ -180,6 +190,68 @@ client = "Host"
 name = "layout-window"
 zoom = 2
 annotate = true
+
+# Unannotated twin of the pad state above, for the in-words read-back.
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "layout-window-clean"
+zoom = 2
+
+# The same Forever trees dropdown in Config: pick the staged row, tag Warrior, open the dropdown.
+# Mouse steps flip the window back out of controller mode; the pad state above is already captured.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.config"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.config.itemList.row1"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.config.tags.specs.Warrior"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.config.tags.specDrop.padCatcher"
+
+[[steps]]
+action = "advance"
+seconds = 0.4
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "layout-config-dropdown"
+frame = "HoardmarkTool.config.rightPane"
+zoom = 2
+annotate = true
+
+# Unannotated twin of the Config dropdown state, for the in-words read-back.
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "layout-config-dropdown-clean"
+frame = "HoardmarkTool.config.rightPane"
+zoom = 2
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.config.tags.specDrop.padCatcher"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
 
 
 [lint]

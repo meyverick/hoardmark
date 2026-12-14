@@ -130,7 +130,185 @@ GetProfessions = function()
 end
 GetProfessionInfo = function(index)
 	local name = S.professions[index]
-	return name, S.professionIcons and S.professionIcons[name]
+	return name, S.professionIcons and S.professionIcons[name], S.professionRanks and S.professionRanks[name]
+end
+
+-- Forever trait / dual-spec / skill-line fixtures. `S.traitFixture` (set via S.setTraits)
+-- is `{ trees = {"Arms", "Fury", "Protection"}, spent = { {31, 20, 0}, {0, 5, 46} },
+-- activeGroup = 1, numGroups = 2, initialized = true, configIDs = {101, 102},
+-- treeID = 1482, groupIDs = {1101, 1102, 1103}, inspect = { trees = {...}, spent = {...} } }`.
+-- With no fixture installed, `_G.C_Traits` stays absent so legacy-spec tests keep
+-- exercising the documented C_Traits-absent fallback exactly as before.
+S.traitFixture = nil
+S.numSkillLines = nil -- nil reads as 1 (initialized); 0 mimics skill lines not yet loaded.
+S.inspectValid = false
+S.notifyInspectCalls, S.clearInspectCalls = {}, 0
+C_SkillInfo = {
+	GetNumSkillLines = function()
+		return S.numSkillLines or 1
+	end,
+	GetSkillLineInfo = function(index)
+		if index == 1 and (S.numSkillLines or 1) > 0 then
+			return { name = "Skills" }
+		end
+		return nil
+	end,
+}
+GetNumSpecGroups = function()
+	local fixture = S.traitFixture
+	if not fixture then
+		return 1
+	end
+	return fixture.numGroups or #(fixture.spent or {})
+end
+Constants = Constants or {}
+Constants.TraitConsts = { INSPECT_TRAIT_CONFIG_ID = -1 }
+UnitGUID = function(token)
+	if S.guids and S.guids[token] ~= nil then
+		return S.guids[token]
+	end
+	return "guid-" .. tostring(S.members[token] or token)
+end
+UnitIsDeadOrGhost = function(token)
+	if S.dead and S.dead[token] then
+		return true
+	end
+	return S.deadNames ~= nil and S.deadNames[S.members[token]] == true
+end
+CanInspect = function(token)
+	return S.members[token] ~= nil and not (S.noInspect and S.noInspect[token])
+end
+NotifyInspect = function(token)
+	S.notifyInspectCalls[#S.notifyInspectCalls + 1] = { token = token, at = S.clock }
+	if S.inspectOnNotify then
+		S.inspectOnNotify(token)
+	end
+	local hooks = S._globalHooks and S._globalHooks["NotifyInspect"]
+	if hooks then
+		for _, hook in ipairs(hooks) do
+			hook(token)
+		end
+	end
+end
+ClearInspectPlayer = function()
+	S.clearInspectCalls = S.clearInspectCalls + 1
+	S.inspectValid = false
+end
+
+local function traitConfigIndex(fixture, configID)
+	if configID == -1 then
+		return 1
+	end
+	for index, candidate in ipairs(fixture.configIDs or { 101, 102 }) do
+		if candidate == configID then
+			return index
+		end
+	end
+	return nil
+end
+
+local function traitTrees(fixture)
+	if S.inspectValid and fixture.inspect and fixture.inspect.trees then
+		return fixture.inspect.trees
+	end
+	return fixture.trees
+end
+
+-- Install the Forever C_Traits + dual-spec C_SpecializationInfo surface for a fixture.
+-- Existing C_SpecializationInfo fields (legacy test stubs) are preserved and merged.
+function S.setTraits(fixture)
+	S.traitFixture = fixture
+	_G.C_Traits = {
+		GetConfigInfo = function(configID)
+			local current = S.traitFixture
+			if not current then
+				return nil
+			end
+			if configID == -1 then
+				if not current.inspect then
+					return nil
+				end
+				return { treeIDs = { current.inspect.treeID or current.treeID or 1482 } }
+			end
+			if traitConfigIndex(current, configID) then
+				return { treeIDs = { current.treeID or 1482 } }
+			end
+			return nil
+		end,
+		GetGroupDisplayInfoByTreeID = function()
+			local current = S.traitFixture
+			if not current then
+				return {}
+			end
+			if current.displaysOverride ~= nil then
+				return current.displaysOverride
+			end
+			local trees = traitTrees(current)
+			if type(trees) ~= "table" then
+				return {}
+			end
+			local out = {}
+			for index, name in ipairs(trees) do
+				out[#out + 1] = {
+					groupID = (current.groupIDs or { 1101, 1102, 1103 })[index],
+					orderIndex = index,
+					displayName = name,
+				}
+			end
+			return out
+		end,
+		GetGroupCurrencyInfo = function(configID, groupIDs)
+			local current = S.traitFixture
+			if not current or type(groupIDs) ~= "table" then
+				return {}
+			end
+			if current.currencyOverride ~= nil then
+				return current.currencyOverride
+			end
+			local spentGroups = current.spent or {}
+			if configID == -1 then
+				spentGroups = (current.inspect and current.inspect.spent) or {}
+			end
+			local groupIndex = traitConfigIndex(current, configID) or 1
+			local spent = spentGroups[groupIndex] or {}
+			local out = {}
+			for _, groupID in ipairs(groupIDs) do
+				local treeIndex = 1
+				for index, candidate in ipairs(current.groupIDs or { 1101, 1102, 1103 }) do
+					if candidate == groupID then
+						treeIndex = index
+					end
+				end
+				out[#out + 1] = { traitNodeGroupID = groupID, currencyInfos = { { spent = spent[treeIndex] or 0 } } }
+			end
+			return out
+		end,
+		HasValidInspectData = function()
+			return S.inspectValid == true
+		end,
+	}
+	local info = _G.C_SpecializationInfo
+	if type(info) ~= "table" then
+		info = {}
+		_G.C_SpecializationInfo = info
+	end
+	info.GetActiveSpecGroup = function()
+		local current = S.traitFixture
+		return current and current.activeGroup or 1
+	end
+	info.GetCombatConfigIDForSpecGroup = function(groupIndex)
+		local current = S.traitFixture
+		return current and (current.configIDs or { 101, 102 })[groupIndex] or nil
+	end
+	info.IsInitialized = function()
+		local current = S.traitFixture
+		return current ~= nil and current.initialized ~= false
+	end
+end
+
+function S.clearTraits()
+	S.traitFixture = nil
+	_G.C_Traits = nil
 end
 S.combatNames, S.sealedCombat, S.offlineNames = {}, false, {}
 UnitAffectingCombat = function(token)

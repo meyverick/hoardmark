@@ -1,11 +1,13 @@
 -- facts_wire.lua -- compact wire codec for one voter's eligibility and pricing fact set.
--- Encodes 9 fields (tri-state 1/0/?, ownedLevel number/-/?, professions Name:skill) so
--- FACTS and DECLARE messages always stay well under the 255-byte addon message ceiling.
+-- Encodes 10 fields (tri-state 1/0/?, ownedLevel number/-/?, professions Name:skill,
+-- tri-state spec names) so FACTS and DECLARE messages always stay under the 255-byte
+-- addon message ceiling. Legacy 9-field payloads decode with secondSpec = nil.
 
 local ns = _G.Hoardmark
 
 local wire = {
-	FIELD_COUNT = 9,
+	FIELD_COUNT = 10,
+	MIN_FIELD_COUNT = 9,
 	MAX_PROFS = 2,
 	MAX_LEVEL = 999,
 	MAX_ILVL = 100000,
@@ -30,6 +32,43 @@ local function decodeTri(text)
 		return false, true
 	elseif text == "?" then
 		return nil, true
+	end
+	return nil, false
+end
+
+local function validSpecText(text)
+	if type(text) ~= "string" or text == "" or #text > 40 then
+		return false
+	end
+	if not text:match("^[A-Za-z][A-Za-z /'-]*$") then
+		return false
+	end
+	local tokens = 0
+	for token in (text .. "/"):gmatch("(.-)/") do
+		tokens = tokens + 1
+		if tokens > 3 or token:match("^%s") or token:match("%s$") or token == "" then
+			return false
+		end
+	end
+	return true
+end
+
+local function encodeSpec(value)
+	if value == false then
+		return "-"
+	elseif validSpecText(value) then
+		return value
+	end
+	return "?"
+end
+
+local function decodeSpec(text)
+	if text == "?" then
+		return nil, true
+	elseif text == "-" then
+		return false, true
+	elseif validSpecText(text) then
+		return text, true
 	end
 	return nil, false
 end
@@ -139,11 +178,11 @@ local function escapedLength(fields)
 	return total
 end
 
--- Encode a fact set table into 9 wire fields. Asserts/checks the 255-byte message budget.
+-- Encode a fact set table into 10 wire fields. Asserts/checks the 255-byte message budget.
 function wire.encode(set, headerBytes)
 	set = type(set) == "table" and set or {}
 	local classField = (type(set.classToken) == "string" and set.classToken:match("^[A-Z]+$")) and set.classToken or "?"
-	local specField = (type(set.specName) == "string" and set.specName ~= "") and set.specName or "?"
+	local specField = encodeSpec(set.specName)
 	local levelField = (type(set.level) == "number" and set.level >= 1 and set.level <= wire.MAX_LEVEL)
 			and tostring(math.floor(set.level))
 		or "?"
@@ -157,6 +196,7 @@ function wire.encode(set, headerBytes)
 		encodeTri(set.canUse),
 		encodeOwned(set.ownedLevel),
 		encodeAvgIlvl(set.avgIlvl),
+		encodeSpec(set.secondSpec),
 	}
 	local reserve = type(headerBytes) == "number" and headerBytes or wire.HEADER_RESERVE
 	local limit = ns.MAX_MESSAGE_BYTES or 255
@@ -166,13 +206,14 @@ function wire.encode(set, headerBytes)
 	return fields
 end
 
--- Decode 9 wire fields starting at offset (default 1). Returns set table, or nil and reason.
+-- Decode wire fields starting at offset (default 1): 10 fields current, 9 legacy.
+-- Returns set table, or nil and reason. A missing field 10 decodes secondSpec = nil.
 function wire.decode(fields, offset)
 	if type(fields) ~= "table" then
 		return nil, "missing fields"
 	end
 	local start = offset or 1
-	if #fields < start + wire.FIELD_COUNT - 1 then
+	if #fields < start + wire.MIN_FIELD_COUNT - 1 then
 		return nil, "truncated facts"
 	end
 	local fClass = fields[start]
@@ -184,6 +225,7 @@ function wire.decode(fields, offset)
 	local fCanUse = fields[start + 6]
 	local fOwned = fields[start + 7]
 	local fAvg = fields[start + 8]
+	local fSecond = fields[start + 9]
 
 	local classToken
 	if fClass ~= "?" then
@@ -193,12 +235,17 @@ function wire.decode(fields, offset)
 		classToken = fClass
 	end
 
-	local specName
-	if fSpec ~= "?" then
-		if type(fSpec) ~= "string" or fSpec == "" then
-			return nil, "bad spec"
+	local specName, specOk = decodeSpec(fSpec)
+	if not specOk then
+		return nil, "bad spec"
+	end
+	local secondSpec
+	if fSecond ~= nil then
+		local secondOk
+		secondSpec, secondOk = decodeSpec(fSecond)
+		if not secondOk then
+			return nil, "bad secondSpec"
 		end
-		specName = fSpec
 	end
 
 	local level
@@ -241,6 +288,7 @@ function wire.decode(fields, offset)
 	return {
 		classToken = classToken,
 		specName = specName,
+		secondSpec = secondSpec,
 		level = level,
 		professions = profs,
 		knowsRecipe = knowsRecipe,

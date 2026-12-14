@@ -49,19 +49,57 @@ check(
 -- Class rule: class key, spec key with a readable spec, spec key without one.
 local warrior = f({ specs = { "Warrior:All" } })
 tiers, reasons = elig.tiers(warrior, facts({ classToken = "MAGE" }))
-check("another class loses Need and Greed", not tiers.N and not tiers.G and tiers.R and tiers.X)
+check("class_key_passes: another class loses Need and Greed", not tiers.N and not tiers.G and tiers.R and tiers.X)
 check("the reason names the class", reasons.N:find("Needs Warrior", 1, true) ~= nil and reasons.G == reasons.N)
 tiers = elig.tiers(warrior, facts({ classToken = "WARRIOR" }))
-check("the class passes", tiers.N and tiers.G)
+check("class_key_passes: Warrior passes Need and Greed", tiers.N and tiers.G)
 local arms = f({ specs = { "Warrior:Arms" } })
-check("matching spec passes", elig.tiers(arms, facts({ classToken = "WARRIOR", specName = "Arms" })).G)
-check("matching spec ignores case", elig.tiers(arms, facts({ classToken = "WARRIOR", specName = "arms" })).G)
-check("another spec fails", not elig.tiers(arms, facts({ classToken = "WARRIOR", specName = "Fury" })).G)
-tiers, reasons = elig.tiers(arms, facts({ classToken = "WARRIOR" }), nil, true)
-check("an unreadable spec does not pass and says so", not tiers.N and reasons.N == "Could not check your spec")
-check("Roll and Pass stay open then", tiers.R and tiers.X)
+tiers = elig.tiers(arms, facts({ classToken = "WARRIOR", specName = "Arms" }))
+check("active_spec_passes_both: Arms Warrior passes Need and Greed", tiers.N and tiers.G)
 check(
-	"another rule still counts when the spec is unreadable",
+	"active_spec_passes_both: matching spec ignores case",
+	elig.tiers(arms, facts({ classToken = "WARRIOR", specName = "arms" })).G
+)
+check(
+	"active_spec_passes_both: Fury Warrior fails both",
+	(function()
+		local t = elig.tiers(arms, facts({ classToken = "WARRIOR", specName = "Fury", secondSpec = false }))
+		return not t.N and not t.G
+	end)()
+)
+check(
+	"active_spec_passes_both: tied Arms/Fury matches either spec key",
+	elig.tiers(arms, facts({ classToken = "WARRIOR", specName = "Arms/Fury" })).N
+		and elig.tiers(f({ specs = { "Warrior:Fury" } }), facts({ classToken = "WARRIOR", specName = "Arms/Fury" })).N
+)
+check(
+	"active_spec_passes_both: Feral and Feral Combat normalise",
+	elig.tiers(f({ specs = { "Druid:Feral" } }), facts({ classToken = "DRUID", specName = "Feral Combat" })).N
+		and elig.tiers(f({ specs = { "Druid:Feral Combat" } }), facts({ classToken = "DRUID", specName = "Feral" })).N
+)
+tiers, reasons = elig.tiers(arms, facts({ classToken = "WARRIOR", specName = "Fury", secondSpec = "Protection" }))
+check(
+	"second_spec_opens_greed_only: Fury with Protection second fails Need naming Arms",
+	not tiers.N and reasons.N:find("Warrior:Arms", 1, true) ~= nil
+)
+tiers = elig.tiers(
+	f({ specs = { "Warrior:Protection" } }),
+	facts({ classToken = "WARRIOR", specName = "Fury", secondSpec = "Protection" })
+)
+check("second_spec_opens_greed_only: second spec opens Greed only", not tiers.N and tiers.G)
+tiers, _, _, pending = elig.tiers(arms, facts({ classToken = "WARRIOR", specName = false, secondSpec = false }))
+check(
+	"wear_and_spec_conjunction_on_need: known-unspecialized false fails cleanly, not pending",
+	not tiers.N and not tiers.G and pending.N ~= true and pending.G ~= true
+)
+tiers, reasons = elig.tiers(arms, facts({ classToken = "WARRIOR" }), nil, true)
+check(
+	"unreadable_spec_pending: an unreadable spec does not pass and says so",
+	not tiers.N and reasons.N == "Could not check your spec"
+)
+check("unanswered_at_draw_end: Roll and Pass stay open then", tiers.R and tiers.X)
+check(
+	"other_rules_rescue_unreadable_spec: another rule still counts when the spec is unreadable",
 	elig.tiers(f({ specs = { "Warrior:Arms", "Warrior:All" } }), facts({ classToken = "WARRIOR" })).G
 )
 check(
@@ -73,7 +111,7 @@ check("an unreadable class fails closed", not tiers.N and reasons.N == "Could no
 
 -- Profession rule: held primary profession; nil professions is unanswerable; empty {} is definite fail.
 local mining = f({ professions = { "Mining" } })
-check("holder passes", elig.tiers(mining, facts({ professions = { Mining = 1 } })).G)
+check("profession_holder_passes: holder passes", elig.tiers(mining, facts({ professions = { Mining = 1 } })).G)
 tiers, reasons = elig.tiers(mining, facts({ professions = { Skinning = 50 } }))
 check("a non-holder fails with the profession named", not tiers.N and reasons.N == "Needs Mining")
 tiers, reasons, _, pending = elig.tiers(mining, { classToken = "MAGE", professions = nil })
@@ -138,11 +176,12 @@ local function owner(value)
 end
 check("an unowned collectible passes", elig.tiers(mount, owner(false)).G)
 tiers, reasons = elig.tiers(mount, owner(true))
-check("an owned collectible fails", not tiers.N and reasons.N == "Already collected")
+check("owned_collectible_fails: an owned collectible fails", not tiers.N and reasons.N == "Already collected")
 tiers, reasons = elig.tiers(mount, owner(nil), nil, true)
 check("an unanswerable collectible does not pass", not tiers.N and reasons.N == "Could not check your collection")
 
--- Gear: Need reads `wear`; Greed reads class keys.
+-- Gear with class keys: Need needs wear AND class/active-spec; Greed reads class/spec
+-- (active or second spec) and ignores wear. Without class keys both tiers read wear.
 local gear = f({ specs = { "Druid:All" }, collect = "wear" })
 local function usable(value, class)
 	return facts({
@@ -153,19 +192,64 @@ local function usable(value, class)
 	})
 end
 tiers, reasons = elig.tiers(gear, usable(true))
-check("a usable item opens Need and Greed", tiers.N and tiers.G)
+check("need_wear_default_gear: a usable item opens Need and Greed", tiers.N and tiers.G)
 tiers, reasons = elig.tiers(gear, usable(false))
 check(
-	"an item above the level closes Need but Greed follows the class",
+	"greed_expected_wearer: an item above the level closes Need but Greed follows the class",
 	not tiers.N and tiers.G and reasons.N == "Cannot use this item yet"
 )
 tiers = elig.tiers(gear, usable(true, "MAGE"))
-check("another class can Need only what its client says is wearable", tiers.N and not tiers.G)
+check("wear_and_spec_conjunction_on_need: another class fails Need alongside wear", not tiers.N and not tiers.G)
+tiers = elig.tiers(f({ collect = "wear" }), usable(false))
+check("greed_expected_wearer: wear-only filter reads wear on Greed too", not tiers.N and not tiers.G)
+tiers = elig.tiers(f({ specs = { "Warrior:All", "Druid:All" }, collect = "wear" }), usable(false))
+check("greed_expected_wearer: expected-wearer class opens Greed above level", not tiers.N and tiers.G)
+tiers = elig.tiers(f({ specs = { "Warrior:All" }, collect = "wear" }), usable(false))
+check("greed_expected_wearer: non-expected class closes Greed", not tiers.N and not tiers.G)
+-- Plate narrowed to Warrior:Protection with wear: only active Protection passes Need;
+-- Fury with Protection second passes Greed only; a Paladin fails both.
+local plate = f({ specs = { "Warrior:Protection" }, collect = "wear" })
+local function plateFacts(classToken, specName, secondSpec, canUseItem)
+	return facts({
+		classToken = classToken,
+		specName = specName,
+		secondSpec = secondSpec,
+		canUse = function()
+			return canUseItem
+		end,
+	})
+end
+check(
+	"wear_and_spec_conjunction_on_need: Protection Warrior passes Need",
+	elig.tiers(plate, plateFacts("WARRIOR", "Protection", false, true)).N
+)
+tiers = elig.tiers(plate, plateFacts("WARRIOR", "Fury", "Protection", true))
+check("wear_and_spec_conjunction_on_need: Fury with Protection second passes Greed only", not tiers.N and tiers.G)
+tiers = elig.tiers(plate, plateFacts("PALADIN", "Protection", false, true))
+check("wear_and_spec_conjunction_on_need: Paladin fails both", not tiers.N and not tiers.G)
+tiers = elig.tiers(plate, plateFacts("WARRIOR", "Protection", false, false))
+check("wear_and_spec_conjunction_on_need: Protection spec without wear fails Need", not tiers.N and tiers.G)
+tiers = elig.tiers(
+	f({ specs = { "Warrior:Protection" }, professions = { "Mining" }, collect = "wear" }),
+	facts({
+		classToken = "WARRIOR",
+		specName = "Fury",
+		secondSpec = false,
+		professions = { Mining = 200 },
+		canUse = function()
+			return true
+		end,
+	})
+)
+check("wear_and_spec_conjunction_on_need: another rule still rescues Need", tiers.N)
 tiers, reasons, _, pending = elig.tiers(gear, usable(nil))
-check("an unanswered wear check is pending", not tiers.N and pending.N and reasons.N == elig.CHECKING)
+check(
+	"wear_check_unanswerable: an unanswered wear check is pending",
+	not tiers.N and pending.N and reasons.N == elig.CHECKING
+)
 tiers, reasons, _, pending = elig.tiers(gear, usable(nil), nil, true)
 check(
-	"a pending tier at the end of the draw says it could not be checked",
+	"unanswered_at_draw_end: a pending tier at the end says it could not be checked",
 	pending.N and reasons.N == "Could not check whether you can use this"
 )
 check("Roll and Pass stay open while pending", tiers.R and tiers.X)
@@ -189,7 +273,7 @@ check(
 	elig.hostAllows(warrior, "Mage-Realm", "R") and elig.hostAllows(warrior, "Mage-Realm", "X")
 )
 check(
-	"unrestricted: Need allowed, Greed dropped",
+	"untagged_drops_greed: unrestricted Need allowed, Greed dropped",
 	elig.hostAllows(filter.empty(), "Mage-Realm", "N", { classToken = "MAGE", level = 55 })
 		and not elig.hostAllows(filter.empty(), "Mage-Realm", "G", { classToken = "MAGE", level = 55 })
 )
@@ -200,9 +284,23 @@ check(
 
 -- Class-only filter checks roster class.
 local ok, why, unv = elig.hostAllows(warrior, "Warrior-Realm", "N", { classToken = "WARRIOR", level = 60 })
-check("class-only: tagged class allowed and verified", ok and not unv)
+check("class_only_checks_roster: tagged class allowed and verified", ok and not unv)
 ok, why = elig.hostAllows(warrior, "Mage-Realm", "N", { classToken = "MAGE", level = 55 })
-check("class-only: other class dropped with reason", not ok and why:find("Needs Warrior", 1, true) ~= nil)
+check("class_only_checks_roster: other class dropped with reason", not ok and why:find("Needs Warrior", 1, true) ~= nil)
+ok, why = elig.hostAllows(arms, "Warrior-Realm", "G", {
+	classToken = "WARRIOR",
+	level = 60,
+	specName = "Fury",
+	secondSpec = "Arms",
+})
+check("second_spec_opens_greed_only: host accepts Greed on second spec", ok)
+ok, why = elig.hostAllows(arms, "Warrior-Realm", "N", {
+	classToken = "WARRIOR",
+	level = 60,
+	specName = "Fury",
+	secondSpec = "Arms",
+})
+check("second_spec_opens_greed_only: host rejects Need on second spec only", not ok)
 
 -- Reported profession facts are re-checked: definite lack rejects naming the failed test.
 ok, why = elig.hostAllows(mining, "Mage-Realm", "N", { classToken = "MAGE", level = 55, professions = {} })
@@ -215,6 +313,17 @@ check("held profession accepted and verified", ok and not unv)
 ok, why, unv = elig.hostAllows(mining, "Mage-Realm", "N", { classToken = "MAGE", level = 55, professions = nil })
 check("unknown professions accepted as unverified", ok and unv == true)
 ok, why, unv = elig.hostAllows(gear, "Mage-Realm", "N", { classToken = "MAGE", level = 55, canUse = nil }, 777)
+check(
+	"wear_and_spec_conjunction_on_need: wrong-class Mage rejected despite unknown canUse",
+	not ok and why:find("Druid", 1, true) ~= nil
+)
+ok, why, unv = elig.hostAllows(
+	f({ specs = { "Warrior:All" }, collect = "wear" }),
+	"Warrior-Realm",
+	"N",
+	{ classToken = "WARRIOR", level = 60, canUse = nil },
+	777
+)
 check("unknown canUse accepted as unverified", ok and unv == true)
 ok, why = elig.hostAllows(gear, "Mage-Realm", "N", { classToken = "MAGE", level = 55, canUse = false }, 777)
 check("definite canUse=false rejected", not ok and why == "Cannot use this item yet")
@@ -223,13 +332,19 @@ check("wear filter class-checks Greed", not ok)
 
 -- Roster contradiction (class or level) drops immediately.
 ok, why = elig.hostAllows(warrior, "Mage-Realm", "N", { classToken = "WARRIOR", level = 55 })
-check("reported class contradicting roster dropped", not ok and why:find("contradicts roster", 1, true) ~= nil)
+check(
+	"roster_contradiction_dropped: reported class contradicting roster dropped",
+	not ok and why:find("contradicts roster", 1, true) ~= nil
+)
 ok, why = elig.hostAllows(filter.empty(), "Mage-Realm", "N", { classToken = "MAGE", level = 60 })
-check("reported level contradicting roster dropped", not ok and why:find("contradicts roster", 1, true) ~= nil)
+check(
+	"roster_contradiction_dropped: reported level contradicting roster dropped",
+	not ok and why:find("contradicts roster", 1, true) ~= nil
+)
 
 -- Host eligible Need count excludes unknown facts and unreadable owned levels.
 check(
-	"hostEligibleNeed counts verified Need pass",
+	"host_eligible_need_excludes_unknowns: hostEligibleNeed counts verified Need pass",
 	elig.hostEligibleNeed(
 		mining,
 		"Mage-Realm",
@@ -237,7 +352,7 @@ check(
 	)
 )
 check(
-	"hostEligibleNeed excludes unknown professions",
+	"host_eligible_need_excludes_unknowns: excludes unknown professions",
 	not elig.hostEligibleNeed(
 		mining,
 		"Mage-Realm",
@@ -245,7 +360,7 @@ check(
 	)
 )
 check(
-	"hostEligibleNeed excludes unknown ownedLevel",
+	"host_eligible_need_excludes_unknowns: excludes unknown ownedLevel",
 	not elig.hostEligibleNeed(
 		mining,
 		"Mage-Realm",
@@ -253,12 +368,31 @@ check(
 	)
 )
 check(
-	"hostEligibleNeed accepts non-equip ownedLevel=false",
+	"host_eligible_need_excludes_unknowns: accepts non-equip ownedLevel=false",
 	elig.hostEligibleNeed(
 		mining,
 		"Mage-Realm",
 		{ classToken = "MAGE", level = 55, professions = { Mining = 100 }, ownedLevel = false }
 	)
+)
+check(
+	"host_eligible_need_excludes_unknowns: second spec alone is not Need-eligible",
+	not elig.hostEligibleNeed(plate, "Warrior-Realm", {
+			classToken = "WARRIOR",
+			level = 60,
+			specName = "Fury",
+			secondSpec = "Protection",
+			canUse = true,
+			ownedLevel = 40,
+		})
+		and elig.hostEligibleNeed(plate, "Warrior-Realm", {
+			classToken = "WARRIOR",
+			level = 60,
+			specName = "Protection",
+			secondSpec = false,
+			canUse = true,
+			ownedLevel = 40,
+		})
 )
 
 -- Unreadable or sealed roster class on a class-only filter holds (fails closed).

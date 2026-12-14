@@ -198,6 +198,63 @@ do
 	)
 end
 
+-- Forever C_Traits present: the full 9x3 Classic catalogue for every class, even
+-- though Retail spec selection stays disabled on Forever.
+S.setTraits({
+	trees = { "Arms", "Fury", "Protection" },
+	spent = { { 31, 20, 0 } },
+	activeGroup = 1,
+	numGroups = 1,
+	initialized = true,
+	configIDs = { 101 },
+})
+_G.C_SpecializationInfo.IsSpecSelectionEnabled = function()
+	return false
+end
+local warriorTrees = specs.catalogue("WARRIOR")
+check(
+	"forever catalogue: Warrior lists Arms Fury Protection",
+	#warriorTrees == 3 and warriorTrees[1] == "Arms" and warriorTrees[2] == "Fury" and warriorTrees[3] == "Protection"
+)
+local druidTrees = specs.catalogue("DRUID")
+check(
+	"forever catalogue: Druid lists Balance Feral Combat Restoration",
+	#druidTrees == 3
+		and druidTrees[1] == "Balance"
+		and druidTrees[2] == "Feral Combat"
+		and druidTrees[3] == "Restoration"
+)
+for token in pairs(specs.CLASS_IDS) do
+	check("forever catalogue: three trees for " .. token, #specs.catalogue(token) == 3)
+end
+check("forever catalogue: available", specs.available() == true)
+warriorTrees[1] = "Mutated"
+check("forever catalogue: returned list is a copy", specs.catalogue("WARRIOR")[1] == "Arms")
+
+-- The local player's live tree names win for their own class only.
+S.classes.player = "WARRIOR"
+S.traitFixture.trees = { "Alpha", "Beta", "Gamma" }
+check(
+	"forever catalogue: live tree names for the local class",
+	#specs.catalogue("WARRIOR") == 3 and specs.catalogue("WARRIOR")[1] == "Alpha"
+)
+check("forever catalogue: embedded trees for other classes", specs.catalogue("MAGE")[1] == "Arcane")
+S.traitFixture.trees = { "Arms", "Fury", "Protection" }
+S.classes.player = nil
+
+-- An explicit class-named-only override still hides that class's specs.
+_G.C_SpecializationInfo.IsSpecSelectionEnabled = function()
+	return true
+end
+_G.GetSpecializationInfoForClassID = function(classId, index)
+	if classId == 1 and index == 1 then
+		return 101, "Warrior"
+	end
+end
+check("forever catalogue: class-named override hides Warrior", #specs.catalogue("WARRIOR") == 0)
+check("forever catalogue: override leaves other classes listed", #specs.catalogue("MAGE") == 3)
+S.clearTraits()
+
 _G.C_SpecializationInfo, _G.GetSpecializationInfoForClassID = nil, nil
 
 S.realPrint("test_tagpanel_specs ok")

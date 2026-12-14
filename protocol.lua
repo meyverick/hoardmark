@@ -11,6 +11,7 @@ local SINGLE = {
 	DECLARE = true,
 	ACK = true,
 	REQSTATE = true,
+	REQFACTS = true,
 	REQLOGS = true,
 	COMBAT_ENTER = true,
 	COMBAT_EXIT = true,

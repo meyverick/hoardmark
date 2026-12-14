@@ -14,6 +14,33 @@ local function normalizeClass(text)
 	return type(text) == "string" and (text:lower():gsub("[%s_]", "")) or nil
 end
 
+-- One spec token for comparison: case-folded, trimmed, and "feral" unified with
+-- Forever's "Feral Combat" tree name so saved Druid:Feral keys keep matching.
+local function normalizeSpecToken(text)
+	if type(text) ~= "string" then
+		return nil
+	end
+	local token = text:lower():gsub("^%s+", ""):gsub("%s+$", ""):gsub("%s+", " ")
+	if token == "feral" then
+		token = "feral combat"
+	end
+	return token
+end
+
+-- True when a possibly "/"-joined tied spec value contains the required spec.
+local function specMatches(required, held)
+	if type(held) ~= "string" then
+		return false
+	end
+	local want = normalizeSpecToken(required)
+	for token in (held .. "/"):gmatch("(.-)/") do
+		if normalizeSpecToken(token) == want then
+			return true
+		end
+	end
+	return false
+end
+
 -- Class token of a unit ("WARRIOR"), nil when unknown or sealed.
 function elig.classToken(unit)
 	if not _G.UnitClass then
@@ -45,8 +72,11 @@ local function classList(specs)
 	return table.concat(names, ", ")
 end
 
--- pass, reason, unanswerable
-local function classRule(filter, facts)
+-- pass, reason, unanswerable. Need (needNow) accepts only the active spec and is
+-- pending only while the active spec is unknown (nil; false is known-unspecialized).
+-- Greed also accepts the Dual Spec second spec and is pending while either the active
+-- spec did not pass and is unknown, or the second spec is unknown.
+local function classRule(filter, facts, _itemId, needNow)
 	local mine = normalizeClass(facts.classToken)
 	local unanswerable = false
 	for _, key in ipairs(filter.specs) do
@@ -55,10 +85,20 @@ local function classRule(filter, facts)
 			if spec == "All" then
 				return true
 			end
-			if facts.specName == nil then
-				unanswerable = true
-			elseif spec:lower() == facts.specName:lower() then
+			if specMatches(spec, facts.specName) then
 				return true
+			end
+			if needNow then
+				if facts.specName == nil then
+					unanswerable = true
+				end
+			else
+				if specMatches(spec, facts.secondSpec) then
+					return true
+				end
+				if facts.specName == nil or facts.secondSpec == nil then
+					unanswerable = true
+				end
 			end
 		end
 	end
@@ -140,9 +180,32 @@ local function wearRule(facts, itemId)
 	return false, "Cannot use this item yet"
 end
 
-local function collectRule(filter, facts, itemId)
-	if filter.collect == "wear" then
+-- The gear rule. With class/spec keys present, Need needs BOTH wear and the
+-- class/active-spec rule; a definite failure of either fails the combination with
+-- that reason, and otherwise either pending answer keeps it pending. In every
+-- other shape (no class keys) it is the plain wear rule. Greed never reaches the
+-- combined branch: the rules table leaves wear off Greed when specs are present.
+local function gearRule(filter, facts, itemId, needNow)
+	if not (needNow and #filter.specs > 0) then
 		return wearRule(facts, itemId)
+	end
+	local wearPass, wearWhy, wearPending = wearRule(facts, itemId)
+	if wearPass then
+		return classRule(filter, facts, itemId, true)
+	end
+	if not wearPending then
+		return false, wearWhy, false
+	end
+	local classPass, classWhy, classPending = classRule(filter, facts, itemId, true)
+	if not classPass and not classPending then
+		return false, classWhy, false
+	end
+	return false, wearWhy, true
+end
+
+local function collectRule(filter, facts, itemId, needNow)
+	if filter.collect == "wear" then
+		return gearRule(filter, facts, itemId, needNow)
 	end
 	local owned = facts.owns and facts.owns(filter.collect, itemId)
 	if owned == nil then
@@ -162,6 +225,8 @@ function elig.evaluate(filter, facts, itemId, tier)
 	local result = { pass = false, unrestricted = false, failed = {} }
 	local wear = filter.collect == "wear"
 	local needNow = tier ~= "G"
+	-- On Need with wear+specs the class rule folds into the combined gear rule, so
+	-- the standalone class rule stays off; on Greed wear folds out and class stands.
 	local rules = {
 		{ "class", #filter.specs > 0 and not (wear and needNow), classRule },
 		{ "profession", #filter.professions > 0, professionRule },
@@ -224,11 +289,16 @@ function elig.tiers(filter, facts, itemId, ended)
 	return tiers, reasons, need, pending
 end
 
-local function rebuildReported(reported, rosterClass, rosterLevel)
+local function rebuildReported(reported, rosterClass, rosterLevel, inspectedSpec, hasInspect)
 	reported = type(reported) == "table" and reported or {}
+	local specName = reported.specName
+	if specName == nil and hasInspect then
+		specName = inspectedSpec
+	end
 	return {
 		classToken = rosterClass or reported.classToken,
-		specName = reported.specName,
+		specName = specName,
+		secondSpec = reported.secondSpec,
 		level = rosterLevel or reported.level,
 		professions = reported.professions,
 		knowsSpell = function()
@@ -262,21 +332,51 @@ local function rosterCheck(voter, reported)
 			return nil, nil, "reported level contradicts roster"
 		end
 	end
-	return rosterClass, rosterLevel, nil
+	-- Fresh host inspect of the active spec: a definite claim (a real spec, or a
+	-- known-none `false`) that the inspected tree does not contain contradicts.
+	-- An inspected tied set containing the claim is agreement, and inspect `false`
+	-- (0/0/0) contradicts only a claimed real spec, never a claimed none.
+	local inspectedSpec, hasInspect = nil, false
+	local insp = ns.inspect
+	if insp and insp.freshActiveSpec then
+		local spec, fresh = insp.freshActiveSpec(voter)
+		if fresh then
+			inspectedSpec, hasInspect = spec, true
+		end
+	end
+	if hasInspect and type(reported) == "table" then
+		local claimed = reported.specName
+		if type(claimed) == "string" then
+			if inspectedSpec == false or not specMatches(claimed, inspectedSpec) then
+				return nil, nil, "reported spec contradicts inspect"
+			end
+		elseif claimed == false and type(inspectedSpec) == "string" then
+			return nil, nil, "reported spec contradicts inspect"
+		end
+	end
+	return rosterClass, rosterLevel, nil, inspectedSpec, hasInspect
 end
 
-local function needsRosterClass(filter, tier)
-	if ns.filter.isEmpty(filter) then
+-- True when the filter names at least one concrete spec, so an accepted pass may
+-- have depended on the active spec and stays unverified without fresh inspect.
+local function dependsOnActiveSpec(filter)
+	for _, key in ipairs(filter.specs or {}) do
+		local spec = key:match("^[^:]+:(.+)$")
+		if spec ~= nil and spec ~= "All" then
+			return true
+		end
+	end
+	return false
+end
+
+local function needsRosterClass(filter)
+	if ns.filter.isEmpty(filter) or #filter.specs == 0 then
 		return false
 	end
-	local wear = filter.collect == "wear"
-	local needNow = tier ~= "G"
-	local classActive = #filter.specs > 0 and not (wear and needNow)
-	if not classActive then
-		return false
-	end
-	-- Class-only filter (or Greed on wear+class with no professions) needs the roster class.
-	return #filter.professions == 0 and (filter.collect == nil or (wear and not needNow))
+	-- The class/spec rule decides both tiers (standalone, or folded into the Need
+	-- gear rule), so it needs the roster class whenever no other rule can rescue:
+	-- no professions, and either no collect rule or the gear (wear) rule itself.
+	return #filter.professions == 0 and (filter.collect == nil or filter.collect == "wear")
 end
 
 -- Host re-check of a declaration against reported facts and live roster.
@@ -290,7 +390,7 @@ function elig.hostAllows(filter, voter, tier, reportedFacts, itemId)
 	if tier ~= "N" and tier ~= "G" then
 		return false, "unavailable tier", false
 	end
-	local rosterClass, rosterLevel, contradiction = rosterCheck(voter, reportedFacts)
+	local rosterClass, rosterLevel, contradiction, inspectedSpec, hasInspect = rosterCheck(voter, reportedFacts)
 	if contradiction then
 		return false, contradiction, false
 	end
@@ -300,13 +400,13 @@ function elig.hostAllows(filter, voter, tier, reportedFacts, itemId)
 		end
 		return true, nil, false
 	end
-	if needsRosterClass(filter, tier) and not rosterClass then
+	if needsRosterClass(filter) and not rosterClass then
 		return false, "hold", false
 	end
-	local rebuilt = rebuildReported(reportedFacts, rosterClass, rosterLevel)
+	local rebuilt = rebuildReported(reportedFacts, rosterClass, rosterLevel, inspectedSpec, hasInspect)
 	local result = elig.evaluate(filter, rebuilt, itemId, tier)
 	if result.pass then
-		return true, nil, false
+		return true, nil, not hasInspect and dependsOnActiveSpec(filter)
 	end
 	if result.pending then
 		return true, nil, true
@@ -322,14 +422,14 @@ function elig.hostEligibleNeed(filter, voter, reportedFacts, itemId)
 	if reportedFacts.ownedLevel == nil then
 		return false
 	end
-	local rosterClass, rosterLevel, contradiction = rosterCheck(voter, reportedFacts)
+	local rosterClass, rosterLevel, contradiction, inspectedSpec, hasInspect = rosterCheck(voter, reportedFacts)
 	if contradiction then
 		return false
 	end
-	if needsRosterClass(filter, "N") and not rosterClass then
+	if needsRosterClass(filter) and not rosterClass then
 		return false
 	end
-	local rebuilt = rebuildReported(reportedFacts, rosterClass, rosterLevel)
+	local rebuilt = rebuildReported(reportedFacts, rosterClass, rosterLevel, inspectedSpec, hasInspect)
 	local result = elig.evaluate(filter, rebuilt, itemId, "N")
 	return result.pass == true
 end

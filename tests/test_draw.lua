@@ -138,7 +138,7 @@ check("peer refuses to start", select(2, bob.drawhost.start(first)) == "only the
 -- Host declares locally (no DECLARE message, no tally leaked to peers).
 ns = world.as("Me")
 S.sent = {}
-check("host declares locally", ns.peerstate.declare("N") == true)
+check("host_declares_locally: host declares locally", ns.peerstate.declare("N") == true)
 local sawDeclare, sawTally = false, false
 for _, entry in ipairs(S.sent) do
 	if entry.text:find("|DECLARE|", 1, true) then
@@ -197,7 +197,7 @@ ns.drawhost.onDeclare("Cat-Realm", { d.id, "G" })
 check("untagged draw drops Greed declares", ns.draw.current.tally["Cat-Realm"] == nil)
 ns.drawhost.onDeclare("Bob-Realm", { d.id, "R" })
 check(
-	"duplicate declare keeps the first",
+	"double_declaration_dropped: duplicate declare keeps the first",
 	ns.draw.current.tally["Bob-Realm"].tier == "N" and ns.draw.current.order == before
 )
 

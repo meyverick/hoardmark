@@ -109,6 +109,28 @@ stubSpecs("named")
 local named = panel()
 check("hidden with a class-named entry", named.specDrop:IsShown() == false)
 
+-- Forever traits present: the dropdown shows with the Warrior trees.
+S.setTraits({
+	trees = { "Arms", "Fury", "Protection" },
+	spent = { { 31, 20, 0 }, { 0, 5, 46 } },
+	activeGroup = 1,
+	numGroups = 2,
+	initialized = true,
+	configIDs = { 101, 102 },
+})
+_G.C_SpecializationInfo, _G.GetSpecializationInfoForClassID = nil, nil
+local foreverPanel = panel()
+check("forever traits show the spec dropdown", foreverPanel.specDrop:IsShown() == true)
+foreverPanel.specs.chips[1]:Click()
+local foreverArms = false
+for _, box in ipairs(foreverPanel.specDrop._menu.boxes) do
+	if box.key == "Warrior:Arms" then
+		foreverArms = true
+	end
+end
+check("forever dropdown lists Warrior:Arms", foreverArms)
+S.clearTraits()
+
 -- Shown with real specs.
 stubSpecs("full")
 local q = panel()

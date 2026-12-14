@@ -113,6 +113,18 @@ check("host ACK delivered", acks == 1)
 ns.route(assert(ns.encode("FACTS", { "1:1", "MAGE" })), "Bob-Realm", "WHISPER")
 check("member FACTS delivered", factsSeen == 1)
 
+-- REQFACTS is a single-message kind routed to the host only.
+local reqSeen = 0
+ns.msgHandlers.REQFACTS = function()
+	reqSeen = reqSeen + 1
+end
+check("reqfacts_host_only: REQFACTS is single-message", ns.WIRE_KINDS.single.REQFACTS == true)
+local reqMsg = assert(ns.encode("REQFACTS", { "1:1" }))
+ns.route(reqMsg, "Bob-Realm", "PARTY")
+check("reqfacts_host_only: non-host REQFACTS ignored", reqSeen == 0)
+ns.route(reqMsg, "Alice-Realm", "PARTY")
+check("reqfacts_host_only: host REQFACTS delivered", reqSeen == 1)
+
 -- Control traffic: host only; recovery replies accept a solicited nonce from any member.
 local control = {}
 ns.msgHandlers.START = function(sender, f)

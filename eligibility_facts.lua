@@ -15,7 +15,178 @@ local function safe(call, ...)
 	return pcall(call, ...)
 end
 
+local skillsReady = false
+function facts.skillsReady()
+	return skillsReady
+end
+ns.on("SKILL_LINES_CHANGED", function()
+	skillsReady = true
+end)
+
+local function readableNumber(value)
+	local read = ns.readable(value)
+	return type(read) == "number" and read or nil
+end
+
+-- Classic 3-tree spec for one trait config: the display name of the tree with the most
+-- points spent, every tied tree joined with "/", `false` for a readable 0/0/0 config
+-- (known unspecialized), or nil when the config cannot be read yet. Reusable by the
+-- host inspect cache, which reads the inspect config (-1) through this same helper.
+function facts.readTraitSpec(configID)
+	local traits = _G.C_Traits
+	if type(traits) ~= "table" or readableNumber(configID) == nil then
+		return nil
+	end
+	if configID ~= -1 then
+		local info = _G.C_SpecializationInfo
+		if type(info) == "table" and type(info.IsInitialized) == "function" then
+			local ok, initialized = safe(info.IsInitialized)
+			if not ok or ns.readable(initialized) == false then
+				return nil
+			end
+		end
+	end
+	local cfgOk, cfg = safe(traits.GetConfigInfo, configID)
+	cfg = cfgOk and ns.readable(cfg) or nil
+	if type(cfg) ~= "table" then
+		return nil
+	end
+	local treeIDs = ns.readable(cfg.treeIDs)
+	if type(treeIDs) ~= "table" or readableNumber(treeIDs[1]) == nil then
+		return nil
+	end
+	local displaysOk, displays = safe(traits.GetGroupDisplayInfoByTreeID, treeIDs[1])
+	displays = displaysOk and ns.readable(displays) or nil
+	if type(displays) ~= "table" or #displays == 0 then
+		return nil
+	end
+	local groups = {}
+	for _, display in ipairs(displays) do
+		display = type(display) == "table" and ns.readable(display) or nil
+		local name = display and ns.readable(display.displayName) or nil
+		local groupID = display and readableNumber(display.groupID) or nil
+		local order = display and readableNumber(display.orderIndex) or nil
+		if type(name) == "string" and name ~= "" and groupID ~= nil then
+			groups[#groups + 1] = { name = name, groupID = groupID, order = order or #groups + 1 }
+		end
+	end
+	if #groups == 0 then
+		return nil
+	end
+	table.sort(groups, function(a, b)
+		return a.order < b.order
+	end)
+	local groupIDs = {}
+	for _, group in ipairs(groups) do
+		groupIDs[#groupIDs + 1] = group.groupID
+	end
+	local currencyOk, currency = safe(traits.GetGroupCurrencyInfo, configID, groupIDs)
+	currency = currencyOk and ns.readable(currency) or nil
+	if type(currency) ~= "table" then
+		return nil
+	end
+	local spentByGroup = {}
+	for _, entry in ipairs(currency) do
+		if type(entry) == "table" then
+			local groupID = readableNumber(entry.traitNodeGroupID)
+			local infos = ns.readable(entry.currencyInfos)
+			local first = type(infos) == "table" and ns.readable(infos[1]) or nil
+			if groupID ~= nil and type(first) == "table" then
+				spentByGroup[groupID] = readableNumber(first.spent)
+			end
+		end
+	end
+	local maxSpent = 0
+	for _, group in ipairs(groups) do
+		local spent = spentByGroup[group.groupID]
+		if spent == nil then
+			return nil
+		end
+		group.spent = spent
+		maxSpent = math.max(maxSpent, spent)
+	end
+	if maxSpent <= 0 then
+		return false
+	end
+	local tied = {}
+	for _, group in ipairs(groups) do
+		if group.spent == maxSpent then
+			tied[#tied + 1] = group.name
+		end
+	end
+	return table.concat(tied, "/")
+end
+
+local function traitConfigForGroup(groupIndex)
+	local info = _G.C_SpecializationInfo
+	if type(info) == "table" and type(info.GetCombatConfigIDForSpecGroup) == "function" then
+		local ok, configID = safe(info.GetCombatConfigIDForSpecGroup, groupIndex)
+		local read = ok and readableNumber(configID) or nil
+		if read ~= nil then
+			return read
+		end
+	end
+	return nil
+end
+
+local function traitsAvailable()
+	local traits = _G.C_Traits
+	return type(traits) == "table"
+		and type(traits.GetConfigInfo) == "function"
+		and type(traits.GetGroupDisplayInfoByTreeID) == "function"
+		and type(traits.GetGroupCurrencyInfo) == "function"
+end
+
+-- Active and Dual Spec (second) specs on Forever through C_Traits. Uninitialized traits
+-- read nil/nil (pending); a locked single spec group reads secondSpec = false.
+local function readTraitSpecs()
+	local info = _G.C_SpecializationInfo
+	if type(info) == "table" and type(info.IsInitialized) == "function" then
+		local ok, initialized = safe(info.IsInitialized)
+		if not ok or ns.readable(initialized) == false then
+			return nil, nil
+		end
+	end
+	local activeGroup = 1
+	if type(info) == "table" and type(info.GetActiveSpecGroup) == "function" then
+		local ok, group = safe(info.GetActiveSpecGroup)
+		group = ok and readableNumber(group) or nil
+		if group == 1 or group == 2 then
+			activeGroup = group
+		end
+	end
+	local activeConfigID = traitConfigForGroup(activeGroup)
+	if activeConfigID == nil then
+		local talents = _G.C_ClassTalents
+		if type(talents) == "table" and type(talents.GetActiveConfigID) == "function" then
+			local ok, configID = safe(talents.GetActiveConfigID)
+			activeConfigID = ok and readableNumber(configID) or nil
+		end
+	end
+	local numGroups = nil
+	if type(_G.GetNumSpecGroups) == "function" then
+		local ok, count = safe(_G.GetNumSpecGroups)
+		local read = ok and readableNumber(count) or nil
+		numGroups = read ~= nil and math.floor(read) or nil
+	end
+	local specName
+	if activeConfigID ~= nil then
+		specName = facts.readTraitSpec(activeConfigID)
+	end
+	local secondSpec
+	if numGroups ~= nil and numGroups < 2 then
+		secondSpec = false
+	elseif numGroups ~= nil and numGroups >= 2 then
+		local otherConfigID = traitConfigForGroup(activeGroup == 1 and 2 or 1)
+		if otherConfigID ~= nil then
+			secondSpec = facts.readTraitSpec(otherConfigID)
+		end
+	end
+	return specName, secondSpec
+end
+
 -- The active spec name, or nil when the client cannot say (no spec system, no spec chosen).
+-- Legacy Retail path, used only when C_Traits is absent; secondSpec stays nil there.
 local function readSpec(classId)
 	local info = _G.C_SpecializationInfo
 	if type(info) ~= "table" then
@@ -37,19 +208,58 @@ local function readSpec(classId)
 end
 
 -- Primary professions the character holds, name to current skill. Slots 1 and 2 only: secondary
--- skills and skill-line headers never match.
+-- skills and skill-line headers never match. Returns nil while skill lines have not loaded
+-- (pending) and {} only once the client is known to hold no primary profession.
 local function readProfessions()
-	local held = {}
 	if type(_G.GetProfessions) ~= "function" or type(_G.GetProfessionInfo) ~= "function" then
-		return held
+		return nil
 	end
-	local list = { GetProfessions() }
+	local ok, first, second = safe(_G.GetProfessions)
+	if not ok then
+		return nil
+	end
+	local slots = { first, second }
+	local anySlot = false
 	for slot = 1, 2 do
-		local index = list[slot]
-		if index then
-			local name, _, rank = GetProfessionInfo(index)
+		if slots[slot] ~= nil then
+			if ns.readable(slots[slot]) == nil then
+				return nil
+			end
+			anySlot = true
+		end
+	end
+	if anySlot then
+		skillsReady = true
+	elseif not skillsReady then
+		local skills = _G.C_SkillInfo
+		local lines = nil
+		if type(skills) == "table" and type(skills.GetNumSkillLines) == "function" then
+			local linesOk, count = safe(skills.GetNumSkillLines)
+			lines = linesOk and readableNumber(count) or nil
+		end
+		if lines ~= nil and lines > 0 then
+			skillsReady = true
+		else
+			return nil
+		end
+	end
+	local held = {}
+	for slot = 1, 2 do
+		local index = slots[slot]
+		if index ~= nil then
+			local infoOk, name, _, rank = safe(_G.GetProfessionInfo, index)
+			if not infoOk then
+				return nil
+			end
+			name = ns.readable(name)
 			if type(name) == "string" and ns.PROFESSION_SET[name] then
-				held[name] = tonumber(rank) or 0
+				local readRank = readableNumber(rank)
+				if rank ~= nil and readRank == nil then
+					return nil
+				end
+				held[name] = math.floor(readRank or 0)
+			elseif name == nil then
+				return nil
 			end
 		end
 	end
@@ -77,7 +287,10 @@ local function owns(kind, itemId)
 			return nil
 		end
 		local read, _, _, _, _, _, _, _, _, _, _, collected = safe(space.GetMountInfoByID, mountId)
-		return read and type(collected) == "boolean" and collected or nil
+		if read and type(collected) == "boolean" then
+			return collected
+		end
+		return nil
 	end
 	local call
 	if kind == "toy" then
@@ -153,9 +366,16 @@ function facts.read(itemId)
 	if itemId ~= nil then
 		ownedLevel, ownedStatus = readOwned(itemId)
 	end
+	local specName, secondSpec
+	if traitsAvailable() then
+		specName, secondSpec = readTraitSpecs()
+	else
+		specName, secondSpec = readSpec(classId), nil
+	end
 	return {
 		classToken = ns.readable(token),
-		specName = readSpec(classId),
+		specName = specName,
+		secondSpec = secondSpec,
 		professions = readProfessions(),
 		knowsSpell = knowsSpell,
 		owns = owns,
@@ -182,11 +402,17 @@ function facts.snapshot(filter, itemId, raw)
 	if filter and filter.collect and filter.collect ~= "wear" and itemId then
 		ownsCollectible = raw.owns and raw.owns(filter.collect, itemId)
 	end
-	local usable = itemId and raw.canUse and raw.canUse(itemId) or nil
+	-- Explicit branch, not an and/or idiom: a definite false must survive as false
+	-- (wire "0"), never collapse to nil (wire "?", which alone drives REQFACTS).
+	local usable
+	if itemId and raw.canUse then
+		usable = raw.canUse(itemId)
+	end
 	local avg = ns.ilvl and ns.ilvl.ownLevel and ns.ilvl.ownLevel() or nil
 	return {
 		classToken = raw.classToken,
 		specName = raw.specName,
+		secondSpec = raw.secondSpec,
 		level = raw.level,
 		professions = raw.professions,
 		knowsRecipe = knowsRecipe,

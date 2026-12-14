@@ -58,6 +58,7 @@ filterdb.lua
 data/filters_1.lua
 filter_defaults.lua
 eligibility_facts.lua
+inspect.lua
 slotgroups.lua
 owned_gear.lua
 eligibility.lua

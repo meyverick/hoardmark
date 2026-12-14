@@ -37,11 +37,70 @@ function host.flushHeld()
 end
 
 local flushWait = 0
+
+-- True when a respondent's latest facts still carry an unknown the filter needs:
+-- spec/second spec, professions, recipe knowledge, collectible/can-use, or the
+-- equipment owned level. Roster class/level are host-readable, so they never nudge.
+local function factsNeedNudge(d, set)
+	if type(set) ~= "table" then
+		return true
+	end
+	local filter = d.filter
+	if #filter.specs > 0 and (set.specName == nil or set.secondSpec == nil) then
+		return true
+	end
+	if #filter.professions > 0 and set.professions == nil then
+		return true
+	end
+	if filter.recipe and set.knowsRecipe == nil then
+		return true
+	end
+	if filter.collect == "wear" and set.canUse == nil then
+		return true
+	end
+	if filter.collect and filter.collect ~= "wear" and set.ownsCollectible == nil then
+		return true
+	end
+	if set.ownedLevel == nil and ns.drawseal.itemHasSlot(d) then
+		return true
+	end
+	return false
+end
+
+-- At most one host REQFACTS nudge per open draw, after DECLARE_WAIT (5s), when an
+-- online respondent still lacks facts or carries a needed unknown.
+local function maybeReqFacts(d)
+	if d.factsNudged or d.openedAt == nil then
+		return
+	end
+	local wait = ns.peerstate and ns.peerstate.DECLARE_WAIT or 5
+	if ns.now() - d.openedAt < wait then
+		return
+	end
+	for _, name in ipairs(ns.draw.respondentNames()) do
+		if not ns.sameCharacter(name, ns.playerName()) then
+			local slot = d.facts[name]
+			if not slot or factsNeedNudge(d, slot.latest) then
+				local text = ns.encode("REQFACTS", { d.id })
+				if text then
+					d.factsNudged = true
+					ns.tx.enqueue(ns.tx.LANE_CONTROL, text)
+				end
+				return
+			end
+		end
+	end
+end
+
 function host.tick(elapsed)
 	flushWait = flushWait + elapsed
 	if flushWait >= 0.5 then
 		flushWait = 0
 		host.flushHeld()
+		local d = ns.draw.current
+		if d and d.host and d.phase == "open" then
+			maybeReqFacts(d)
+		end
 	end
 end
 
@@ -177,6 +236,19 @@ function host.startQueue()
 	return d, reason
 end
 
+-- Queue a polite inspect for a spec-filtered draw when no fresh reading is held.
+local function maybeInspect(voter)
+	local d = ns.draw.current
+	local insp = ns.inspect
+	if not d or not d.host or #d.filter.specs == 0 or not insp or not insp.enqueue then
+		return
+	end
+	local _, fresh = insp.freshActiveSpec and insp.freshActiveSpec(voter) or nil, false
+	if not fresh then
+		insp.enqueue(voter)
+	end
+end
+
 -- FACTS reply from a peer: store latest facts (freezing the first known ownedLevel).
 function host.onFacts(sender, fields)
 	if not ns.canHost() then
@@ -195,6 +267,7 @@ function host.onFacts(sender, fields)
 		return
 	end
 	ns.drawseal.recordFacts(d, voter, set)
+	maybeInspect(voter)
 	host.flushHeld()
 end
 
@@ -259,13 +332,14 @@ function host.onDeclare(sender, fields)
 	end
 	local drawId, tier = fields[1], fields[2]
 	local factSet = nil
-	if #fields >= 2 + ns.factsWire.FIELD_COUNT then
+	if #fields >= 2 + ns.factsWire.MIN_FIELD_COUNT then
 		local decoded = ns.factsWire.decode(fields, 3)
 		if not decoded then
 			return
 		end
 		factSet = decoded
 	end
+	maybeInspect(ns.canonical(sender))
 	host.accept(ns.canonical(sender), tier, drawId, factSet)
 end
 

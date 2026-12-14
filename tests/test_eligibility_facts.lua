@@ -17,6 +17,26 @@ local function classWithId()
 end
 classWithId()
 
+-- Unready professions: no skill lines loaded yet reads nil (pending), never a definite
+-- empty {} that would fail a profession rule outright.
+S.numSkillLines = 0
+check("unready_professions_nil_pending: no skill lines yet is nil", facts.read().professions == nil)
+S.numSkillLines = 3
+check(
+	"unready_professions_nil_pending: skill lines present flips loaded-but-empty to a definite {}",
+	type(facts.read().professions) == "table" and next(facts.read().professions) == nil
+)
+S.fire("SKILL_LINES_CHANGED")
+check(
+	"unready_professions_nil_pending: loaded-but-empty professions are a definite {}",
+	type(facts.read().professions) == "table" and next(facts.read().professions) == nil
+)
+local keepGetProfessions = GetProfessions
+GetProfessions = nil
+check("unready_professions_nil_pending: missing profession API is nil", facts.read().professions == nil)
+GetProfessions = keepGetProfessions
+S.numSkillLines = nil
+
 -- Class and spec.
 local read = facts.read()
 check("class token read", read.classToken == "WARRIOR")
@@ -57,6 +77,69 @@ C_SpecializationInfo.GetSpecializationInfo = function()
 end
 check("a sealed spec name is unknown", facts.read().specName == nil)
 
+-- Forever C_Traits: active group 31/20/0 is Arms, Dual Spec group 2 at 0/5/46 is Protection.
+S.setTraits({
+	trees = { "Arms", "Fury", "Protection" },
+	spent = { { 31, 20, 0 }, { 0, 5, 46 } },
+	activeGroup = 1,
+	numGroups = 2,
+	initialized = true,
+	configIDs = { 101, 102 },
+})
+local traitRead = facts.read()
+check("forever_traits_active_and_second_spec: active spec Arms", traitRead.specName == "Arms")
+check("forever_traits_active_and_second_spec: second spec Protection", traitRead.secondSpec == "Protection")
+check(
+	"forever_traits_active_and_second_spec: readTraitSpec resolves each config",
+	facts.readTraitSpec(101) == "Arms" and facts.readTraitSpec(102) == "Protection"
+)
+S.traitFixture.activeGroup = 2
+traitRead = facts.read()
+check(
+	"forever_traits_active_and_second_spec: active group 2 swaps active and second",
+	traitRead.specName == "Protection" and traitRead.secondSpec == "Arms"
+)
+S.traitFixture.activeGroup = 1
+S.traitFixture.numGroups = 1
+check("forever_traits_active_and_second_spec: locked Dual Spec second is false", facts.read().secondSpec == false)
+S.traitFixture.numGroups = 2
+
+-- Zero spent is known-unspecialized (false, not pending); an exact top tie joins both trees.
+S.traitFixture.spent = { { 0, 0, 0 }, { 0, 0, 0 } }
+traitRead = facts.read()
+check(
+	"zero_and_tied_trees: 0/0/0 resolves no spec as known false",
+	traitRead.specName == false and traitRead.secondSpec == false
+)
+S.traitFixture.spent = { { 25, 25, 1 }, { 0, 0, 0 } }
+check("zero_and_tied_trees: 25/25/1 tie joins Arms/Fury", facts.read().specName == "Arms/Fury")
+
+-- Uninitialized, erroring and sealed trait reads stay unknown (nil), never a guess.
+S.traitFixture.initialized = false
+traitRead = facts.read()
+check(
+	"forever_traits_active_and_second_spec: uninitialized traits are nil",
+	traitRead.specName == nil and traitRead.secondSpec == nil
+)
+S.traitFixture.initialized = true
+local keepCurrency = C_Traits.GetGroupCurrencyInfo
+C_Traits.GetGroupCurrencyInfo = function()
+	error("refused")
+end
+check("forever_traits_active_and_second_spec: erroring currency read is nil", facts.readTraitSpec(101) == nil)
+C_Traits.GetGroupCurrencyInfo = keepCurrency
+S.traitFixture.currencyOverride = { { traitNodeGroupID = 1101, currencyInfos = { { spent = S.sealed() } } } }
+check("forever_traits_active_and_second_spec: sealed spent is nil", facts.readTraitSpec(101) == nil)
+S.traitFixture.currencyOverride = nil
+S.clearTraits()
+C_SpecializationInfo.GetSpecializationInfo = function()
+	return 102, "Fury"
+end
+check(
+	"forever_traits_active_and_second_spec: C_Traits-absent fallback leaves secondSpec nil",
+	facts.read().specName == "Fury" and facts.read().secondSpec == nil
+)
+
 -- Professions: slots 1 and 2, primary names only, with skill.
 S.professions = { "Mining", "Cooking" }
 GetProfessionInfo = function(index)
@@ -66,7 +149,8 @@ local held = facts.read().professions
 check("a primary profession reads with its skill", held.Mining == 150)
 check("a secondary skill never matches", held.Cooking == nil)
 GetProfessions = nil
-check("no profession API holds none", next(facts.read().professions) == nil)
+check("unready_professions_nil_pending: no profession API is nil", facts.read().professions == nil)
+GetProfessions = keepGetProfessions
 
 -- Known spells.
 IsPlayerSpell = function(id)
@@ -91,6 +175,12 @@ _G.C_MountJournal = {
 	end,
 }
 check("an owned mount", facts.read().owns("mount", 10) == true)
+local keepMountInfo = C_MountJournal.GetMountInfoByID
+C_MountJournal.GetMountInfoByID = function(id)
+	return "Mount", 1, 2, false, true, 0, false, false, nil, false, false, id
+end
+check("an uncollected mount is definite false, not unknown", facts.read().owns("mount", 10) == false)
+C_MountJournal.GetMountInfoByID = keepMountInfo
 check("an item that is no mount is unanswerable", facts.read().owns("mount", 11) == nil)
 _G.PlayerHasToy = function(id)
 	return id == 20
@@ -144,5 +234,34 @@ end
 check("a non-boolean answer is unanswered", facts.read().canUse(555) == nil)
 _G.C_PlayerInfo = nil
 check("a missing function is unanswered", facts.read().canUse(555) == nil)
+
+-- Snapshot must preserve a definite canUse false as false, never collapse it to unknown:
+-- the wire encodes false as "0" and unknown as "?", and "?" alone drives host REQFACTS.
+_G.C_PlayerInfo = {
+	CanUseItem = function()
+		return false
+	end,
+}
+check("snapshot canUse false preserved", facts.snapshot({ collect = "wear" }, 555).canUse == false)
+_G.C_PlayerInfo.CanUseItem = function()
+	return true
+end
+check("snapshot canUse true preserved", facts.snapshot({ collect = "wear" }, 555).canUse == true)
+_G.C_PlayerInfo = nil
+check("snapshot canUse unknown preserved", facts.snapshot({ collect = "wear" }, 555).canUse == nil)
+
+-- On a fresh load the SKILL_LINES_CHANGED event alone flips readiness.
+S.professions = {}
+local ns2 = S.fullLoad()
+S.numSkillLines = 0
+check(
+	"unready_professions_nil_pending: fresh load with no skill lines is nil",
+	ns2.eligibilityFacts.read().professions == nil
+)
+ns2.dispatch("SKILL_LINES_CHANGED")
+check(
+	"unready_professions_nil_pending: SKILL_LINES_CHANGED flips to a definite {}",
+	type(ns2.eligibilityFacts.read().professions) == "table"
+)
 
 S.realPrint("test_eligibility_facts ok")

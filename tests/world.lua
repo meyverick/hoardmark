@@ -13,6 +13,7 @@ return function(S)
 
 		function world.use(client)
 			world.current = client
+			S.frames = client.frames
 			S.members = { player = client.name }
 			local slot = 0
 			for _, name in ipairs(world.names) do
@@ -45,6 +46,15 @@ return function(S)
 				end
 			end
 			S.professions = client.professions or {}
+			S.professionRanks = client.professionRanks
+			S.numSkillLines = client.numSkillLines
+			S.inspectValid = client.inspectValid == true
+			S.guids, S.deadNames, S.noInspect = client.guids, client.deadNames, client.noInspect
+			if client.traits then
+				S.setTraits(client.traits)
+			else
+				S.clearTraits()
+			end
 			S.equipment = client.equipment or {}
 			S.bags = client.bags or {}
 			S.dualWield = client.dualWield == true

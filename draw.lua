@@ -60,6 +60,10 @@ function draw.open(fields)
 		suppressed = {},
 	}
 	ns.activeDrawId = fields.id
+	-- Fact retries begin with the draw itself, never waiting on the vote card.
+	if ns.filterRetry and ns.filterRetry.begin then
+		ns.filterRetry.begin(draw.current)
+	end
 	return draw.current
 end
 
@@ -362,5 +366,12 @@ ticker:SetScript("OnUpdate", function(_, elapsed)
 	draw.tick(elapsed)
 	if ns.peerstate then
 		ns.peerstate.tick()
+	end
+	-- Fact retries run even while the vote strip stays hidden.
+	if ns.filterRetry then
+		ns.filterRetry.step(elapsed)
+	end
+	if ns.inspect then
+		ns.inspect.tick(elapsed)
 	end
 end)

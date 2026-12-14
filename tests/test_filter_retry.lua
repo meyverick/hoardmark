@@ -12,6 +12,18 @@ S.setGroup({ "Host" })
 S.lootMethod = { 2, 1, nil } -- Host-Realm is Master Looter
 local retry = ns.filterRetry
 
+-- Definite core facts by default (class, Arms spec, locked Dual Spec, ready skills)
+-- so only the scenario under test keeps a check pending.
+S.classes.player = "WARRIOR"
+S.setTraits({
+	trees = { "Arms", "Fury", "Protection" },
+	spent = { { 31, 20, 0 } },
+	activeGroup = 1,
+	numGroups = 1,
+	initialized = true,
+	configIDs = { 101, 102 },
+})
+
 local answer = nil
 local requested = {}
 C_Item.RequestLoadItemDataByID = function(id)
@@ -60,16 +72,19 @@ check("an uncached item is pending", retry.pending(d))
 S.sent = {}
 check("no re-read before the first interval", retry.step(0.1) == false)
 cached, answer = true, true
-check("the answer is picked up on the interval and repaints", retry.step(0.2) == true and repaints == 1)
+check(
+	"read_not_ready_resolves_on_interval: the answer is picked up on the interval and repaints",
+	retry.step(0.2) == true and repaints == 1
+)
 check("an answered tier is no longer pending", not retry.pending(d))
 check(
-	"resolved check re-whispers FACTS to host",
+	"resolved_facts_resent_to_host: resolved check re-whispers FACTS to host",
 	#S.sent == 1
 		and S.sent[1].channel == "WHISPER"
 		and S.sent[1].target == "Host-Realm"
 		and S.sent[1].text:find("^HDM1|FACTS|9:1|") ~= nil
 )
-check("nothing is re-read once answered", retry.step(5) == false and repaints == 1)
+check("stops_on_answer_or_draw_end: nothing is re-read once answered", retry.step(5) == false and repaints == 1)
 
 -- Unreadable owned level keeps Need on checking and blocks Need vote until readable, then re-sends FACTS.
 cached, answer = true, true
@@ -88,7 +103,7 @@ ns.draw.current = dOwned
 retry.begin(dOwned)
 local ownedState = ns.votecard.tierState(dOwned)
 check(
-	"unreadable owned level keeps Need checking even on unrestricted item",
+	"unreadable_owned_level_holds_need: unreadable owned level keeps Need checking even on unrestricted item",
 	not ownedState.N.enabled and ownedState.N.pending and ownedState.N.reason == ns.eligibility.CHECKING
 )
 check("Roll and Pass stay open while owned level is checking", ownedState.R.enabled and ownedState.X.enabled)
@@ -96,9 +111,9 @@ local ok, why = ns.peerstate.declare("N")
 check("Need vote refused while owned level unreadable", ok == false and why == ns.eligibility.CHECKING)
 S.sent = {}
 S.equipment[1] = { id = 778, ilvl = 42 }
-check("retry resolves once owned level reads and re-sends FACTS", retry.step(0.3) == true)
+check("unreadable_owned_level_holds_need: retry resolves once owned level reads", retry.step(0.3) == true)
 check(
-	"re-sent FACTS carries owned level 42",
+	"resolved_facts_resent_to_host: re-sent FACTS carries owned level 42",
 	#S.sent == 1 and S.sent[1].channel == "WHISPER" and S.sent[1].text:find("|42|", 1, true) ~= nil
 )
 ownedState = ns.votecard.tierState(dOwned)
@@ -114,7 +129,7 @@ check("a new draw is requested", requested[3] == 888)
 repaints = 0
 cached, answer = true, true
 retry.onItemInfo(888)
-check("the item event repaints at once", repaints == 1)
+check("item_event_resolves_immediately: the item event repaints at once", repaints == 1)
 retry.onItemInfo(999)
 check("an unrelated item changes nothing", repaints == 1)
 
@@ -130,12 +145,120 @@ for index, want in ipairs(expected) do
 	check("interval " .. index .. " grows to " .. want, math.abs(retry.interval() - want) < 1e-9)
 end
 
+-- Hidden card: the spec read is unready when the draw opens and the vote strip was
+-- never shown, yet skill/talent events resolve the facts and re-send FACTS.
+cached, answer = true, true
+S.traitFixture.initialized = false
+local requestedBefore = #requested
+local hiddenDraw = ns.draw.open({
+	id = "9:6",
+	epoch = 9,
+	phase = "open",
+	host = false,
+	itemId = 777,
+	link = d.link,
+	filter = { specs = { "Warrior:Arms" }, professions = { "Mining" }, collect = "wear" },
+})
+check(
+	"hidden_card_and_skill_talent_events_resolve: retry begins at draw open without the card showing",
+	#requested == requestedBefore + 1 and requested[#requested] == 777 and ns.cardView.frame == nil
+)
+check(
+	"hidden_card_and_skill_talent_events_resolve: unready spec is pending core facts",
+	retry.pending(hiddenDraw) and retry.coreFactsUnknown(hiddenDraw) == true
+)
+check("hidden_card_and_skill_talent_events_resolve: card never shown", ns.cardView.frame == nil)
+S.sent = {}
+S.fire("SKILL_LINES_CHANGED")
+check(
+	"hidden_card_and_skill_talent_events_resolve: skill event while still unready sends nothing",
+	#S.sent == 0 and retry.pending(hiddenDraw)
+)
+S.traitFixture.initialized = true
+S.professions = { "Mining" }
+S.professionRanks = { Mining = 200 }
+repaints = 0
+S.fire("PLAYER_TALENT_UPDATE")
+check(
+	"hidden_card_and_skill_talent_events_resolve: talent event resolves without the card",
+	not retry.pending(hiddenDraw) and repaints == 1
+)
+check(
+	"resolved_facts_resent_to_host: resolved facts re-sent after talent event",
+	#S.sent >= 1 and S.sent[1].text:find("^HDM1|FACTS|9:6|") ~= nil
+)
+check(
+	"hidden_card_and_skill_talent_events_resolve: tiers open after resolution",
+	ns.votecard.tierState(hiddenDraw).N.enabled == true
+)
+S.professions = {}
+S.professionRanks = nil
+cached, answer = false, nil
+ns.draw.open({
+	id = "9:7",
+	epoch = 9,
+	phase = "open",
+	host = false,
+	itemId = 777,
+	link = d.link,
+	filter = { specs = {}, professions = {}, collect = "wear" },
+})
+ns.cardView.show()
+check(
+	"hidden_card_and_skill_talent_events_resolve: shown card does not re-begin or double-step",
+	math.abs(retry.interval() - 0.25) < 1e-9 and ns.cardView.frame ~= nil and ns.cardView.frame:IsShown()
+)
+local cadenceFrame = ns.cardView.frame
+retry.step(0.15)
+ns.cardView.onUpdate(cadenceFrame, 0.15)
+check(
+	"hidden_card_and_skill_talent_events_resolve: card OnUpdate adds no second step",
+	math.abs(retry.interval() - 0.25) < 1e-9
+)
+retry.step(0.15)
+check(
+	"hidden_card_and_skill_talent_events_resolve: draw ticker step advances cadence exactly once",
+	math.abs(retry.interval() - 0.375) < 1e-9
+)
+cached, answer = true, true
+check("hidden_card_and_skill_talent_events_resolve: cadence draw resolves on the ticker", retry.step(1) == true)
+ns.cardView.hide()
+
+-- A canUse that resolves definite false is re-sent as "0" on the wire, never "?":
+-- the live card and the FACTS snapshot read the same canUse answer.
+cached, answer = false, nil
+ns.draw.open({
+	id = "9:8",
+	epoch = 9,
+	phase = "open",
+	host = false,
+	itemId = 777,
+	link = d.link,
+	filter = { specs = {}, professions = {}, collect = "wear" },
+})
+S.sent = {}
+cached, answer = true, false
+check("resolved_facts_resent_to_host: definite-false resolution re-reads on the interval", retry.step(1) == true)
+local sentFields = {}
+for field in ((S.sent[1] and S.sent[1].text or "") .. "|"):gmatch("(.-)|") do
+	sentFields[#sentFields + 1] = field
+end
+check(
+	"resolved_facts_resent_to_host: re-sent FACTS carries definite canUse 0, not unknown",
+	#S.sent == 1 and sentFields[10] == "0"
+)
+
 -- Stops when the draw locks or the player declares.
+ns.draw.current = hiddenDraw
 ns.draw.current.phase = "locked"
-check("a locked draw is not retried", not retry.pending(ns.draw.current) and retry.step(5) == false)
+check(
+	"stops_on_answer_or_draw_end: a locked draw is not retried",
+	not retry.pending(ns.draw.current) and retry.step(5) == false
+)
 ns.draw.current.phase = "open"
 ns.draw.current.myTier = "R"
-check("a declared player is not retried", not retry.pending(ns.draw.current))
+check("stops_on_answer_or_draw_end: a declared player is not retried", not retry.pending(ns.draw.current))
+ns.draw.current.myTier = nil
 
 -- The card state and the declare guard follow the same pending answer.
 cached, answer = false, nil
