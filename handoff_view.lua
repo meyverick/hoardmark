@@ -61,7 +61,9 @@ function view.rowSubtitle(entry)
 		who = ns.standingsRows.displayName(who)
 	end
 	local tier = entry.tier and entry.tier ~= "" and (TIER_WORDS[entry.tier] or entry.tier) or "Award"
-	return who .. " - " .. tier .. " (" .. tostring(entry.charged or 0) .. " IP)"
+	local charged = entry.charged or 0
+	local charge = charged == 1 and "1 Need" or (charged > 1 and (charged .. " Need") or "free")
+	return who .. " - " .. tier .. " (" .. charge .. ")"
 end
 
 local function clipLine(fs, text, width)
@@ -69,7 +71,7 @@ local function clipLine(fs, text, width)
 	if width and width > 0 and fs.GetStringWidth and fs:GetStringWidth() > width then
 		local s = text or ""
 		while #s > 1 do
-			s = s:sub(1, #s - 1)
+			s = UIStyle.Utf8Prefix(s, #s - 1)
 			fs:SetText(s .. "...")
 			if fs:GetStringWidth() <= width then
 				break
@@ -141,7 +143,7 @@ local function buildRow(row)
 		if ns.mut.drawOpen() then
 			ns.tooltips.text(self, "Void unavailable", "Void is unavailable while a draw is open.")
 		else
-			ns.tooltips.text(self, "Void & refund", "Removes the handoff and refunds its charged IP.")
+			ns.tooltips.text(self, "Void & refund", "Removes the handoff and refunds its charged Need point.")
 		end
 	end)
 	ns.tooltips.bind(row.slotBtn, function(self)

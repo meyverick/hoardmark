@@ -23,7 +23,7 @@ local function played(voice)
 	end
 end
 
--- Signed single-player IP adjustment (the inline confirm's apply).
+-- Signed single-player Need adjustment (the inline confirm's apply).
 function actions.adjust(name, delta, reason)
 	local result, why = ns.mut.adjust(name, delta, reason)
 	if not result then
@@ -43,31 +43,63 @@ function actions.adjust(name, delta, reason)
 	return result
 end
 
-function actions.newSession(reason)
+local function doReset(reason, startedText)
 	local result, why = ns.mut.newSession(reason)
 	if not result then
 		return nil, why
 	end
 	ns.mutwire.broadcast("OP", ns.mutwire.opFields(result))
-	say("New session started (" .. announcerSafe(result.entry.reason) .. ")")
+	say(startedText .. " (" .. announcerSafe(result.entry.reason) .. ")")
 	played("coin")
 	ns.dispatch("LEDGER_CHANGED")
 	return result
 end
 
--- Import a string: swap, then replicate the op and the present-subset follow-up, and prompt an export.
-function actions.import(text)
-	local present = {}
-	for _, name in ipairs(ns.standingsRows.presentNames()) do
-		present[name] = true
+-- Manual reset (task 5.2): zeroes every counter and clears roll history
+-- everywhere, replicated as one OP SESSION. The inline confirmation is the
+-- caller's (the inspector arms it); the engine requires the reason.
+function actions.reset(reason)
+	return doReset(reason, "Counters reset")
+end
+
+-- Null when reset may proceed now, else the named refusal (task 6.3 reads
+-- resetAvailability/restoreAvailability for disabled state and tooltips).
+function actions.resetAvailability()
+	if ns.mut and ns.mut.bulkRefusal then
+		local why = ns.mut.bulkRefusal()
+		if why then
+			return false, why
+		end
+		return true, nil
 	end
-	local result, why = ns.importexport.import(text, present)
+	return false, "only the Master Looter can change standings"
+end
+
+function actions.restoreAvailability()
+	local ok, why = actions.resetAvailability()
+	if not ok then
+		return false, why
+	end
+	if not (ns.backups and ns.backups.newest and ns.backups.newest()) then
+		return false, "No backup yet"
+	end
+	return true, nil
+end
+
+-- Restore the newest native backup and replicate the restored counters as
+-- authoritative state (OP RESTORE). If the row list exceeds the wire budget,
+-- a STATEFULL standings broadcast carries the present rows instead; absent
+-- rows then converge on the next snapshot.
+function actions.restoreLastBackup()
+	local result, why = ns.mut.restoreLastBackup()
 	if not result then
 		return nil, why
 	end
-	ns.mutwire.broadcast("OP", ns.mutwire.opFields(result))
-	ns.sync.sendStandings(nil)
-	say("Standings imported (" .. ns.session.count() .. " rows)")
+	local messages = ns.mutwire.broadcast("OP", ns.mutwire.opFields(result))
+	if not messages and ns.sync and ns.sync.sendStandings then
+		ns.sync.sendStandings(nil)
+	end
+	say("Backup restored (" .. announcerSafe(result.entry.reason) .. ")")
 	played("coin")
 	ns.dispatch("LEDGER_CHANGED")
 	return result
@@ -85,11 +117,19 @@ local function hostOnly()
 	return true
 end
 
--- Slash and button parity: each returns ok, message.
+-- Slash and button parity: each returns ok, message. The start gate
+-- (gate.lua) is read here and by the button's disabled state alike; nothing
+-- overrides it, and a refusal prints its named reason.
 function actions.start()
 	local ok, why = hostOnly()
 	if not ok then
 		return nil, why
+	end
+	if ns.gate and ns.queue.count() > 0 then
+		local verdict = ns.gate.verdict()
+		if not verdict.ok then
+			return nil, verdict.reason
+		end
 	end
 	return ns.drawhost.startQueue()
 end

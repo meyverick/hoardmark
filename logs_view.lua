@@ -1,5 +1,6 @@
--- logs_view.lua -- the IP Logs tab: read-only WowScrollBoxList feed in a dark bronze pane,
--- Live / Archive toggle, clickable + PAD3 category filter cycle, responsive line truncation, and onHot tooltips.
+-- logs_view.lua -- the Logs tab: read-only WowScrollBoxList feed in a dark bronze pane,
+-- the Live plate, a clickable + PAD3 category filter cycle (All/Awards/Adjust/Resets),
+-- responsive line truncation, and onHot tooltips. There is no Archive view (D10).
 
 local ns = _G.Hoardmark
 local UIStyle = ns.UIStyle
@@ -11,15 +12,16 @@ view.FILTERS = {
 	{ key = "all", label = "Filter: All" },
 	{ key = "award", label = "Filter: Awards" },
 	{ key = "adjust", label = "Filter: Adjust" },
-	{ key = "session", label = "Filter: Sessions" },
+	{ key = "reset", label = "Filter: Resets" },
 }
 
--- Palette token names for log entry categories.
+-- Palette token names for log entry categories. Bulk operations log as "session"
+-- (reset) or "restore"; both read under the Resets filter.
 local CATEGORY_TOKEN = {
 	award = "voice",
 	adjust = "text",
 	session = "bad",
-	import = "dim",
+	restore = "bad",
 	combat = "dim",
 }
 
@@ -58,8 +60,8 @@ function view.detail(entry)
 	return (entry.actor or "?")
 		.. " -> "
 		.. (entry.target or "?")
-		.. "  IP "
-		.. (entry.ipAfter or 0)
+		.. "  Need "
+		.. (entry.needAfter or 0)
 		.. "  ("
 		.. entry.epoch
 		.. ":"
@@ -76,6 +78,9 @@ function view.matchesFilter(entry)
 	if key == "all" then
 		return true
 	end
+	if key == "reset" then
+		return entry.category == "session" or entry.category == "restore" or entry.category == "reset"
+	end
 	return entry.category == key
 end
 
@@ -87,16 +92,7 @@ function view.cycleFilter()
 end
 
 function view.items()
-	local source
-	if view.mode == "archive" then
-		source = {}
-		local history = ns.logs.history()
-		for index = #history, 1, -1 do
-			source[#source + 1] = history[index]
-		end
-	else
-		source = ns.logs.newestFirst()
-	end
+	local source = ns.logs.newestFirst()
 	if view.activeFilter().key == "all" then
 		return source
 	end
@@ -124,7 +120,7 @@ local function clipLine(fs, text, maxW)
 	local lo, hi, best = 1, #text, "..."
 	while lo <= hi do
 		local mid = math.floor((lo + hi) / 2)
-		local cand = text:sub(1, mid) .. "..."
+		local cand = UIStyle.Utf8Prefix(text, mid) .. "..."
 		fs:SetText(cand)
 		if (fs:GetStringWidth() or 0) <= maxW then
 			best, lo = cand, mid + 1
@@ -177,23 +173,15 @@ function view.build(page)
 	page.count = UIStyle.Text(pane, "small", "LEFT")
 	page.count:SetTextColor(UIStyle.Color("dim"))
 	page.count:SetPoint("TOPLEFT", pane, "TOPLEFT", 10, -14)
-	page.archive = UIStyle.CreatePlate(pane, "Archive", {
-		width = 78,
-		onClick = function()
-			view.mode = "archive"
-			view.refresh()
-		end,
-	})
 	page.live = UIStyle.CreatePlate(pane, "Live", {
 		width = 68,
 		onClick = function()
-			view.mode = "live"
 			view.refresh()
 		end,
 	})
+	page.live:SetHeight(28)
 	page.filterBtn = UIStyle.CreateButton(pane, "Filter: All", 120, view.cycleFilter, { height = 28 })
-	page.archive:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -10, -8)
-	page.live:SetPoint("RIGHT", page.archive, "LEFT", -4, 0)
+	page.live:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -10, -8)
 	page.filterBtn:SetPoint("RIGHT", page.live, "LEFT", -6, 0)
 	page.list = UIStyle.CreateScrollList(pane, {
 		rowHeight = rowH,
@@ -228,13 +216,9 @@ function view.refresh()
 	page.list:SetItems(items, false)
 	page.count:SetText(view.countText(#items))
 	page.filterBtn:SetText(view.activeFilter().label)
-	page.empty:SetText(
-		view.mode == "archive" and "No archived history. Import an archive string to see it here."
-			or "No log entries yet."
-	)
+	page.empty:SetText("No log entries yet.")
 	page.empty:SetShown(#items == 0)
-	page.live:SetSelected(view.mode == "live")
-	page.archive:SetSelected(view.mode == "archive")
+	page.live:SetSelected(true)
 	if ns.toolfocus then
 		ns.toolfocus.rebuild("logs", true)
 	end

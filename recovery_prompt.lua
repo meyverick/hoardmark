@@ -20,7 +20,7 @@ function prompt.message()
 	elseif state == "waiting" then
 		return "Asking the group for the newest copy of the standings..."
 	elseif state == "ready" and ns.session.isPartial() then
-		return "Recovered from a partial copy: members who are not here may be missing. Export soon."
+		return "Recovered from a partial copy: members who are not here may be missing."
 	end
 	return ""
 end

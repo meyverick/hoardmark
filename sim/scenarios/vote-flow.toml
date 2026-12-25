@@ -1,6 +1,10 @@
-# Stage -> vote -> unanimous auto-seal with a Master Looter and two raiders.
+# Stage -> vote -> unanimous auto-seal with a Master Looter and two raiders, on the live
+# vote card: countdown capsule, hover tooltips, controller tier walk, PadNav order to the
+# footer controls, combat refusals, drag persistence, and the declaration/result lines.
 #   wow-ui-sim run sim/scenarios/vote-flow.toml --addon sim/SimShim --out <dir> --fail-on-error
-# The group is a raid so the Master Looter resolves through `raid1`.
+# The group is a raid so the Master Looter resolves through `raid1`. Watched fact answers
+# (the host's own included) need roughly ten virtual seconds after staging, so every draw
+# below advances 12 s before Validate & Roll.
 format_version = 1
 seed = 20261114
 start_epoch = 1794918600
@@ -16,7 +20,9 @@ master_looter = "Host"
 name = "Host"
 class = "WARRIOR"
 kind = "user"
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
+spec = "Arms"
+second_spec = "Fury"
 
 [[clients.items]]
 id = 19019
@@ -31,12 +37,21 @@ name = "Scaled Leather Tunic of Power of the Whale"
 quality = "epic"
 icon = "Interface\\Icons\\INV_Sword_39"
 tooltip = ["Binds when picked up", "Chest"]
+
+[[clients.items]]
+id = 12361
+name = "Citrine"
+quality = "uncommon"
+icon = "Interface\\Icons\\INV_Misc_Gem_Opal_01"
+tooltip = ["Gem"]
 
 [[clients]]
 name = "Bob"
 class = "MAGE"
 kind = "user"
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
+spec = "Fire"
+professions = [{ name = "Tailoring", skill = 300 }]
 
 [[clients.items]]
 id = 19019
@@ -51,13 +66,22 @@ name = "Scaled Leather Tunic of Power of the Whale"
 quality = "epic"
 icon = "Interface\\Icons\\INV_Sword_39"
 tooltip = ["Binds when picked up", "Chest"]
+
+[[clients.items]]
+id = 12361
+name = "Citrine"
+quality = "uncommon"
+icon = "Interface\\Icons\\INV_Misc_Gem_Opal_01"
+tooltip = ["Gem"]
 
 [[clients]]
 name = "Cat"
 class = "PRIEST"
 kind = "user"
 controller = true
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
+spec = "Holy"
+second_spec = "Discipline"
 
 [[clients.items]]
 id = 19019
@@ -73,7 +97,15 @@ quality = "epic"
 icon = "Interface\\Icons\\INV_Sword_39"
 tooltip = ["Binds when picked up", "Chest"]
 
-# Let the handshake settle, then the Master Looter opens the tool and stages from the loot list.
+[[clients.items]]
+id = 12361
+name = "Citrine"
+quality = "uncommon"
+icon = "Interface\\Icons\\INV_Misc_Gem_Opal_01"
+tooltip = ["Gem"]
+
+# Let the handshake settle, then the Master Looter opens the tool and stages Thunderfury
+# limited to Mages: Need and Greed then close for everyone else.
 [[steps]]
 action = "advance"
 seconds = 3.0
@@ -97,20 +129,14 @@ text = "/simloot 19019"
 action = "advance"
 seconds = 0.5
 
-# The Master Looter limits the item to Mages: Need and Greed then close for everyone else.
 [[steps]]
 action = "click"
 client = "Host"
 path = "HoardmarkTool.create.tags.specs.Mage"
 
 [[steps]]
-action = "snapshot"
-client = "Host"
-name = "socketed"
-
-[[steps]]
 action = "advance"
-seconds = 0.3
+seconds = 12.0
 
 [[steps]]
 action = "click"
@@ -119,7 +145,29 @@ path = "HoardmarkTool.create.validate"
 
 [[steps]]
 action = "advance"
-seconds = 1.5
+seconds = 0.5
+
+# Card open, nothing declared: capsule shape, four-tier footprint, clean MKB surface for
+# Bob, glyph hints for the controller client Cat. The name has no note and no second line.
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simassertsize HoardmarkVoteCard.content.need 28 28"
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simassertsize HoardmarkVoteCard.content.greed 28 28"
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simassertsize HoardmarkVoteCard.content.roll 28 28"
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simassertsize HoardmarkVoteCard.content.pass 28 28"
 
 [[steps]]
 action = "snapshot"
@@ -130,74 +178,222 @@ zoom = 2
 annotate = true
 backdrops = ["black", "grey", "white"]
 
-# Hovering Need lights the tier icon; the tooltip names it below the strip.
-[[steps]]
-action = "hover"
-client = "Bob"
-path = "HoardmarkVoteCard.content.need"
-
 [[steps]]
 action = "snapshot"
 client = "Bob"
-name = "need-hover"
+name = "live-card-open-2x"
 frame = "HoardmarkVoteCard"
 zoom = 2
-annotate = true
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "live-card-chrome-2x"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = false
 backdrops = ["black", "grey", "white"]
 
-# A disabled tier explains itself on hover: a Priest cannot Need an item limited to Mages.
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "live-card-countdown-capsule"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = false
+backdrops = ["black", "white"]
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "tier-icons-footprint"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "tier-icons-art-2x"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "live-card-name-centered"
+frame = "HoardmarkVoteCard.nameInset"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "live-card-pass-last-tier"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "live-card-mkb-no-hints"
+annotate = false
+
+# Need ring inside its frame at zoom; hover lights it gold and names it below the card.
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "need-icon-ring-inside"
+frame = "HoardmarkVoteCard.content.need"
+zoom = 4
+annotate = false
+backdrops = ["black", "white"]
+
+[[steps]]
+action = "hover"
+client = "Bob"
+path = "HoardmarkVoteCard.content.need"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simassertcolor HoardmarkVoteCard.content.need.ring FFD680"
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "need-icon-hover-focus"
+frame = "HoardmarkVoteCard.content.need"
+zoom = 4
+annotate = false
+
+[[steps]]
+action = "hover"
+client = "Bob"
+path = "HoardmarkVoteCard.content.greed"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simassertcolor HoardmarkVoteCard.content.need.ring CC9957"
+
+[[steps]]
+action = "hover"
+client = "Bob"
+path = "HoardmarkVoteCard.content.need"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+# MKB dormancy on the card: Bob's hover lights the tier with no gold focus ring
+# and no glyph hints bar anywhere on the desktop client.
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "padnav-mkb-dormant-card"
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "tier-tooltip-below-card"
+annotate = false
+backdrops = ["black", "white"]
+
+# A disabled tier explains itself on hover: a Priest cannot Need or Greed a Mage-only item.
 [[steps]]
 action = "hover"
 client = "Cat"
 path = "HoardmarkVoteCard.content.need"
 
 [[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
 action = "snapshot"
 client = "Cat"
-name = "tier-tooltip"
-backdrops = ["black", "grey", "white"]
+name = "tier-disabled-reason-tooltip"
+annotate = false
+backdrops = ["black", "white"]
 
-# Pass names itself too, below the strip.
+# Pass names itself below the card too.
 [[steps]]
 action = "hover"
 client = "Bob"
 path = "HoardmarkVoteCard.content.pass"
 
 [[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
 action = "snapshot"
 client = "Bob"
-name = "pass-tooltip"
-backdrops = ["black", "grey", "white"]
+name = "pass-tier-tooltip"
+annotate = false
+
+# Row tooltip carries the full spec/profession lines and the frozen Need counter.
+# Drag Bob's card left first so the tooltip opens on screen instead of past the edge.
+[[steps]]
+action = "drag"
+client = "Bob"
+path = "HoardmarkVoteCard"
+dx = -450.0
+dy = 0.0
+
+[[steps]]
+action = "advance"
+seconds = 0.25
 
 [[steps]]
 action = "hover"
-client = "Host"
-path = "HoardmarkMinimapButton"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.row1"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
 
 [[steps]]
 action = "snapshot"
-client = "Host"
-name = "minimap-tooltip"
-
-[[steps]]
-action = "snapshot"
-client = "Host"
-name = "minimap-orbit"
-frame = "Minimap"
-zoom = 2
-annotate = true
-backdrops = ["black", "grey", "white"]
-
-[[steps]]
-action = "snapshot"
-client = "Host"
-name = "minimap-orbit-clean"
-frame = "Minimap"
-zoom = 2
+client = "Bob"
+name = "live-card-row-tooltip"
 annotate = false
 
-# Votes: Bob (a Mage) takes Need, Cat takes Roll by controller focus plus confirm, the host takes Roll.
-# Unanimity auto-seals at once: no lock screen, no Validate button.
+# Run the clock into the urgent range: seconds and bar tint red together.
+[[steps]]
+action = "hover"
+client = "Bob"
+path = "HoardmarkVoteCard"
+
+[[steps]]
+action = "advance"
+seconds = 49.0
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "live-card-countdown-urgent"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = false
+backdrops = ["black", "white"]
+
+# Bob (a Mage) takes Need: his row updates in place, the second line declares the vote,
+# the chosen icon wears the checkmark and the other tiers dim. No winner before the lock.
 [[steps]]
 action = "click"
 client = "Bob"
@@ -205,7 +401,27 @@ path = "HoardmarkVoteCard.content.need"
 
 [[steps]]
 action = "advance"
-seconds = 0.3
+seconds = 0.5
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simasserttext HoardmarkVoteCard.content.status You voted Need"
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simassertdisabled HoardmarkVoteCard.content.greed"
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simassertdisabled HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simassertdisabled HoardmarkVoteCard.content.pass"
 
 [[steps]]
 action = "snapshot"
@@ -216,37 +432,112 @@ zoom = 2
 annotate = true
 backdrops = ["black", "grey", "white"]
 
-# Cat walks the tier grid by controller: steps in on Roll, up to Need (disabled but focusable), back down to Roll.
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "live-card-name-second-line"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "tier-chosen-checkmark"
+frame = "HoardmarkVoteCard.content.need"
+zoom = 4
+annotate = false
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simasserttext HoardmarkVoteCard.content.voters.row1.nameText Bob"
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simasserttext HoardmarkVoteCard.content.voters.row1.voteText Need"
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simasserttext HoardmarkVoteCard.content.voters.row2.nameText Cat"
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simasserttext HoardmarkVoteCard.content.voters.row2.voteText \u2014"
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simasserttext HoardmarkVoteCard.content.voters.row3.nameText Host"
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simasserttext HoardmarkVoteCard.content.voters.row3.voteText \u2014"
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "live-card-votes-arrive-frozen-rows"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = false
+
+# Cat walks the tier row by controller. Step-in focus lands on Roll (first enabled tier);
+# left twice reaches the disabled Greed and Need, which stay focusable and explain PAD1.
 [[steps]]
 action = "click"
 client = "Cat"
 path = "HoardmarkVoteCard"
 
 [[steps]]
-action = "pad"
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "slash"
 client = "Cat"
-button = "PADDUP"
+text = "/simassertfocused HoardmarkVoteCard.content.roll"
 
 [[steps]]
 action = "snapshot"
 client = "Cat"
-name = "card-grid-focus"
+name = "live-card-gamepad-hints"
+annotate = false
+
+[[steps]]
+action = "pad"
+client = "Cat"
+button = "PADDLEFT"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "slash"
+client = "Cat"
+text = "/simassertfocused HoardmarkVoteCard.content.greed"
+
+[[steps]]
+action = "snapshot"
+client = "Cat"
+name = "tier-button-focus-ring"
 frame = "HoardmarkVoteCard"
 zoom = 2
-annotate = true
-backdrops = ["black", "grey", "white"]
-
-# Same pad state uncropped: the legend plate sits below the strip with live bindings.
-[[steps]]
-action = "snapshot"
-client = "Cat"
-name = "card-pad-legend"
-backdrops = ["black", "grey", "white"]
+annotate = false
 
 [[steps]]
 action = "pad"
 client = "Cat"
-button = "PADDDOWN"
+button = "PADDLEFT"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
 
 [[steps]]
 action = "pad"
@@ -254,14 +545,311 @@ client = "Cat"
 button = "PAD1"
 
 [[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "slash"
+client = "Cat"
+text = "/simassertfocused HoardmarkVoteCard.content.need"
+
+[[steps]]
+action = "slash"
+client = "Cat"
+text = "/simasserttext HoardmarkVoteCard.content.voters.row2.voteText \u2014"
+
+[[steps]]
+action = "snapshot"
+client = "Cat"
+name = "live-card-disabled-tier-focusable"
+annotate = false
+
+[[steps]]
+action = "pad"
+client = "Cat"
+button = "PADDRIGHT"
+
+[[steps]]
+action = "slash"
+client = "Cat"
+text = "/simassertfocused HoardmarkVoteCard.content.greed"
+
+[[steps]]
+action = "pad"
+client = "Cat"
+button = "PADDRIGHT"
+
+[[steps]]
+action = "slash"
+client = "Cat"
+text = "/simassertfocused HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "pad"
+client = "Cat"
+button = "PADDRIGHT"
+
+[[steps]]
+action = "slash"
+client = "Cat"
+text = "/simassertfocused HoardmarkVoteCard.content.pass"
+
+[[steps]]
+action = "snapshot"
+client = "Cat"
+name = "pass-tier-tooltip-controller"
+annotate = false
+
+[[steps]]
+action = "pad"
+client = "Cat"
+button = "PADDLEFT"
+
+[[steps]]
+action = "slash"
+client = "Cat"
+text = "/simassertfocused HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Cat"
+name = "live-card-tier-row-walk"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "pad"
+client = "Cat"
+button = "PAD1"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+# Continue past the tier row: left to Need, down lands on the Rows slider (spatial
+# discovery); PAD1 grabs it, right steps the visible-row count, PAD2 releases.
+[[steps]]
+action = "slash"
+client = "Cat"
+text = "/simasserttext HoardmarkVoteCard.content.voters.row2.voteText Roll"
+
+[[steps]]
+action = "pad"
+client = "Cat"
+button = "PADDLEFT"
+
+[[steps]]
+action = "slash"
+client = "Cat"
+text = "/simassertfocused HoardmarkVoteCard.content.greed"
+
+[[steps]]
+action = "pad"
+client = "Cat"
+button = "PADDLEFT"
+
+[[steps]]
+action = "slash"
+client = "Cat"
+text = "/simassertfocused HoardmarkVoteCard.content.need"
+
+[[steps]]
+action = "pad"
+client = "Cat"
+button = "PADDDOWN"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "slash"
+client = "Cat"
+text = "/simassertfocused HoardmarkVoteCard.content.rowsSlider.holder"
+
+[[steps]]
+action = "pad"
+client = "Cat"
+button = "PAD1"
+
+[[steps]]
+action = "pad"
+client = "Cat"
+button = "PADDRIGHT"
+
+[[steps]]
+action = "pad"
+client = "Cat"
+button = "PAD2"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "slash"
+client = "Cat"
+text = "/simassertfocused HoardmarkVoteCard.content.rowsSlider.holder"
+
+[[steps]]
+action = "snapshot"
+client = "Cat"
+name = "live-card-rows-slider-padnav"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = false
+
+# Combat pauses PadNav capture on the controller client; the card stays put.
+[[steps]]
+action = "combat"
+client = "Cat"
+active = true
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Cat"
+name = "padnav-combat-lock-card"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "combat"
+client = "Cat"
+active = false
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+# Bob in combat: the card dims, and grip/collapse attempts change and save nothing.
+[[steps]]
+action = "combat"
+client = "Bob"
+active = true
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simremembercenter HoardmarkVoteCard"
+
+[[steps]]
+action = "drag"
+client = "Bob"
+path = "HoardmarkVoteCard.content.grip"
+dx = 0.0
+dy = -80.0
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "click"
+client = "Bob"
+path = "HoardmarkVoteCard.content.votersToggle"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simassertshown HoardmarkVoteCard.voters"
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simassertshown HoardmarkVoteCard.content.rowsSlider"
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "live-card-combat-dim"
+annotate = false
+backdrops = ["black", "white"]
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "live-card-resize-collapse-combat-locked"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "drag"
+client = "Bob"
+path = "HoardmarkVoteCard"
+dx = 160.0
+dy = -240.0
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simassertsamecenter HoardmarkVoteCard"
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "live-card-drag-combat-refused"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "combat"
+client = "Bob"
+active = false
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+# Out of combat the same drag moves the card to the lower half; it persists across reload.
+[[steps]]
+action = "drag"
+client = "Bob"
+path = "HoardmarkVoteCard"
+dx = 0.0
+dy = -160.0
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "probe-dragged"
+
+# The host's Roll makes it unanimous and seals: the result line replaces the declaration.
+[[steps]]
 action = "click"
 client = "Host"
 path = "HoardmarkVoteCard.content.roll"
 
-# Seal lands within a few ticks: catch the winner line before the ease-out dims it.
 [[steps]]
 action = "advance"
-seconds = 0.05
+seconds = 0.1
 
 [[steps]]
 action = "snapshot"
@@ -273,9 +861,36 @@ annotate = true
 backdrops = ["black", "grey", "white"]
 
 [[steps]]
-action = "advance"
-seconds = 1.95
+action = "slash"
+client = "Bob"
+text = "/simasserttext HoardmarkVoteCard.content.status Bob wins Need"
 
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "live-card-declaration-result-line"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "advance"
+seconds = 2.0
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "live-card-dismissal-lifecycle"
+annotate = false
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simasserthidden HoardmarkVoteCard"
+
+# The dragged anchor is saved placement, so the next card reopens there in-session
+# (the reload variant is isolated in live-card.toml).
+# The sealed award lands in Logs; the pending handoff for Bob waits on the overlay.
 [[steps]]
 action = "slash"
 client = "Host"
@@ -294,43 +909,6 @@ seconds = 0.25
 action = "snapshot"
 client = "Host"
 name = "logs-after"
-
-# A second draw with a very long epic name proves the header fits without brackets.
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.body.leftBox.nav.create"
-
-[[steps]]
-action = "slash"
-client = "Host"
-text = "/simloot 19021"
-
-[[steps]]
-action = "advance"
-seconds = 0.5
-
-[[steps]]
-action = "advance"
-seconds = 0.3
-
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.create.validate"
-
-[[steps]]
-action = "advance"
-seconds = 1.5
-
-[[steps]]
-action = "snapshot"
-client = "Bob"
-name = "card-long-name"
-frame = "HoardmarkVoteCard"
-zoom = 2
-annotate = true
-backdrops = ["black", "grey", "white"]
 
 [lint]
 allow_file = "lint-allow.toml"

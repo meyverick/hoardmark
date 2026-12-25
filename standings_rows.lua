@@ -10,22 +10,21 @@ local ROLE_ATLAS = {
 }
 
 local rows = {
-	-- Per-column starting direction: Raider ascending, the numbers descending (Tickets first by default).
-	START_DIR = { name = "asc", ip = "desc", tickets = "desc", ilvlCur = "desc", ilvlMax = "desc" },
-	DEFAULT_SORT = { key = "tickets", dir = "desc" },
-	-- One column table for cells and headers (D5 Option B): every column sits 8u
-	-- clear of its neighbour -- Tickets 50 wide at 10 from the right, IP 44 at 68,
-	-- iLvl 80 at 120, Profs 88 at 208, Specs 100 at 304; the name starts 32 from
-	-- the left and the columns together reserve 412, so at the 1100x540 host split
-	-- (row width 553) the name room is 109u, ending 8u before the Specs column.
+	-- Per-column starting direction: Raider and Need ascending, the numbers descending.
+	START_DIR = { name = "asc", need = "asc", ilvlCur = "desc" },
+	DEFAULT_SORT = { key = "need", dir = "asc" },
+	-- One column table for cells and headers (D5/D10 Option B): every column sits 8u
+	-- clear of its neighbour -- Need 44 wide at 10 from the right (replacing the two old
+	-- balance columns), iLvl 80 at 62, Profs 88 at 150, Specs 100 at 246; the name starts
+	-- 32 from the left and the columns together reserve 354, so at the 1100x540 host split
+	-- (row width 553) the name room is 167u, ending 8u before the Specs column.
 	NAME_LEFT = 32,
-	NAME_RESERVE = 412,
+	NAME_RESERVE = 354,
 	COLUMNS = {
-		{ key = "tickets", label = "Tickets", width = 50, offset = 10 },
-		{ key = "ip", label = "IP", width = 44, offset = 68 },
-		{ key = "ilvl", label = "iLvl", width = 80, offset = 120 },
-		{ key = "profs", label = "Profs", width = 88, offset = 208 },
-		{ key = "specs", label = "Specs", width = 100, offset = 304 },
+		{ key = "need", label = "Need", width = 44, offset = 10 },
+		{ key = "ilvl", label = "iLvl", width = 80, offset = 62 },
+		{ key = "profs", label = "Profs", width = 88, offset = 150 },
+		{ key = "specs", label = "Specs", width = 100, offset = 246 },
 	},
 }
 ns.standingsRows = rows
@@ -86,7 +85,7 @@ function rows.sortedProfessions(profs)
 end
 
 local function abbrevProf(name)
-	return rows.PROF_ABBR[name] or name:sub(1, 5)
+	return rows.PROF_ABBR[name] or ns.UIStyle.Utf8Prefix(name, 5)
 end
 
 local function abbrevSpec(value)
@@ -109,8 +108,8 @@ end
 -- the second return. bindRow and the Inspector both pass it to the profs builders.
 function rows.profileFor(item)
 	local entry = item.profile
-	if entry == nil and ns.profile and ns.profile.entries then
-		entry = ns.profile.entries[item.name]
+	if entry == nil and ns.facts and ns.facts.entry then
+		entry = ns.facts.entry(item.name)
 	end
 	-- No preset state is honoured: entries mutate in place (an inspect-only entry
 	-- can gain a real reporter's secondSpec/professions and flip source), so the
@@ -227,13 +226,9 @@ end
 
 function rows.ilvlLine(item)
 	if item.ilvlState == "ok" then
-		return "iLvl "
-			.. string.format("%.2f", item.ilvlCur or 0)
-			.. " / "
-			.. string.format("%.2f", item.ilvlMax or 0)
-			.. (item.outdated and " (addon outdated)" or "")
+		return "iLvl " .. string.format("%.2f", item.ilvlCur or 0) .. (item.outdated and " (addon outdated)" or "")
 	elseif item.ilvlState == "waiting" then
-		return "iLvl: not reported yet"
+		return "iLvl: not reported yet" .. (item.outdated and " (addon outdated)" or "")
 	end
 	return "iLvl: no reply yet"
 end
@@ -251,37 +246,40 @@ function rows.sessionStartText(ts)
 end
 
 -- One entry per present member (the player included); tracked-but-absent members never show.
--- Item-level state: 'ok' with a level, 'waiting' when the addon is present but silent
--- (a version-only ilvl entry, or a reporting profile with no ilvl entry — the member
--- answered PROFILE, so 'no addon' would be false), and 'noaddon' only when neither an
--- ilvl entry nor a reporting-source profile entry exists. An inspect-only entry
--- (addon-less member the host inspected) stays 'noaddon' for iLvl.
+-- Item level and specs/professions come from the member-facts library (ns.facts);
+-- the version entry (ilvl.entries) is presence evidence only. Item-level state:
+-- 'ok' with a current level, 'waiting' when presence is known but no level arrived
+-- (a version entry, or any library fact held), and 'noaddon' only when the member
+-- never answered either. A purely inspected member stays 'noaddon' for iLvl.
 function rows.build(present)
 	local list = {}
-	local map = ns.ilvl and ns.ilvl.entries
-	local profiles = ns.profile and ns.profile.entries
+	local versions = ns.ilvl and ns.ilvl.entries
 	for _, name in ipairs(present) do
-		local row = ns.session.row(name) or { ip = ns.session.DEFAULT_IP }
-		local ip = row.ip or 0
-		local entry = map and map[name]
-		local profEntry = profiles and profiles[name] or nil
-		local cur = entry and entry.cur
+		local row = ns.session.row(name) or { need = ns.session.DEFAULT_NEED }
+		local need = row.need or 0
+		local versionEntry = versions and versions[name]
+		local snap = ns.facts and ns.facts.snapshot(name) or {}
+		local cur = snap.ilvl
+		local answered = snap.class ~= nil
+			or snap.level ~= nil
+			or snap.spec ~= nil
+			or snap.professions ~= nil
+			or snap.ilvl ~= nil
+		local profEntry = ns.facts and ns.facts.entry(name) or nil
 		local state
-		if entry then
-			state = cur == nil and "waiting" or "ok"
-		elseif profEntry and profEntry.source ~= "inspect" then
+		if cur ~= nil then
+			state = "ok"
+		elseif versionEntry or answered then
 			state = "waiting"
 		else
 			state = "noaddon"
 		end
 		local item = {
 			name = name,
-			ip = ip,
-			tickets = ns.tickets and ns.tickets.weight(ip) or 100,
+			need = need,
 			ilvlCur = cur,
-			ilvlMax = entry and entry.max,
 			ilvlState = state,
-			outdated = state == "ok" and ns.ilvl and ns.ilvl.isOutdated(name) or false,
+			outdated = ns.ilvl and ns.ilvl.isOutdated(name) or false,
 			profile = profEntry,
 		}
 		local _, profileState = rows.profileFor(item)
@@ -295,7 +293,7 @@ function rows.sort(list, key, dir)
 	local sign = dir == "asc" and 1 or -1
 	-- Item-level keys compare parsed numbers with members lacking data pinned
 	-- below every ranked member in both directions.
-	local ilvlKey = key == "ilvlCur" and "ilvlCur" or key == "ilvlMax" and "ilvlMax" or nil
+	local ilvlKey = key == "ilvlCur" and "ilvlCur" or nil
 	if ilvlKey then
 		table.sort(list, function(a, b)
 			local left, right = a[ilvlKey], b[ilvlKey]
@@ -367,15 +365,14 @@ end
 
 -- Header explanations shown on hover and exposed on controller focus.
 rows.HEADER_TIPS = {
-	ip = { "Item Points", "Spent when you win loot with Need against competition. Greed and Roll wins are free." },
-	tickets = {
-		"Need Tickets",
-		"Each 50 IP halves the chance of winning Need (100 tickets at 0 IP, 50 at 50 IP).",
+	need = {
+		"Need counter",
+		"Counts Need wins taken: the lowest counter wins Need with ties drawn, and Greed, Roll, and Pass change nothing.",
 	},
 	name = { "Raider", "Present group members only." },
 	ilvl = {
 		"Item Level",
-		"Session current over session max average item level, two decimals. The badge marks an outdated addon; version strings are never shown.",
+		"Current average item level, two decimals. The badge marks an outdated addon; version strings are never shown.",
 	},
 	specs = {
 		"Specs",
@@ -407,7 +404,7 @@ local function clipName(fs, text, maxW)
 	local lo, hi, best = 1, #text, "..."
 	while lo <= hi do
 		local mid = math.floor((lo + hi) / 2)
-		local cand = text:sub(1, mid) .. "..."
+		local cand = ns.UIStyle.Utf8Prefix(text, mid) .. "..."
 		fs:SetText(cand)
 		if (fs:GetStringWidth() or 0) <= maxW then
 			best, lo = cand, mid + 1
@@ -438,7 +435,7 @@ function rows.buildRow(row)
 		if num.SetMaxLines then
 			num:SetMaxLines(1)
 		end
-		num:SetTextColor(UIStyle.Color(col.key == "tickets" and "titleYellow" or textCol and "textSoft" or "text"))
+		num:SetTextColor(UIStyle.Color(col.key == "need" and "titleYellow" or textCol and "textSoft" or "text"))
 		num:SetPoint("RIGHT", row, "RIGHT", -col.offset, 0)
 		row[col.key] = num
 	end
@@ -461,7 +458,7 @@ function rows.buildRow(row)
 		if hot and self.target then
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 			GameTooltip:SetText(rows.displayName(self.target))
-			GameTooltip:AddLine("IP " .. self.ipValue .. "  Tickets " .. self.ticketsValue)
+			GameTooltip:AddLine("Need counter: " .. self.needValue)
 			if self.specLine then
 				GameTooltip:AddLine(self.specLine)
 			end
@@ -483,7 +480,7 @@ end
 
 function rows.bindRow(row, item, selectedTarget, rowWidth)
 	local UIStyle = ns.UIStyle
-	row.target, row.ipValue, row.ticketsValue = item.name, item.ip, item.tickets
+	row.target, row.needValue = item.name, item.need
 	local profEntry, profileState, profsState = rows.profileFor(item)
 	row.specLine = rows.specLine(profEntry, profileState)
 	row.profsLine = rows.profsLine(profEntry, profsState)
@@ -505,7 +502,7 @@ function rows.bindRow(row, item, selectedTarget, rowWidth)
 	clipName(row.profs, rows.profsCell(profEntry, profsState), (row.profs.GetWidth and row.profs:GetWidth()) or 88)
 	row.profs:SetTextColor(UIStyle.Color(selected and "text" or (profsKnown and "textSoft" or "dim")))
 	if item.ilvlState == "ok" then
-		row.ilvl:SetText(string.format("%.2f/%.2f", item.ilvlCur, item.ilvlMax))
+		row.ilvl:SetText(string.format("%.2f", item.ilvlCur))
 		row.waitMark:Hide()
 		row.noAddonMark:Hide()
 		row.ilvlHint = nil
@@ -514,15 +511,13 @@ function rows.bindRow(row, item, selectedTarget, rowWidth)
 		row.waitMark:Show()
 		row.noAddonMark:Hide()
 		row.ilvlHint = "Hoardmark is present but has sent no item level."
-			.. ((ns.canHost and ns.canHost()) and " Sync asks again." or "")
 	else
 		row.ilvl:SetText("")
 		row.waitMark:Hide()
 		row.noAddonMark:Show()
 		row.ilvlHint = "Hoardmark has not answered for this member. It may not be installed."
-			.. ((ns.canHost and ns.canHost()) and " Sync asks again." or "")
 	end
-	row.outBadge:SetShown(item.ilvlState == "ok" and item.outdated == true)
+	row.outBadge:SetShown(item.outdated == true)
 	local token = ns.senderToken(item.name)
 	local class = token and ns.eligibility.classToken(token)
 	local role = ns.groupRole and ns.groupRole(item.name)
@@ -539,8 +534,7 @@ function rows.bindRow(row, item, selectedTarget, rowWidth)
 	row.name:SetWidth(room)
 	clipName(row.name, rows.displayName(item.name), room)
 	row.name:SetTextColor(UIStyle.Class(class))
-	row.ip:SetText(tostring(item.ip))
-	row.tickets:SetText(tostring(item.tickets))
+	row.need:SetText(tostring(item.need))
 end
 
 function rows.buildHeaderLabel(header, col)

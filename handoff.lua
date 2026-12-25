@@ -1,6 +1,6 @@
 -- handoff.lua -- persisted Master Looter delivery queue: every non-self award appends one
 -- pending entry to session.state.pendingHandoffs (SavedVariables-bound, survives reload).
--- IP still charges at seal in drawhost.lock; this module only tracks physical delivery.
+-- The Need point (for a Need award) still charges at seal in drawhost.lock; this module only tracks physical delivery.
 -- Trade completion (trade.lua) clears entries FIFO via verifyTrade and corpse assignment
 -- (lootassign.lua) clears one entry FIFO via verifyAssign on LOOT_SLOT_CLEARED; Done/Void
 -- are the combat-locked manual escape hatches. Corpse-origin Master Looter self-wins carry
@@ -215,7 +215,7 @@ function handoff.done(target)
 	return entry
 end
 
--- Void a pending handoff: refund any charged IP via a reason-gated adjustment, then clear.
+-- Void a pending handoff: refund its charged Need point via a reason-gated adjustment, then clear.
 -- Refused in combat and while a draw is open; a refused refund keeps the entry pending.
 function handoff.void(target)
 	if not hostOnly() then
@@ -233,7 +233,7 @@ function handoff.void(target)
 	end
 	local charged = tonumber(entry.charged) or 0
 	if charged > 0 then
-		local reason = ("Void handoff: " .. tostring(entry.name or entry.itemId)):sub(1, 80)
+		local reason = ns.UIStyle.Utf8Prefix("Void handoff: " .. tostring(entry.name or entry.itemId), 80)
 		local result, why = ns.actions.adjust(entry.winner, -charged, reason)
 		if not result then
 			return nil, why
@@ -242,6 +242,11 @@ function handoff.void(target)
 		if not entry then
 			return nil, "no such pending handoff"
 		end
+	end
+	-- The sealed roll reads voided in history everywhere (design D6): mark locally
+	-- and broadcast HISTVOID so online members mark theirs too.
+	if ns.history and ns.history.voidByDraw then
+		ns.history.voidByDraw(entry.drawId)
 	end
 	table.remove(list(), index)
 	fire(entry, "void")

@@ -58,9 +58,7 @@ p.collectBtn:Click()
 p.collectBtn:Click()
 check("then Toy, then Heirloom", p.collect == "heirloom")
 p.collectBtn:Click()
-check("then Wearable now", p.collect == "wear" and p.collectBtn:GetText() == "Item check: Wearable now")
-p.collectBtn:Click()
-check("and back to None", p.collect == nil and p:GetFilter().collect == nil)
+check("and back to None (no wearable choice is offered)", p.collect == nil and p:GetFilter().collect == nil)
 p:SetEditable(false)
 check("locked while editing is off", p.collectBtn.enabled == false and p.specDrop.enabled == false)
 p:SetEditable(true)
@@ -72,7 +70,8 @@ p:Set(filter.empty(), "")
 check("an empty filter clears it", p:GetFilter().collect == nil and p.collectBtn:GetText() == "Item check: None")
 
 -- Recipe switch: shown only for an item with a recipe entry; On adds the profession and the rule.
-ns.filterdb.feed("recipes", { "900002:3100:250:2;" })
+-- 900003 is a Cooking recipe (bit 9 = Cooking in ALL_PROFESSIONS order, mask 512).
+ns.filterdb.feed("recipes", { "900002:3100:250:2;900003:3300:75:512;" })
 p:Set(filter.empty(), "", 900001)
 check("no recipe entry hides the switch", p.recipeBtn:IsShown() == false)
 p:Set(filter.empty(), "", 900002)
@@ -91,6 +90,25 @@ check(
 	"an override's recipe rule shows On",
 	p.recipeBtn:GetText() == "Recipe check: On" and p:GetFilter().recipe.spell == 9
 )
+
+-- check: secondary_professions_only_on_recipes
+-- On the Cooking recipe the recipe switch ticks Cooking; on a material item no
+-- Cooking chip is offered at all (secondary professions are recipe-only).
+do
+	local recipePanel = panel()
+	recipePanel:Set(filter.empty(), "", 900003)
+	recipePanel.recipeBtn:Click()
+	local cooking = recipePanel:GetFilter()
+	local materialPanel = panel()
+	materialPanel:Set(filter.empty(), "", 900001)
+	check(
+		"secondary_professions_only_on_recipes: Cooking via the recipe switch only",
+		recipePanel.recipeBtn:IsShown() == true
+			and cooking.professions[1] == "Cooking"
+			and materialPanel.professions.Cooking == nil
+			and materialPanel.recipeBtn:IsShown() == false
+	)
+end
 
 -- Spec dropdown: hidden with no spec list.
 stubSpecs("none")
@@ -264,9 +282,9 @@ do
 		local small = m[1] > room - 2 * PAD
 		return math.min(room, math.max(col, (small and m[2] or m[1]) + 2 * PAD)), small
 	end
-	-- Five clicks from None visit Mount, Toy, Heirloom, Wearable now, then None again.
+	-- Four clicks from None visit Mount, Toy, Heirloom, then None again.
 	local function checkRow(made, room, where)
-		for _ = 1, 5 do
+		for _ = 1, 4 do
 			made.collectBtn:Click()
 			local lbl = btnLabel(made.collectBtn)
 			local text = lbl.text
@@ -303,7 +321,7 @@ do
 	ns.tagpanelRules.layout(crowded)
 	check("layout twice keeps the width", crowded.collectBtn:GetWidth() == once)
 	local backWidth, backFont = crowded.collectBtn:GetWidth(), btnLabel(crowded.collectBtn).font
-	for _ = 1, 5 do
+	for _ = 1, 4 do
 		crowded.collectBtn:Click()
 	end
 	check(
@@ -324,6 +342,43 @@ do
 	check("neither companion", not alone.specDrop:IsShown() and not alone.recipeBtn:IsShown())
 	checkRow(alone, WIDTH, "alone")
 	stubSpecs("full")
+end
+
+-- check: every_rule_editable_by_controller
+-- A controller-only edit walks every rule without typed text: class chip,
+-- profession chip, spec narrowing, Item check cycle, and the recipe switch;
+-- the summary line follows each change.
+do
+	local ctrl = panel()
+	ctrl:Set(filter.empty(), "", 900002)
+	ctrl.specs.chips[1]:Click() -- Warrior class chip
+	ctrl.professions.Mining:Click()
+	for _, box in ipairs(ctrl.specDrop._menu.boxes) do
+		if box.key == "Warrior:Arms" then
+			box.onToggle(box.key)
+		end
+	end
+	ctrl.collectBtn:Click() -- Item check: Mount
+	ctrl.recipeBtn:Click() -- Recipe check: On (ticks Blacksmithing)
+	local edited = ctrl:GetFilter()
+	local function has(list, value)
+		for _, entry in ipairs(list) do
+			if entry == value then
+				return true
+			end
+		end
+		return false
+	end
+	check(
+		"every_rule_editable_by_controller: classes, professions, specs, collect and recipe edit without typing",
+		has(edited.specs, "Warrior:Arms")
+			and has(edited.professions, "Mining")
+			and has(edited.professions, "Blacksmithing")
+			and edited.collect == "mount"
+			and edited.recipe ~= nil
+			and ctrl.summary.text:find("Warrior Arms", 1, true) ~= nil
+			and ctrl:GetNote() == ""
+	)
 end
 
 -- Focus order matches 2.5: class chips, profession chips, dropdown, Item, Recipe, note.

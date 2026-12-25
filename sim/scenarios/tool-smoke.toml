@@ -15,13 +15,13 @@ master_looter = "Host"
 name = "Host"
 class = "WARRIOR"
 kind = "user"
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
 
 [[clients]]
 name = "Ash"
 class = "PRIEST"
 kind = "user"
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
 
 [[steps]]
 action = "slash"
@@ -43,6 +43,43 @@ client = "Host"
 name = "standings"
 
 [[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertshown HoardmarkTool.close"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "toolwindow-content-inside-panes"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "toolwindow-nav-history-2x"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "layout-prototypes-parity"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "toolwindow-close-button-corner"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = false
+
+[[steps]]
 action = "click"
 client = "Host"
 path = "HoardmarkTool.body.leftBox.nav.logs"
@@ -59,7 +96,93 @@ text = "/simmkbassert"
 [[steps]]
 action = "snapshot"
 client = "Host"
+name = "toolwindow-instant-feedback"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Host"
 name = "logs"
+
+# Logs header: Filter and Live share one 28-unit row; no Archive plate exists.
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertsize HoardmarkTool.logs.filterBtn 120 28"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertabsent HoardmarkTool.logs.archive"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "logs-filter-live-28u-geometry"
+frame = "HoardmarkTool.logs"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "logs-filter-all-28u"
+frame = "HoardmarkTool.logs"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.logs.filterBtn"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "logs-filter-awards-28u"
+frame = "HoardmarkTool.logs"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.logs.filterBtn"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "logs-filter-adjust-28u"
+frame = "HoardmarkTool.logs"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.logs.filterBtn"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "logs-filter-labels-28u"
+frame = "HoardmarkTool.logs"
+zoom = 2
+annotate = false
 
 [[steps]]
 action = "click"
@@ -103,6 +226,38 @@ action = "snapshot"
 client = "Host"
 name = "settings"
 
+# No envelope surface or field on any page; the only text fields are the loot note,
+# the adjustment reason, and this Settings attribution field.
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertabsent HoardmarkTool.envelope"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "no-envelope-surface"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.settings.attribution"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "no-envelope-field"
+frame = "HoardmarkTool.settings"
+zoom = 2
+annotate = false
+
 [[steps]]
 action = "slash"
 client = "Ash"
@@ -116,6 +271,14 @@ seconds = 0.5
 action = "snapshot"
 client = "Ash"
 name = "standings-peer"
+
+[[steps]]
+action = "snapshot"
+client = "Ash"
+name = "toolwindow-nav-history-2x"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = false
 
 [lint]
 allow_file = "lint-allow.toml"

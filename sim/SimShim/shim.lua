@@ -5,15 +5,19 @@
 -- (GAPS.md lists the full expected set); a stand-in proves Hoardmark's logic, never the client's.
 --
 -- Chat commands that drive what the simulator cannot:
---   /simcombat on|off   starts or ends a fight (InCombatLockdown plus the regen events)
+--   /simcombat on|off   fires the regen events to registered frames (test control;
+--                          InCombatLockdown state itself is the scenario combat action's)
 --   /simloot <id>...    opens a fresh loot window through the WowUiSim controls
 --   /simloot assign <slot> <candidate>  triggers the simulator-native GiveMasterLoot
 --                          (the Blizzard MasterLooterFrame path; trigger only, never a stand-in)
 --   /simtrade ...       shows/completes/closes a trade through the WowUiSim controls
---   /simoffline <name> on|off  marks a group member disconnected for UnitIsConnected
 --   /simlink <id>       simulates a Shift-clicked chat item link (ChatFrameUtil.InsertLink)
+--   /simhud <percent>   sets Hoardmark's HUD Scale setting (70..150) through its own
+--                          settings.setScale; only for clients running the addon. This
+--                          is the player's "150%" — the game UI scale (/simscale) is
+--                          cancelled by the addon's own frame scaling and changes no pixel
 
-local shim = { combat = false, trial = false, flagged = {}, offline = {} }
+local shim = { combat = false, trial = false }
 _G.HoardmarkSim = shim
 
 local function fill(name, value)
@@ -23,41 +27,13 @@ local function fill(name, value)
 end
 
 fill("UISpecialFrames", {})
-fill("InCombatLockdown", function()
-	return shim.combat
-end)
-fill("UnitAffectingCombat", function(unit)
-	return shim.flagged[unit] == true or (shim.combat and unit == "player")
-end)
-fill("UnitIsConnected", function(unit)
-	return shim.offline[unit] ~= true
-end)
 fill("IsTrialAccount", function()
 	return shim.trial
 end)
 fill("IsVeteranTrialAccount", function()
 	return false
 end)
-fill("issecretvalue", function()
-	return false
-end)
-fill("canaccessvalue", function()
-	return true
-end)
-fill("canaccessallvalues", function()
-	return true
-end)
 fill("CopyToClipboard", function() end)
-fill("UnitFactionGroup", function()
-	return "Alliance", "Alliance"
-end)
-fill("IsShiftKeyDown", function()
-	return false
-end)
-fill("nop", function() end)
-fill("IsRGBAEqualToColor", function()
-	return false
-end)
 fill("UnitGroupRolesAssigned", function(unit)
 	if unit == "player" or unit == "raid1" then
 		return "TANK"
@@ -69,63 +45,7 @@ fill("UnitGroupRolesAssigned", function(unit)
 	return "NONE"
 end)
 
--- IsInGroup(category) ignores its argument in the simulator, so an ordinary raid would look like
--- an instance group and Hoardmark would send on INSTANCE_CHAT, which the simulator never delivers.
--- Gap: the in-game smoke list checks INSTANCE_CHAT groups.
-local realIsInGroup = _G.IsInGroup
-_G.IsInGroup = function(category)
-	if category ~= nil then
-		return false
-	end
-	return realIsInGroup()
-end
 fill("GetCurrentKeyBoardFocus", function() end)
-fill("GetCursorPosition", function()
-	return 0, 0
-end)
-
--- The client's codec, stood in for: serialization is an in-memory handle, compression reverses the
--- bytes and base64 is hex. It proves Hoardmark's export and import flow, never the real codec.
-local handles = {}
-local function copy(value)
-	if type(value) ~= "table" then
-		return value
-	end
-	local out = {}
-	for key, item in pairs(value) do
-		out[key] = copy(item)
-	end
-	return out
-end
-_G.C_EncodingUtil = {
-	SerializeCBOR = function(value)
-		handles[#handles + 1] = copy(value)
-		return "CBOR" .. #handles
-	end,
-	DeserializeCBOR = function(text)
-		local id = type(text) == "string" and tonumber(text:match("^CBOR(%d+)$"))
-		return id and handles[id] and copy(handles[id]) or nil
-	end,
-	CompressString = function(text)
-		return text:reverse()
-	end,
-	DecompressString = function(text)
-		return type(text) == "string" and text:reverse() or nil
-	end,
-	EncodeBase64 = function(text)
-		return (text:gsub(".", function(c)
-			return string.format("%02x", c:byte())
-		end))
-	end,
-	DecodeBase64 = function(text)
-		if type(text) ~= "string" or #text % 2 ~= 0 or text:find("[^0-9a-f]") then
-			return nil
-		end
-		return (text:gsub("..", function(h)
-			return string.char(tonumber(h, 16))
-		end))
-	end,
-}
 
 -- Widget methods the simulator may list without implementing.
 local ok, frameMeta = pcall(function()
@@ -284,28 +204,6 @@ SlashCmdList["SIMTRADE"] = function(input)
 	end
 end
 
--- /simoffline <name> on|off flips that group member's UnitIsConnected stand-in state.
-_G.SLASH_SIMOFFLINE1 = "/simoffline"
-SlashCmdList["SIMOFFLINE"] = function(input)
-	local name, state = string.match(string.lower(input or ""), "^%s*(%S+)%s+(%a+)")
-	assert(name and state, "/simoffline expects: <name> on|off")
-	local tokens = { "player" }
-	for i = 1, 40 do
-		tokens[#tokens + 1] = "party" .. i
-		tokens[#tokens + 1] = "raid" .. i
-	end
-	for _, token in ipairs(tokens) do
-		if _G.UnitName then
-			local unitName = UnitName(token)
-			if type(unitName) == "string" and string.lower(unitName:match("^[^%-]+") or "") == name then
-				shim.offline[token] = state == "on" or nil
-				return
-			end
-		end
-	end
-	assert(false, "/simoffline: no group member named " .. name)
-end
-
 -- /simlink <id> simulates Shift-clicking that item's chat link (the client calls
 -- ChatFrameUtil.InsertLink); Hoardmark's own hook decides what to capture.
 _G.SLASH_SIMLINK1 = "/simlink"
@@ -318,22 +216,41 @@ SlashCmdList["SIMLINK"] = function(input)
 	chatUtil.InsertLink(link or ("item:" .. id))
 end
 
--- /simseedip <name> <amount> fixture-seeds one session IP through Hoardmark's own
--- adjust path, so standings scenarios can show wide IP cells without hand-driving
--- the inline confirmation UI for setup. Seeding only; production rules still apply.
-_G.SLASH_SIMSEEDIP1 = "/simseedip"
-SlashCmdList["SIMSEEDIP"] = function(input)
+-- /simseedneed <name> <amount> fixture-seeds one member's Need counter through
+-- Hoardmark's own adjust path, so standings scenarios can show wide counter cells
+-- without hand-driving the inline confirmation UI for setup. Seeding only;
+-- production rules still apply.
+_G.SLASH_SIMSEEDNEED1 = "/simseedneed"
+SlashCmdList["SIMSEEDNEED"] = function(input)
 	local name, amount = string.match(input or "", "^%s*(%S+)%s+(%d+)")
-	assert(name and amount, "/simseedip expects: <name> <amount>")
+	assert(name and amount, "/simseedneed expects: <name> <amount>")
 	local hm = _G.Hoardmark
-	assert(hm and hm.actions and hm.actions.adjust, "/simseedip needs Hoardmark standings actions")
+	assert(hm and hm.actions and hm.actions.adjust, "/simseedneed needs Hoardmark standings actions")
 	local canonical = hm.canonical and hm.canonical(name) or name
 	local result, why = hm.actions.adjust(canonical, tonumber(amount), "sim seed")
-	assert(result, "/simseedip refused: " .. tostring(why))
+	assert(result, "/simseedneed refused: " .. tostring(why))
+end
+
+-- /simhud <percent> sets Hoardmark's HUD Scale via settings.setScale (clamped 70..150
+-- there, combat-locked like the real slider). Only meaningful on a client running the
+-- addon: the shim asserts Hoardmark.settings exists instead of silently doing nothing.
+_G.SLASH_SIMHUD1 = "/simhud"
+SlashCmdList["SIMHUD"] = function(input)
+	local percent = tonumber(input)
+	assert(percent, "/simhud expects a numeric percent")
+	local hm = _G.Hoardmark
+	assert(
+		hm and hm.settings and hm.settings.setScale,
+		"/simhud needs a client running Hoardmark (Hoardmark.settings.setScale)"
+	)
+	assert(hm.settings.setScale(percent), "/simhud refused by Hoardmark.settings.setScale (combat lock)")
 end
 
 -- /simscale <scale> sets the simulator UI scale through the WowUiSim control (a simulated
 -- reload constructs a fresh client at scale 1.0, so set it after load in scenario order).
+-- Hoardmark frames cancel the game UI scale (ScaleFor divides it out), so this changes no
+-- Hoardmark pixel; use /simhud for a player's percentage scale. Kept only for a moment that
+-- specifically needs the game's UI scale itself, with the reason stated in the scenario.
 _G.SLASH_SIMSCALE1 = "/simscale"
 SlashCmdList["SIMSCALE"] = function(input)
 	local scale = tonumber(input)
@@ -343,17 +260,6 @@ SlashCmdList["SIMSCALE"] = function(input)
 	sim.SetUiScale(scale)
 end
 
-fill("IsGamePadCursorControlEnabled", function()
-	return false
-end)
-
-fill("GetPhysicalScreenSize", function()
-	local scale = (UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
-	local w = (UIParent and UIParent.GetWidth and UIParent:GetWidth()) or 1920
-	local h = (UIParent and UIParent.GetHeight and UIParent:GetHeight()) or 1080
-	return math.floor(w * scale + 0.5), math.floor(h * scale + 0.5)
-end)
-
 _G.SLASH_SIMRECOVERY1 = "/simrecovery"
 SlashCmdList["SIMRECOVERY"] = function()
 	local lr = _G.Hoardmark
@@ -361,6 +267,226 @@ SlashCmdList["SIMRECOVERY"] = function()
 		lr.recovery.state = "needed"
 		lr.dispatch("RECOVERY_NEEDED")
 	end
+end
+
+-- Generic frame assertions for scenario steps: walk a dot path from _G and fail
+-- loudly (a Lua error) when the named state does not hold, so a snapshot step
+-- cannot pass on an empty or wrong surface. Test controls only; no API stand-ins.
+local function simWalk(path)
+	local node = _G
+	for part in string.gmatch(path or "", "[^.]+") do
+		if type(node) ~= "table" and type(node) ~= "userdata" then
+			return nil
+		end
+		node = node[part]
+		if node == nil then
+			return nil
+		end
+	end
+	return node
+end
+
+local function simAssertFrame(path, verb)
+	local frame = simWalk(path)
+	assert(frame ~= nil, verb .. ": no frame at " .. tostring(path))
+	return frame
+end
+
+_G.SLASH_SIMASSERTTEXT1 = "/simasserttext"
+SlashCmdList["SIMASSERTTEXT"] = function(input)
+	local path, needle = string.match(input or "", "^%s*(%S+)%s+(.+)$")
+	assert(path and needle, "/simasserttext expects: <path> <expected text>")
+	local frame = simAssertFrame(path, "/simasserttext")
+	local text = frame.GetText and frame:GetText() or ""
+	assert(
+		string.find(text or "", needle, 1, true) ~= nil,
+		"/simasserttext: " .. path .. " reads " .. tostring(text) .. ", want " .. needle
+	)
+end
+
+_G.SLASH_SIMASSERTTEXTNOT1 = "/simasserttextnot"
+SlashCmdList["SIMASSERTTEXTNOT"] = function(input)
+	local path, needle = string.match(input or "", "^%s*(%S+)%s+(.+)$")
+	assert(path and needle, "/simasserttextnot expects: <path> <forbidden text>")
+	local frame = simAssertFrame(path, "/simasserttextnot")
+	local text = frame.GetText and frame:GetText() or ""
+	assert(
+		string.find(text or "", needle, 1, true) == nil,
+		"/simasserttextnot: " .. path .. " reads " .. tostring(text) .. ", forbids " .. needle
+	)
+end
+
+_G.SLASH_SIMASSERTSHOWN1 = "/simassertshown"
+SlashCmdList["SIMASSERTSHOWN"] = function(input)
+	local path = string.match(input or "", "^%s*(%S+)")
+	local frame = simAssertFrame(path, "/simassertshown")
+	local shown = frame.IsShown and frame:IsShown() or frame:IsVisible()
+	assert(shown == true, "/simassertshown: " .. path .. " is not shown")
+end
+
+_G.SLASH_SIMASSERTHIDDEN1 = "/simasserthidden"
+SlashCmdList["SIMASSERTHIDDEN"] = function(input)
+	local path = string.match(input or "", "^%s*(%S+)")
+	local frame = simAssertFrame(path, "/simasserthidden")
+	local shown = frame.IsShown and frame:IsShown() or frame:IsVisible()
+	assert(shown ~= true, "/simasserthidden: " .. path .. " is shown")
+end
+
+_G.SLASH_SIMASSERTABSENT1 = "/simassertabsent"
+SlashCmdList["SIMASSERTABSENT"] = function(input)
+	local path = string.match(input or "", "^%s*(%S+)")
+	assert(path and simWalk(path) == nil, "/simassertabsent: frame exists at " .. tostring(path))
+end
+
+_G.SLASH_SIMASSERTENABLED1 = "/simassertenabled"
+SlashCmdList["SIMASSERTENABLED"] = function(input)
+	local path = string.match(input or "", "^%s*(%S+)")
+	local frame = simAssertFrame(path, "/simassertenabled")
+	assert(frame.IsEnabled and frame:IsEnabled() == true, "/simassertenabled: " .. path .. " is not enabled")
+end
+
+_G.SLASH_SIMASSERTDISABLED1 = "/simassertdisabled"
+SlashCmdList["SIMASSERTDISABLED"] = function(input)
+	local path = string.match(input or "", "^%s*(%S+)")
+	local frame = simAssertFrame(path, "/simassertdisabled")
+	assert(frame.IsEnabled and frame:IsEnabled() == false, "/simassertdisabled: " .. path .. " is not disabled")
+end
+
+_G.SLASH_SIMASSERTSIZE1 = "/simassertsize"
+SlashCmdList["SIMASSERTSIZE"] = function(input)
+	local path, w, h = string.match(input or "", "^%s*(%S+)%s+(%d+)%.?(%d*)")
+	assert(path and w, "/simassertsize expects: <path> <w> [h]")
+	local frame = simAssertFrame(path, "/simassertsize")
+	local fw, fh = frame:GetSize()
+	assert(
+		math.abs((fw or 0) - tonumber(w)) <= 1.5,
+		"/simassertsize: " .. path .. " width " .. tostring(fw) .. ", want " .. w
+	)
+	assert(
+		h == "" or math.abs((fh or 0) - tonumber(h)) <= 1.5,
+		"/simassertsize: " .. path .. " height " .. tostring(fh) .. ", want " .. h
+	)
+end
+
+_G.SLASH_SIMASSERTNOTFOCUSED1 = "/simassertnotfocused"
+SlashCmdList["SIMASSERTNOTFOCUSED"] = function(input)
+	local path = string.match(input or "", "^%s*(%S+)")
+	local frame = simAssertFrame(path, "/simassertnotfocused")
+	assert(frame.HasFocus and frame:HasFocus() ~= true, "/simassertnotfocused: " .. path .. " still has focus")
+end
+
+_G.SLASH_SIMASSERTFOCUSED1 = "/simassertfocused"
+SlashCmdList["SIMASSERTFOCUSED"] = function(input)
+	local path = string.match(input or "", "^%s*(%S+)")
+	local frame = simAssertFrame(path, "/simassertfocused")
+	-- PadNav focus is its own spatial focus (padFocused), not native frame focus.
+	local focused = (frame.HasFocus and frame:HasFocus() == true) or frame.padFocused == true
+	assert(focused, "/simassertfocused: " .. path .. " does not have focus")
+end
+
+_G.SLASH_SIMASSERTALPHA1 = "/simassertalpha"
+SlashCmdList["SIMASSERTALPHA"] = function(input)
+	local path, value = string.match(input or "", "^%s*(%S+)%s+([%d.]+)")
+	assert(path and value, "/simassertalpha expects: <path> <alpha>")
+	local frame = simAssertFrame(path, "/simassertalpha")
+	local alpha = frame.GetAlpha and frame:GetAlpha() or 1
+	assert(
+		math.abs((alpha or 0) - tonumber(value)) <= 0.01,
+		"/simassertalpha: " .. path .. " alpha " .. tostring(alpha) .. ", want " .. value
+	)
+end
+
+_G.SLASH_SIMASSERTCOLOR1 = "/simassertcolor"
+SlashCmdList["SIMASSERTCOLOR"] = function(input)
+	local path, hex = string.match(input or "", "^%s*(%S+)%s+(%x%x%x%x%x%x)")
+	assert(path and hex, "/simassertcolor expects: <path> <RRGGBB>")
+	local frame = simAssertFrame(path, "/simassertcolor")
+	local r, g, b = frame:GetVertexColor()
+	local want =
+		{ tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255 }
+	local got = { r or 0, g or 0, b or 0 }
+	for i = 1, 3 do
+		assert(
+			math.abs(got[i] - want[i]) <= 0.02,
+			"/simassertcolor: " .. path .. " color " .. table.concat(got, ",") .. ", want " .. hex
+		)
+	end
+end
+
+_G.SLASH_SIMASSERTWIDTHGE1 = "/simassertwidthge"
+SlashCmdList["SIMASSERTWIDTHGE"] = function(input)
+	local path, minw = string.match(input or "", "^%s*(%S+)%s+([%d.]+)")
+	assert(path and minw, "/simassertwidthge expects: <path> <min width>")
+	local frame = simAssertFrame(path, "/simassertwidthge")
+	local w = frame:GetWidth()
+	assert(
+		w ~= nil and w >= tonumber(minw),
+		"/simassertwidthge: " .. path .. " width " .. tostring(w) .. ", want >= " .. minw
+	)
+end
+
+local simSizes = {}
+_G.SLASH_SIMREMEMBERSIZE1 = "/simremembersize"
+SlashCmdList["SIMREMEMBERSIZE"] = function(input)
+	local path = string.match(input or "", "^%s*(%S+)")
+	local frame = simAssertFrame(path, "/simremembersize")
+	local w, h = frame:GetWidth(), frame:GetHeight()
+	assert(w ~= nil and h ~= nil, "/simremembersize: " .. path .. " has no size")
+	simSizes[path] = { w, h }
+end
+
+_G.SLASH_SIMASSERTSAMESIZE1 = "/simassertsamesize"
+SlashCmdList["SIMASSERTSAMESIZE"] = function(input)
+	local path = string.match(input or "", "^%s*(%S+)")
+	local frame = simAssertFrame(path, "/simassertsamesize")
+	local remembered = simSizes[path]
+	assert(remembered, "/simassertsamesize: no remembered size for " .. path)
+	local w, h = frame:GetWidth(), frame:GetHeight()
+	assert(
+		w == remembered[1] and h == remembered[2],
+		"/simassertsamesize: "
+			.. path
+			.. " size "
+			.. tostring(w)
+			.. "x"
+			.. tostring(h)
+			.. ", want "
+			.. remembered[1]
+			.. "x"
+			.. remembered[2]
+	)
+end
+
+local simCenters = {}
+_G.SLASH_SIMREMEMBERCENTER1 = "/simremembercenter"
+SlashCmdList["SIMREMEMBERCENTER"] = function(input)
+	local path = string.match(input or "", "^%s*(%S+)")
+	local frame = simAssertFrame(path, "/simremembercenter")
+	local cx, cy = frame:GetCenter()
+	assert(cx ~= nil, "/simremembercenter: " .. path .. " has no center")
+	simCenters[path] = { cx, cy }
+end
+
+_G.SLASH_SIMASSERTSAMECENTER1 = "/simassertsamecenter"
+SlashCmdList["SIMASSERTSAMECENTER"] = function(input)
+	local path = string.match(input or "", "^%s*(%S+)")
+	local frame = simAssertFrame(path, "/simassertsamecenter")
+	local seen = simCenters[path]
+	assert(seen ~= nil, "/simassertsamecenter: no remembered center for " .. tostring(path))
+	local cx, cy = frame:GetCenter()
+	assert(
+		cx ~= nil and math.abs(cx - seen[1]) <= 1.5 and math.abs(cy - seen[2]) <= 1.5,
+		"/simassertsamecenter: "
+			.. path
+			.. " center "
+			.. tostring(cx)
+			.. ","
+			.. tostring(cy)
+			.. ", want "
+			.. tostring(seen[1])
+			.. ","
+			.. tostring(seen[2])
+	)
 end
 
 _G.SLASH_SIMMKBASSERT1 = "/simmkbassert"

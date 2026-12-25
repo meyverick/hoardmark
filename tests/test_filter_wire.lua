@@ -19,7 +19,7 @@ local full = assert(filter.normalize({
 	collect = "mount",
 }))
 
--- START and STATE: the filter has four fixed fields (6-9); tally rows are omitted while open and start at field 17 when locked.
+-- START and STATE: the filter has four fixed fields (6-9); the drop origin is field 17; tally rows are omitted while open and start at field 18 when locked.
 local d = ns.draw.open({
 	id = "1:1",
 	epoch = 1,
@@ -29,9 +29,9 @@ local d = ns.draw.open({
 	note = "n",
 	host = true,
 })
-ns.draw.addRow({ voter = "Alice-Realm", tier = "G", tickets = 1, owned = 0, flags = "", order = 1 })
+ns.draw.addRow({ voter = "Alice-Realm", tier = "G", need = 3, order = 1 })
 local openFields = ns.draw.fields("nonce")
-check("open draw omits tally rows (sixteen header fields)", #openFields == 16)
+check("open draw omits tally rows (seventeen header fields, origin last)", #openFields == 17 and openFields[17] == "")
 check("specs travel as a comma list", openFields[6] == "Mage:All,Warrior:Arms")
 check(
 	"professions, recipe and collect travel in order",
@@ -40,7 +40,10 @@ check(
 check("note and phase follow the filter", openFields[10] == "n" and openFields[11] == "open")
 d.phase = "locked"
 local fields = ns.draw.fields("nonce")
-check("locked draw includes tally rows starting at field 17", #fields == 17 and fields[17] == "Alice-Realm~G~1~0~")
+check(
+	"locked draw includes tally rows starting at field 18, after the origin",
+	#fields == 18 and fields[17] == "" and fields[18] == "Alice-Realm~G~3~"
+)
 local parsed = ns.draw.fromFields(fields)
 check("the filter reads back equal", filter.equal(parsed.filter, full))
 check(
@@ -60,7 +63,17 @@ ns.draw.clear()
 -- A peer never trusts the wire: a filter that fails normalization reads as the empty filter.
 local bad = { unpack(fields) }
 bad[7] = "Cooking"
-check("a secondary profession on the wire reads as empty", filter.isEmpty(ns.draw.fromFields(bad).filter))
+check(
+	"a secondary profession with a recipe on the wire is kept",
+	ns.draw.fromFields(bad).filter.professions[1] == "Cooking" and ns.draw.fromFields(bad).filter.recipe ~= nil
+)
+bad = { unpack(fields) }
+bad[7] = "Cooking"
+bad[8] = ""
+check(
+	"a secondary profession without a recipe on the wire reads as empty",
+	filter.isEmpty(ns.draw.fromFields(bad).filter)
+)
 bad = { unpack(fields) }
 bad[9] = "dragon"
 check("an unknown collectible on the wire reads as empty", filter.isEmpty(ns.draw.fromFields(bad).filter))
@@ -79,15 +92,74 @@ assert(ns.queue.add({
 	note = "tank",
 }))
 local queueFields = ns.sync.queueFields("n")
-check("a record has nine fields", #queueFields == 3 + ns.sync.QUEUE_FIELDS and ns.sync.QUEUE_FIELDS == 9)
+check(
+	"a record has nine fields plus the trailing origins csv",
+	#queueFields == 3 + ns.sync.QUEUE_FIELDS + 1 and ns.sync.QUEUE_FIELDS == 9
+)
 check("queueSeq encoded in field 3", tostring(queueFields[3]):find(":", 1, true) ~= nil)
 local read = ns.sync.readQueue(queueFields)
 check("the queued filter reads back equal", filter.equal(read.items[1].filter, full))
 check("queueSeq round-trips through readQueue", read.queueSeq == ns.queue.seq() and read.queueSeq >= 1)
-local legacyRead = ns.sync.readQueue({ "n", 1, "5", "[Sword]", "19019", "", "", "", "", "tank", "Sword", "4" })
+local strictRead =
+	ns.sync.readQueue({ "n", 1, "5:0", "[Sword]", "19019", "", "", "", "", "tank", "Sword", "4", "loot" })
 check(
-	"legacy bare seq in QUEUESTATE parses with queueSeq 0",
-	legacyRead and legacyRead.seq == 5 and legacyRead.queueSeq == 0
+	"QUEUESTATE seq:queueSeq and trailing origins field parse",
+	strictRead and strictRead.seq == 5 and strictRead.queueSeq == 0 and strictRead.items[1].origin == "loot"
+)
+-- check: queuestate_origins_stay_on_their_items
+-- Cases carry an explicit count: a nil origin is a hole, so neither ipairs nor
+-- #origins can enumerate them.
+for _, origins in ipairs({
+	{ n = 2, [2] = "loot" },
+	{ n = 3, [1] = "loot", [3] = "loot" },
+	{ n = 3, [3] = "loot" },
+	{ n = 3, [1] = "loot" },
+}) do
+	local items = {}
+	for index = 1, origins.n do
+		items[index] = {
+			link = "[Item" .. index .. "]",
+			itemId = 19000 + index,
+			name = "Item" .. index,
+			quality = 1,
+			filter = filter.empty(),
+			note = "",
+			origin = origins[index],
+		}
+	end
+	ns.queue.replace(items)
+	local roundTrip = ns.sync.readQueue(ns.sync.queueFields("origins"))
+	local kept = roundTrip ~= nil and #roundTrip.items == origins.n
+	if kept then
+		for index = 1, origins.n do
+			kept = kept
+				and roundTrip.items[index].origin == origins[index]
+				and roundTrip.items[index].link == items[index].link
+		end
+	end
+	check("queuestate_origins_stay_on_their_items: mixed origins stay on their own items", kept)
+end
+-- check: truncated_wires_refused
+local shortDraw = {}
+for index = 1, 16 do
+	shortDraw[index] = openFields[index]
+end
+local fullState = ns.sync.stateFullFields("trunc")
+local headlessState = {}
+for index = 1, #fullState - 3 do
+	headlessState[index] = fullState[index]
+end
+local shortTailState = {}
+for index = 1, #fullState - 1 do
+	shortTailState[index] = fullState[index]
+end
+check(
+	"truncated_wires_refused: START/STATE under 17 fields and STATEFULL without the three-field head parse to nil",
+	ns.draw.fromFields(shortDraw) == nil
+		and ns.sync.readStateFull(headlessState) == nil
+		and ns.sync.readStateFull(shortTailState) == nil
+		and ns.draw.fromFields(openFields) ~= nil
+		and ns.sync.readStateFull(fullState) ~= nil
 )
 check(
 	"note, name and quality follow",

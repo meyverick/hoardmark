@@ -16,7 +16,7 @@ master_looter = "Host"
 name = "Host"
 class = "WARRIOR"
 kind = "user"
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
 bags = [18803]
 
 [[clients.items]]
@@ -38,7 +38,7 @@ tooltip = ["Binds when picked up", "One-Hand Sword"]
 name = "Bob"
 class = "MAGE"
 kind = "user"
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
 
 [[clients.items]]
 id = 19019
@@ -158,6 +158,14 @@ frame = "HoardmarkTool.create.leftPane"
 zoom = 2
 annotate = false
 
+
+[[steps]]
+action = "advance"
+seconds = 0.8
+
+[[steps]]
+action = "advance"
+seconds = 9.0
 [[steps]]
 action = "click"
 client = "Host"

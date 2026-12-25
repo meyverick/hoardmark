@@ -1,6 +1,8 @@
--- drawhost.lua -- the Master Looter's draw lifecycle: start, receive FACTS, accept whispered
--- declarations with private ACK, lock via drawseal, validate, cancel, and advance the queue.
--- Only the host elects; peers display CLOSE.
+-- drawhost.lua -- the Master Looter's draw lifecycle: start (START then the frozen
+-- ROSTER once), accept whispered declarations (draw and tier only) checked against
+-- held library facts, broadcast each accepted vote publicly in coalesced VOTE
+-- updates, keep rejections private (ACK), lock via drawseal, validate, cancel,
+-- and advance the queue. Only the host elects; peers display CLOSE.
 
 local ns = _G.Hoardmark
 
@@ -13,71 +15,16 @@ host.TIER_NAME = TIER_NAME
 
 local flushWait = 0
 
--- True when a respondent's latest facts still carry an unknown the filter needs:
--- spec/second spec, professions, recipe knowledge, collectible/can-use, or the
--- equipment owned level. Roster class/level are host-readable, so they never nudge.
-local function factsNeedNudge(d, set)
-	if type(set) ~= "table" then
-		return true
-	end
-	local filter = d.filter
-	if #filter.specs > 0 and (set.specName == nil or set.secondSpec == nil) then
-		return true
-	end
-	if #filter.professions > 0 and set.professions == nil then
-		return true
-	end
-	if filter.recipe and set.knowsRecipe == nil then
-		return true
-	end
-	if filter.collect == "wear" and set.canUse == nil then
-		return true
-	end
-	if filter.collect and filter.collect ~= "wear" and set.ownsCollectible == nil then
-		return true
-	end
-	if set.ownedLevel == nil and ns.drawseal.itemHasSlot(d) then
-		return true
-	end
-	return false
-end
-
--- At most one host REQFACTS nudge per open draw, after DECLARE_WAIT (5s), when an
--- online respondent still lacks facts or carries a needed unknown.
-local function maybeReqFacts(d)
-	if d.factsNudged or d.openedAt == nil then
-		return
-	end
-	local wait = ns.peerstate and ns.peerstate.DECLARE_WAIT or 5
-	if ns.now() - d.openedAt < wait then
-		return
-	end
-	for _, name in ipairs(ns.draw.respondentNames()) do
-		if not ns.sameCharacter(name, ns.playerName()) then
-			local slot = d.facts[name]
-			if not slot or factsNeedNudge(d, slot.latest) then
-				local text = ns.encode("REQFACTS", { d.id })
-				if text then
-					d.factsNudged = true
-					ns.tx.enqueue(ns.tx.LANE_CONTROL, text)
-				end
-				return
-			end
-		end
-	end
-end
-
 function host.tick(elapsed)
 	flushWait = flushWait + elapsed
 	if flushWait >= 0.5 then
 		flushWait = 0
 		host.flushHeld()
-		local d = ns.draw.current
-		if d and d.host and d.phase == "open" then
-			maybeReqFacts(d)
-		end
 	end
+	host.flushVotes()
 end
+
+host.VOTE_INTERVAL = 1 -- accepted-vote broadcasts carry the whole list at most once a second
 
 local function broadcast(kind, fields, lane)
 	local messages = ns.chunk(kind, ns.newNonce(), fields)
@@ -92,13 +39,66 @@ local function say(text)
 	end
 end
 
-local function sendAck(voter, drawId, accepted, reason)
+-- Rejections travel privately (ACK: draw, reason); acceptances are confirmed
+-- by the public VOTE broadcast instead and never get an ACK.
+local function sendAck(voter, drawId, reason)
 	if ns.sameCharacter(voter, ns.playerName()) then
 		return
 	end
-	local text = ns.encode("ACK", { drawId, accepted and "1" or "0", reason or "" })
+	local text = ns.encode("ACK", { drawId, reason or "declaration rejected" })
 	if text then
 		ns.tx.enqueue(ns.tx.LANE_VOTE, text, voter)
+	end
+end
+
+-- The whole vote list as one VOTE message: draw, epoch, rising revision, then
+-- one character per frozen roster row (- none, n/g/r/p, x leaver).
+function host.voteFields()
+	local d = ns.draw.current
+	if not d or not d.roster then
+		return nil
+	end
+	local chars = {}
+	for index, row in ipairs(d.roster) do
+		chars[index] = ns.voters.voteChar(row)
+	end
+	return { d.id, d.epoch, d.voteRevision, table.concat(chars) }
+end
+
+function host.broadcastVotes()
+	local d = ns.draw.current
+	if not d or not d.host or d.phase ~= "open" or not d.roster then
+		return false
+	end
+	d.voteRevision = (d.voteRevision or 0) + 1
+	d.voteLastAt = ns.now()
+	d.votePending = false
+	local text = ns.encode("VOTE", host.voteFields())
+	if not text then
+		return false
+	end
+	ns.tx.enqueue(ns.tx.LANE_VOTE, text)
+	return true
+end
+
+-- Coalesce accepted votes: send at once when the last broadcast is at least a
+-- second old, otherwise mark pending for the trailing send in host.tick.
+function host.scheduleVote()
+	local d = ns.draw.current
+	if not d or not d.roster then
+		return
+	end
+	d.votePending = true
+	host.flushVotes()
+end
+
+function host.flushVotes()
+	local d = ns.draw.current
+	if not d or not d.votePending then
+		return
+	end
+	if ns.now() - (d.voteLastAt or -1000) >= host.VOTE_INTERVAL then
+		host.broadcastVotes()
 	end
 end
 
@@ -127,8 +127,9 @@ function host.clearUnits()
 	if #inCombat > 0 then
 		return "waiting on combat: " .. table.concat(inCombat, ", ")
 	end
-	-- Offline members never block starting: they are excluded from respondent
-	-- counts and quorum instead (draw.respondentNames).
+	-- Offline members are the start gate's people check (clearToStart), not this
+	-- plain refusal: a draw that does open freezes its roster including anyone
+	-- who disconnects afterwards (draw.pruneLeavers flags, never prunes).
 	return nil
 end
 
@@ -143,20 +144,58 @@ function host.clearToStart()
 	if ns.queue.count() == 0 then
 		return "the queue is empty"
 	end
-	return host.clearUnits()
+	why = host.clearUnits()
+	if why then
+		return why
+	end
+	-- The start gate (gate.lua): nothing overrides its verdict.
+	if ns.gate then
+		local verdict = ns.gate.verdict()
+		if not verdict.ok then
+			return verdict.reason
+		end
+	end
+	return nil
 end
 
--- Record the host's own local facts for the open draw without sending a whisper.
+-- Later draws and combat resumes skip the people check: only the head item's
+-- own facts (for connected members) plus the plain refusals still apply.
+-- Returns reason, kind ("gate" when the item data check waits).
+function host.nextBlocker()
+	local why = refusal()
+	if why then
+		return why
+	end
+	if ns.draw.current then
+		return "a draw is already open"
+	end
+	if ns.queue.count() == 0 then
+		return "the queue is empty"
+	end
+	local inCombat = ns.combat and ns.combat.scan() or {}
+	if #inCombat > 0 then
+		return "waiting on combat: " .. table.concat(inCombat, ", ")
+	end
+	if ns.gate then
+		local verdict = ns.gate.itemVerdict(ns.queue.list()[1])
+		if not verdict.ok then
+			return verdict.reason, "gate"
+		end
+	end
+	return nil
+end
+
+-- Record the host's own library snapshot for the open draw (no whisper).
 function host.recordOwnFacts(d)
 	d = d or ns.draw.current
 	if not d or not d.host or d.phase ~= "open" then
 		return
 	end
 	local me = ns.playerName()
-	if not me or not ns.eligibilityFacts or not ns.eligibilityFacts.snapshot then
+	if not me or not ns.facts or not ns.facts.snapshot then
 		return
 	end
-	ns.drawseal.recordFacts(d, me, ns.eligibilityFacts.snapshot(d.filter, d.itemId))
+	ns.drawseal.recordFacts(d, me, ns.facts.snapshot(me))
 end
 
 function host.start(item)
@@ -183,6 +222,14 @@ function host.start(item)
 	ns.draw.respondents[ns.playerName()] = true
 	host.recordOwnFacts(d)
 	broadcast("START", ns.draw.fields())
+	-- The frozen roster goes out once, right after START (design D5/D7).
+	if d.roster and #d.roster > 0 then
+		local fields = { d.id, d.epoch }
+		for _, text in ipairs(ns.voters.encodeRows(d.roster, false)) do
+			fields[#fields + 1] = text
+		end
+		broadcast("ROSTER", fields)
+	end
 	if ns.announcer then
 		say(ns.announcer.openLine(item.link, d.duration))
 	end
@@ -193,8 +240,13 @@ function host.start(item)
 	return d
 end
 
-function host.startQueue()
-	local why = host.clearToStart()
+function host.startQueue(mode)
+	local why
+	if mode == "resume" then
+		why = host.nextBlocker()
+	else
+		why = host.clearToStart()
+	end
 	if why then
 		return nil, why
 	end
@@ -228,34 +280,10 @@ local function maybeInspect(voter)
 	end
 end
 
--- FACTS reply from a peer: store latest facts (freezing the first known ownedLevel).
-function host.onFacts(sender, fields)
-	if not ns.canHost() then
-		return
-	end
-	local d = ns.draw.current
-	if not d or not d.host or d.phase ~= "open" or fields[1] ~= d.id then
-		return
-	end
-	local voter = ns.canonical(sender)
-	if not voter or not ns.isGroupMember(voter) then
-		return
-	end
-	local set = ns.factsWire.decode(fields, 2)
-	if not set then
-		return
-	end
-	ns.drawseal.recordFacts(d, voter, set)
-	if ns.profile and ns.profile.recordFromFacts then
-		ns.profile.recordFromFacts(voter, set)
-	end
-	host.invalidateIfContradicts(voter, set.specName)
-	maybeInspect(voter)
-	host.flushHeld()
-end
-
 -- Acceptance path shared by whispered/fallback DECLARE and host self-declare.
-function host.accept(voter, tier, drawId, factSet)
+-- The declaration carries only draw and tier; eligibility is rebuilt from the
+-- library facts the host holds for the voter (ns.facts snapshot + answers).
+function host.accept(voter, tier, drawId)
 	local d = ns.draw.current
 	if not d or not d.host or d.phase ~= "open" then
 		return false, "not collecting"
@@ -267,7 +295,14 @@ function host.accept(voter, tier, drawId, factSet)
 		return false, "unknown tier"
 	end
 	if not ns.isGroupMember(voter) then
-		return false, "not a handshake respondent"
+		return false, "not a group member"
+	end
+	-- Frozen roster: a member who joined after the draw opened has no row and
+	-- no vote; the refusal is private so their client frees the declaration.
+	local rosterRow = d.roster and ns.voters.rowFor(d.roster, voter) or nil
+	if d.roster ~= nil and rosterRow == nil then
+		sendAck(voter, d.id, "not on the roster for this draw")
+		return false, "not on the roster for this draw"
 	end
 	d.reinspected = d.reinspected or {}
 	-- A repeat DECLARE while a re-inspect hold is live refreshes the stored
@@ -279,71 +314,143 @@ function host.accept(voter, tier, drawId, factSet)
 		host.holdDeclare(voter, {
 			tier = tier,
 			drawId = drawId,
-			facts = factSet or existingHeld.facts,
 			at = existingHeld.at,
 			reinspect = true,
 			deadline = existingHeld.deadline,
 		})
 		return false, "waiting for re-inspect"
 	end
-	if not ns.draw.respondents[voter] then
-		host.holdDeclare(voter, { tier = tier, drawId = drawId, facts = factSet, at = ns.now() })
+	-- Reconnect grace: a roster member whose presence the host has not recorded
+	-- yet since they reconnected waits briefly; when the window lapses the
+	-- declaration is accepted once anyway (flushHeld stamps forceAccept).
+	local forced = host.forceAccept and host.forceAccept[voter] == drawId
+	if forced then
+		host.forceAccept[voter] = nil
+	end
+	if not forced and not ns.draw.respondents[voter] and not ns.sameCharacter(voter, ns.playerName()) then
+		-- A repeat declaration keeps the ORIGINAL presence-hold deadline
+		-- (mirroring the re-inspect branch above): it refreshes the tier but
+		-- never extends the window.
+		local at = ns.now()
+		if
+			existingHeld
+			and existingHeld.drawId == drawId
+			and not existingHeld.reinspect
+			and not existingHeld.roster
+			and existingHeld.at
+		then
+			at = existingHeld.at
+		end
+		host.holdDeclare(voter, { tier = tier, drawId = drawId, at = at })
 		return false, "waiting for handshake"
 	end
-	if d.tally[voter] then
-		sendAck(voter, d.id, true, d.tally[voter].tier)
+	-- Votes are final: a repeat declaration changes nothing; the current vote
+	-- list is rebroadcast (coalesced) so a peer that missed its first vote heals.
+	if d.tally[voter] or (rosterRow and rosterRow.vote ~= nil) then
+		host.scheduleVote()
 		return false, "already declared"
 	end
-	local effectiveFacts = factSet or (d.facts[voter] and d.facts[voter].latest) or nil
+	local snapshot = ns.facts and ns.facts.snapshot(voter) or nil
+	local answers = ns.facts and ns.facts.answersFor(voter, d) or nil
 	local insp = ns.inspect
 	-- Anti-spoof closure (see drawhost_hold.shouldHoldReinspect): hold once on
 	-- the bounded clock; only the deadline lapse or INSPECT_READY resolves it.
-	if host.shouldHoldReinspect(d, voter, tier, effectiveFacts) then
+	if host.shouldHoldReinspect(d, voter, tier, snapshot) then
 		d.reinspected[voter] = true
-		host.holdDeclare(voter, host.reinspectHoldEntry(tier, drawId, factSet))
+		host.holdDeclare(voter, host.reinspectHoldEntry(tier, drawId, snapshot))
 		return false, "waiting for re-inspect"
 	end
-	local allowed, why, unverified = ns.eligibility.hostAllows(d.filter, voter, tier, effectiveFacts, d.itemId)
-	if not allowed then
-		if why == "hold" then
-			host.holdDeclare(voter, { tier = tier, drawId = drawId, facts = factSet, at = ns.now(), roster = true })
-			return false, "waiting for roster"
+	-- Resolution pass after the one bounded re-inspect: a fresh reading that
+	-- contradicts the claimed active spec supersedes it for this verdict, so a
+	-- member who swapped while their library fact lagged is judged on the
+	-- inspected spec (verified). The first pass never supersedes: a
+	-- contradiction there holds for the re-inspect instead of failing outright.
+	local hasCachedInspect = false
+	local effectiveSnapshot = snapshot
+	local supersededByInspect = false
+	if insp and type(insp.freshActiveSpec) == "function" then
+		local inspectedSpec, isFresh = insp.freshActiveSpec(voter)
+		hasCachedInspect = isFresh == true
+		local snapSpec = type(snapshot) == "table" and type(snapshot.spec) == "table" and snapshot.spec or nil
+		local claimedActive = snapSpec and snapSpec.active or nil
+		if
+			hasCachedInspect
+			and d.reinspected[voter]
+			and type(snapshot) == "table"
+			and snapSpec ~= nil
+			and claimedActive ~= nil
+			and ns.eligibility
+			and type(ns.eligibility.specContradicts) == "function"
+			and ns.eligibility.specContradicts(claimedActive, inspectedSpec)
+		then
+			local copy = {}
+			for field, value in pairs(snapshot) do
+				copy[field] = value
+			end
+			local spec = {}
+			for field, value in pairs(snapSpec) do
+				spec[field] = value
+			end
+			spec.active = inspectedSpec
+			copy.spec = spec
+			effectiveSnapshot = copy
+			supersededByInspect = true
 		end
-		if why == "reported spec contradicts inspect" and not d.reinspected[voter] then
-			-- One bounded re-inspect at the front of the queue, then resolve on
-			-- the fresh reading or the deadline -- never a second loop.
+	end
+	local allowed, why, unverified, specOnly =
+		ns.eligibility.hostAllows(d.filter, voter, tier, effectiveSnapshot, answers)
+	if not allowed then
+		if supersededByInspect and specOnly then
+			-- The fresh reading refuted the claimed spec and matches no filter
+			-- spec either: keep naming the contradiction, as a first-pass spoof.
+			why = "reported spec contradicts inspect"
+		end
+		if why == "hold" then
+			-- A needed fact (class, usable, recipe, spec, ...) is still unknown:
+			-- hold until it lands, the tier definitely closes, or lock drops it.
+			host.holdDeclare(voter, { tier = tier, drawId = drawId, at = ns.now(), roster = true })
+			return false, "waiting for facts"
+		end
+		-- One bounded re-inspect at the front of the queue, then resolve on the
+		-- fresh reading or the deadline -- never a second loop. Besides a
+		-- claimed spec contradicting the cached reading, a failure on the spec
+		-- rule alone also holds when a cached reading exists: the member may
+		-- have swapped inside the TTL while their held fact still agrees with
+		-- that reading (so nothing contradicts) and only the filter fails.
+		-- With no cached reading there is nothing to re-check against, so a
+		-- spec-only failure rejects at once like any other definite failure.
+		if
+			not d.reinspected[voter]
+			and (why == "reported spec contradicts inspect" or (specOnly == true and hasCachedInspect))
+		then
 			d.reinspected[voter] = true
-			host.holdDeclare(voter, host.reinspectHoldEntry(tier, drawId, factSet))
+			host.holdDeclare(voter, host.reinspectHoldEntry(tier, drawId, snapshot))
 			if insp and type(insp.invalidate) == "function" and type(insp.enqueueFront) == "function" then
 				insp.invalidate(voter)
 				insp.enqueueFront(voter)
 			end
 			return false, "waiting for re-inspect"
 		end
-		sendAck(voter, d.id, false, why or "ineligible tier")
+		sendAck(voter, d.id, why or "ineligible tier")
 		return false, why or "ineligible tier"
 	end
-	if factSet then
-		ns.drawseal.recordFacts(d, voter, factSet)
-		if ns.profile and ns.profile.recordFromFacts then
-			ns.profile.recordFromFacts(voter, factSet)
-		end
-	end
-	if tier == ns.TIER.NEED and ns.drawseal.itemHasSlot(d) and ns.drawseal.ownedFor(d, voter) == nil then
-		host.holdDeclare(voter, { tier = tier, drawId = drawId, at = ns.now(), lockHold = true })
-		return false, "waiting for owned level"
+	if effectiveSnapshot then
+		ns.drawseal.recordFacts(d, voter, effectiveSnapshot)
 	end
 	host.dropHeld(voter)
+	local stored = ns.session and ns.session.row(voter)
 	local row = {
 		voter = voter,
 		tier = tier,
-		tickets = ns.election.ticketsFor(voter, tier),
-		owned = ns.drawseal.ownedFor(d, voter),
+		need = rosterRow and rosterRow.need or (stored and stored.need or 0),
 		unverified = unverified == true,
 		order = d.order + 1,
 	}
 	ns.draw.addRow(row)
-	sendAck(voter, d.id, true, row.tier)
+	if rosterRow and ns.voters then
+		ns.voters.setVote(d.roster, voter, tier)
+	end
+	host.scheduleVote()
 	ns.dispatch("DRAW_TALLY")
 	return true, row
 end
@@ -353,28 +460,41 @@ function host.onDeclare(sender, fields)
 		return
 	end
 	local drawId, tier = fields[1], fields[2]
-	local factSet = nil
-	if #fields >= 2 + ns.factsWire.MIN_FIELD_COUNT then
-		local decoded = ns.factsWire.decode(fields, 3)
-		if not decoded then
-			return
-		end
-		factSet = decoded
-	end
 	maybeInspect(ns.canonical(sender))
-	host.accept(ns.canonical(sender), tier, drawId, factSet)
+	host.accept(ns.canonical(sender), tier, drawId)
 end
 
-function host.declareSelf(tier, factSet)
+function host.declareSelf(tier)
 	local d = ns.draw.current
 	if not d then
 		return false, "no open draw"
 	end
-	local set = factSet or (ns.eligibilityFacts and ns.eligibilityFacts.snapshot(d.filter, d.itemId))
-	return host.accept(ns.playerName(), tier, d.id, set)
+	return host.accept(ns.playerName(), tier, d.id)
 end
 
 local advance
+
+-- Record the sealed roll in history BEFORE the close message goes out (design D6)
+-- and stamp rollSeq/gen/time into the CLOSE record field. No-op without history.lua.
+local function sealHistory(d, result, record, voterRows, closeFields)
+	if not (ns.history and ns.history.recordSeal) then
+		return nil
+	end
+	local hist = ns.history.recordSeal(d, result, record, voterRows)
+	if hist then
+		closeFields[4] = table.concat({
+			hist.rollSeq,
+			hist.gen,
+			hist.time,
+			record.u or 0,
+			record.tiedN or 0,
+			record.need or 0,
+			record.greed or 0,
+			record.roll or 0,
+		}, "~")
+	end
+	return hist
+end
 
 function host.lock()
 	local d = ns.draw.current
@@ -382,10 +502,12 @@ function host.lock()
 		return false
 	end
 	host.clearHeld()
+	host.forceAccept = {}
+	d.votePending = false
 	ns.draw.pruneLeavers()
-	local result, record, closeFields = ns.drawseal.resolve(d)
+	local result, record, closeFields, voterRows = ns.drawseal.resolve(d)
 	if result.winner and ns.isGroupMember(result.winner) then
-		local awarded, why = ns.mut.award(result.winner, result.tier, record.price, d.link)
+		local awarded, why = ns.mut.award(result.winner, result.tier, d.link)
 		if not awarded then
 			host.cancel("award refused: " .. tostring(why or "refused"))
 			return false
@@ -393,8 +515,9 @@ function host.lock()
 		d.phase, d.winner, d.winnerTier, d.ranked = "locked", result.winner, result.tier, result.ranked
 		d.remaining = math.max(0, d.remaining)
 		d.record = record
+		sealHistory(d, result, record, voterRows, closeFields)
 		broadcast("CLOSE", closeFields)
-		-- IP already charged above; physical delivery tracking follows (handoff.add skips
+		-- The Need point (if any) already charged above; physical delivery tracking follows (handoff.add skips
 		-- self-wins itself unless the drop is corpse-origin and not yet bagged to self).
 		if ns.handoff and ns.handoff.add then
 			ns.handoff.add({
@@ -421,6 +544,7 @@ function host.lock()
 		d.phase, d.winner, d.winnerTier, d.ranked = "locked", result.winner, result.tier, result.ranked
 		d.remaining = math.max(0, d.remaining)
 		d.record = record
+		sealHistory(d, result, record, voterRows, closeFields)
 		broadcast("CLOSE", closeFields)
 		broadcast("DISMISS", { d.id })
 		say("No award for " .. d.link)
@@ -447,13 +571,20 @@ function advance()
 		end
 		return
 	end
-	local why = host.clearToStart()
+	local why, kind = host.nextBlocker()
 	if why then
-		ns.queue.setRunState("STOPPED")
-		say("Queue stopped: " .. why)
+		if kind == "gate" then
+			-- The next draw waits for its own item's facts; GATE_CHANGED
+			-- resumes the chain when they land (see the listener below).
+			host._waitingItem = true
+			ns.queue.setRunState("RUNNING")
+		else
+			ns.queue.setRunState("STOPPED")
+			say("Queue stopped: " .. why)
+		end
 		return
 	end
-	host.startQueue()
+	host.startQueue("resume")
 end
 
 local function cancelDraw(cause, nextRunState, message)
@@ -527,19 +658,57 @@ function host.checkRoster()
 	if not d or not d.host or d.phase ~= "open" then
 		return
 	end
-	-- Leavers and offline respondents prune without cancelling; remaining online
-	-- respondents finish the draw and quorum recounts over them. Only losing every
-	-- online respondent keeps today's cancel semantics (requeue + DRAW_CANCELLED).
-	ns.draw.pruneLeavers()
-	if #ns.draw.respondentNames() == 0 then
+	-- Refresh frozen-roster flags without cancelling: leavers keep a void row,
+	-- disconnected members keep theirs until the timer, and a flag change goes
+	-- out with the next coalesced vote list. Only a roster with nobody left in
+	-- the group (or a roster-less draw with no respondents) cancels. The
+	-- roster-less branch is kept deliberately, mirroring draw.allDeclared:
+	-- draw.open's freeze is pcall-guarded, so a freeze-failed host draw has
+	-- no roster and this keeps its no-respondents cancel defined.
+	if ns.draw.pruneLeavers() then
+		host.scheduleVote()
+	end
+	if d.roster ~= nil then
+		local anyLeft = false
+		for _, row in ipairs(d.roster) do
+			if row.flag ~= "leaver" then
+				anyLeft = true
+				break
+			end
+		end
+		if not anyLeft and #d.roster > 0 then
+			host.cancel("no voters remain")
+		end
+	elseif #ns.draw.respondentNames() == 0 then
 		host.cancel("no respondents remain")
 	end
 end
 
-ns.msgHandlers.FACTS = host.onFacts
 ns.msgHandlers.DECLARE = host.onDeclare
 
 ns.on("GROUP_ROSTER_UPDATE", function()
 	host.flushHeld()
 	host.checkRoster()
+end)
+
+-- A chain waiting on the next item's facts resumes itself when the gate
+-- verdict moves and the data check now passes.
+ns.on("GATE_CHANGED", function()
+	if not host._waitingItem or ns.draw.current or ns.queue.count() == 0 then
+		return
+	end
+	if ns.queue.runState() ~= "RUNNING" or not ns.canHost() then
+		return
+	end
+	local why, kind = host.nextBlocker()
+	if why then
+		if kind ~= "gate" then
+			host._waitingItem = false
+			ns.queue.setRunState("STOPPED")
+			say("Queue stopped: " .. why)
+		end
+		return
+	end
+	host._waitingItem = false
+	host.startQueue("resume")
 end)

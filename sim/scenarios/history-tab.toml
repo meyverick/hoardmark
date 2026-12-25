@@ -1,0 +1,774 @@
+# Roll History tab: empty state, three sealed rolls (one voided through the handoff),
+# a member who missed two rolls fetching them after rejoining, detail tables with frozen
+# votes and unknown cells, controller walk, combat inspection, and minimum-width pane.
+#   wow-ui-sim run sim/scenarios/history-tab.toml --addon sim/SimShim --out <dir> --fail-on-error
+# Later draws seal at timer expiry (advance 65 s); see the duplicate-Host roster defect
+# reported in vote-flow.
+format_version = 1
+seed = 20261122
+start_epoch = 1794918600
+resolution = [1920, 1080]
+
+[group]
+kind = "raid"
+leader = "Host"
+loot_method = "master"
+master_looter = "Host"
+
+[[clients]]
+name = "Host"
+class = "WARRIOR"
+kind = "user"
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
+spec = "Arms"
+second_spec = "Fury"
+professions = [{ name = "Blacksmithing", skill = 300 }]
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients.items]]
+id = 19021
+name = "Scaled Leather Tunic of Power of the Whale"
+quality = "epic"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "Chest"]
+
+[[clients.items]]
+id = 12361
+name = "Citrine"
+quality = "uncommon"
+icon = "Interface\\Icons\\INV_Misc_Gem_Opal_01"
+tooltip = ["Gem"]
+
+[[clients]]
+name = "Bob"
+class = "MAGE"
+kind = "user"
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
+spec = "Fire"
+professions = [{ name = "Tailoring", skill = 300 }]
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients.items]]
+id = 19021
+name = "Scaled Leather Tunic of Power of the Whale"
+quality = "epic"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "Chest"]
+
+[[clients.items]]
+id = 12361
+name = "Citrine"
+quality = "uncommon"
+icon = "Interface\\Icons\\INV_Misc_Gem_Opal_01"
+tooltip = ["Gem"]
+
+# Cat's skill lines never load in this run: her professions stay unknown at every vote.
+[[clients]]
+name = "Cat"
+class = "PRIEST"
+kind = "user"
+controller = true
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
+spec = "Holy"
+second_spec = "Discipline"
+skills_loaded_after = 9999.0
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients.items]]
+id = 19021
+name = "Scaled Leather Tunic of Power of the Whale"
+quality = "epic"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "Chest"]
+
+[[clients.items]]
+id = 12361
+name = "Citrine"
+quality = "uncommon"
+icon = "Interface\\Icons\\INV_Misc_Gem_Opal_01"
+tooltip = ["Gem"]
+
+[[steps]]
+action = "advance"
+seconds = 3.0
+
+# Empty History on the Master Looter (MKB client: no focus chrome), and no export or
+# envelope control on any page.
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.history"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simmkbassert"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertabsent HoardmarkTool.envelope"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simasserttext HoardmarkTool.history.empty No rolls yet."
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "history-empty-state"
+frame = "HoardmarkTool.history"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "history-mkb-dormancy"
+frame = "HoardmarkTool.history"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "no-history-export-control"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = false
+
+# Draw 1: Bob Need wins, the award is voided through the handoff row.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.create"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019"
+
+[[steps]]
+action = "advance"
+seconds = 12.0
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.validate"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "click"
+client = "Bob"
+path = "HoardmarkVoteCard.content.need"
+
+[[steps]]
+action = "click"
+client = "Cat"
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkVoteCard.content.pass"
+
+[[steps]]
+action = "advance"
+seconds = 65.0
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkHandoff.list.row1.voidBtn"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.history"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simasserttext HoardmarkTool.history.voidMark Voided"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "history-voided-row-mark"
+frame = "HoardmarkTool.history"
+zoom = 2
+annotate = false
+
+# Bob leaves: he misses draws 2 and 3, then rejoins and fetches the same table.
+[[steps]]
+action = "leave_group"
+client = "Bob"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.create"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19021"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "type"
+client = "Host"
+path = "HoardmarkTool.create.tags.note"
+text = "for the tank"
+
+[[steps]]
+action = "advance"
+seconds = 12.0
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.validate"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "click"
+client = "Cat"
+path = "HoardmarkVoteCard.content.need"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "advance"
+seconds = 65.0
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkHandoff.list.row1.doneBtn"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19021"
+
+[[steps]]
+action = "advance"
+seconds = 12.0
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.validate"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "click"
+client = "Cat"
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "advance"
+seconds = 65.0
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkHandoff.list.row1.doneBtn"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+# Bob rejoins and opens History: the in-view fetch pulls the two missed rolls.
+[[steps]]
+action = "join_group"
+client = "Bob"
+
+[[steps]]
+action = "advance"
+seconds = 2.0
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Bob"
+path = "HoardmarkTool.body.leftBox.nav.history"
+
+[[steps]]
+action = "advance"
+seconds = 20.0
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "history-fetch-missing-rolls"
+frame = "HoardmarkTool.history"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simasserttext HoardmarkTool.history.resultLine Bob won Need"
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simasserttext HoardmarkTool.history.voters.row1.voteText Need"
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simasserttext HoardmarkTool.history.voters.row2.voteText Roll"
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simasserttext HoardmarkTool.history.voters.row2.profsText ?"
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simasserttext HoardmarkTool.history.voters.row3.voteText Pass"
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "history-two-panes-2x"
+frame = "HoardmarkTool.history"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "history-item-names-2x"
+frame = "HoardmarkTool.history"
+zoom = 2
+annotate = false
+
+# Detail of the Scaled Leather roll (Cat's Need win): frozen votes and pre-roll counters,
+# Cat's unknown professions as '?', Bob's known cells beside them.
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.history"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.history.list.row2"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simasserttext HoardmarkTool.history.resultLine Cat won Need"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "history-detail-voters-table"
+frame = "HoardmarkTool.history.rightPane"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "history-detail-header-2x"
+frame = "HoardmarkTool.history"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "history-mkb-dormancy"
+frame = "HoardmarkTool.history"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "hover"
+client = "Host"
+path = "HoardmarkTool.history.voters.row2"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "history-detail-unknown-cells"
+annotate = false
+
+# Combat allows inspection only: selection still moves, nothing mutates.
+[[steps]]
+action = "combat"
+client = "Host"
+active = true
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.history.list.row1"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "history-combat-inspect-only"
+frame = "HoardmarkTool.history"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "combat"
+client = "Host"
+active = false
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simasserttext HoardmarkTool.history.resultLine Cat won Roll"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "history-result-line-2x"
+frame = "HoardmarkTool.history"
+zoom = 2
+annotate = false
+
+# Full-screen (uncropped) twin at the same moment (U10 evidence): is the tooltip
+# entirely on screen beyond the history frame crop?
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "history-result-line-fullscreen"
+zoom = 2
+annotate = false
+
+# Minimum window: the left pane keeps its 300-unit floor with one-line truncated names.
+[[steps]]
+action = "drag"
+client = "Host"
+path = "HoardmarkTool.resize"
+dx = -2000.0
+dy = 2000.0
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertwidthge HoardmarkTool.history.leftPane 300"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "history-left-pane-min-width"
+frame = "HoardmarkTool.history"
+zoom = 2
+annotate = true
+
+# Controller walk (Cat, Gamepad UI): step into History and move through the three rolls.
+[[steps]]
+action = "slash"
+client = "Cat"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Cat"
+path = "HoardmarkTool.body.leftBox.nav.history"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "click"
+client = "Cat"
+path = "HoardmarkTool.history.list.row1"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Cat"
+name = "probe-hist-1"
+frame = "HoardmarkTool.history"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "slash"
+client = "Cat"
+text = "/simassertfocused HoardmarkTool.history.list.row1"
+
+[[steps]]
+action = "pad"
+client = "Cat"
+button = "PADDDOWN"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Cat"
+name = "probe-hist-2"
+frame = "HoardmarkTool.history"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "slash"
+client = "Cat"
+text = "/simassertfocused HoardmarkTool.history.list.row2"
+
+[[steps]]
+action = "pad"
+client = "Cat"
+button = "PADDDOWN"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "pad"
+client = "Cat"
+button = "PAD1"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Cat"
+name = "history-padnav-walk"
+frame = "HoardmarkTool.history"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "slash"
+client = "Cat"
+text = "/simassertfocused HoardmarkTool.history.list.row3"
+
+[[steps]]
+action = "pad"
+client = "Cat"
+button = "PADDUP"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Cat"
+name = "probe-hist-4"
+frame = "HoardmarkTool.history"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "slash"
+client = "Cat"
+text = "/simassertfocused HoardmarkTool.history.list.row2"
+
+[[steps]]
+action = "pad"
+client = "Cat"
+button = "PADDRIGHT"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Cat"
+name = "probe-hist-5"
+frame = "HoardmarkTool.history"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "pad"
+client = "Cat"
+button = "PADDDOWN"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Cat"
+name = "history-padnav-voter-row"
+frame = "HoardmarkTool.history"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "slash"
+client = "Cat"
+text = "/simassertfocused HoardmarkTool.history.voters.row1"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.logs"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertabsent HoardmarkTool.envelope"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.settings"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertabsent HoardmarkTool.envelope"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.standings"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertabsent HoardmarkTool.envelope"
+frame = "HoardmarkTool.history"
+zoom = 2
+annotate = true
+
+[lint]
+allow_file = "lint-allow.toml"

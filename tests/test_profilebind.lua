@@ -73,7 +73,7 @@ do
 	S.faction = "Alliance"
 	local ns1 = freshClient(db, char)
 	S.login()
-	ns1.session.row("Alice-Realm", true).ip = 85
+	ns1.session.row("Alice-Realm", true).need = 85
 	local guildKey = ns1.session.key
 	check("initial guild key remembered", char.lastKey == guildKey and guildKey:find("^guild:Night Watch") ~= nil)
 
@@ -87,7 +87,7 @@ do
 	S.login()
 	check(
 		"remembered key binds at once before guild name is ready",
-		ns2.session.loading == false and ns2.session.key == guildKey and ns2.session.row("Alice-Realm").ip == 85
+		ns2.session.loading == false and ns2.session.key == guildKey and ns2.session.row("Alice-Realm").need == 85
 	)
 	local localCount = 0
 	for k in pairs(db.profiles) do
@@ -108,7 +108,7 @@ do
 	end
 	check(
 		"late guild name matching remembered key changes nothing and stays silent",
-		ns2.session.key == guildKey and ns2.session.row("Alice-Realm").ip == 85 and notices == 0
+		ns2.session.key == guildKey and ns2.session.row("Alice-Realm").need == 85 and notices == 0
 	)
 end
 
@@ -130,10 +130,6 @@ do
 		select(2, ns.mut.adjust("Alice-Realm", 10, "Correction")) == "standings are loading"
 	)
 	check("new session refused while loading", select(2, ns.mut.newSession("Correction")) == "standings are loading")
-	check(
-		"import swap refused while loading",
-		select(2, ns.mut.importSwap({}, "Import baseline")) == "standings are loading"
-	)
 	check("draw start refused while loading", ns.drawhost.clearUnits() == "standings are loading")
 	ns.tool.open("standings")
 	check(
@@ -210,7 +206,7 @@ do
 	S.faction = "Alliance"
 	local ns1 = freshClient(db, char)
 	S.login()
-	ns1.session.row("Alice-Realm", true).ip = 140
+	ns1.session.row("Alice-Realm", true).need = 140
 	local guildKey = ns1.session.key
 
 	-- Character leaves guild and reloads: the guild key holds until the reading is stable.
@@ -222,7 +218,7 @@ do
 	local localKey = "local:Me-Realm-Alliance"
 	check(
 		"guild key holds at load while the not-in-guild reading is new",
-		ns2.session.key == guildKey and char.lastKey == guildKey and ns2.session.row("Alice-Realm").ip == 140
+		ns2.session.key == guildKey and char.lastKey == guildKey and ns2.session.row("Alice-Realm").need == 140
 	)
 	for _ = 1, 20 do
 		S.advance(1)
@@ -242,7 +238,7 @@ do
 		ns2.session.key == localKey and char.lastKey == localKey and changeNotices == 1 and namedBoth
 	)
 	check("local profile starts fresh", ns2.session.row("Alice-Realm") == nil)
-	check("old guild profile survives intact in saved storage", db.profiles[guildKey].rows["Alice-Realm"].ip == 140)
+	check("old guild profile survives intact in saved storage", db.profiles[guildKey].rows["Alice-Realm"].need == 140)
 
 	-- Returning to the guild re-binds it with its original standings intact.
 	S.inGuild = true
@@ -250,7 +246,7 @@ do
 	S.fire("PLAYER_GUILD_UPDATE", "player")
 	check(
 		"returning to guild binds saved guild standings again",
-		ns2.session.key == guildKey and ns2.session.row("Alice-Realm").ip == 140
+		ns2.session.key == guildKey and ns2.session.row("Alice-Realm").need == 140
 	)
 end
 
@@ -263,7 +259,20 @@ do
 	S.faction = "Alliance"
 	local ns = freshClient(db, char)
 	S.login()
-	ns.session.row("Alice-Realm", true).ip = 55
+	-- Gate-ready fixtures for the draw below (Alice's version, facts, canuse).
+	for _, name in ipairs({ "Me", "Alice" }) do
+		S.setFacts(name, {
+			class = name == "Me" and "WARRIOR" or "MAGE",
+			level = 60,
+			spec = { active = false, second = false },
+			professions = {},
+		})
+		S.facts[name .. "-Realm"] = S.facts[name]
+		S.setFactAnswer(name, "canuse", 19019, true)
+		S.factAnswers[name .. "-Realm"] = S.factAnswers[name]
+	end
+	ns.onAddonMessage("Hoardmark", assert(ns.encode("VER", { "0.1.0" })), "PARTY", "Alice-Realm")
+	ns.session.row("Alice-Realm", true).need = 55
 	local guildKey = ns.session.key
 
 	-- Open a draw.
@@ -308,7 +317,7 @@ do
 		"deferred switch applies and announces once after draw finishes",
 		ns.session.key == localKey and char.lastKey == localKey and afterNotices == 1
 	)
-	check("guild profile remains saved after deferred switch", db.profiles[guildKey].rows["Alice-Realm"].ip == 55)
+	check("guild profile remains saved after deferred switch", db.profiles[guildKey].rows["Alice-Realm"].need == 55)
 end
 
 -- 7. A brief not-in-guild reading at load never moves a guild character off its remembered key.
@@ -320,7 +329,7 @@ do
 	S.faction = "Alliance"
 	local ns1 = freshClient(db, char)
 	S.login()
-	ns1.session.row("Alice-Realm", true).ip = 90
+	ns1.session.row("Alice-Realm", true).need = 90
 	local guildKey = ns1.session.key
 
 	-- Reload: the guild flag reads false for a few seconds, then the guild data arrives.
@@ -353,7 +362,7 @@ do
 		"brief not-in-guild reading keeps the guild profile, silent and with no local profile",
 		ns2.session.key == guildKey
 			and char.lastKey == guildKey
-			and ns2.session.row("Alice-Realm").ip == 90
+			and ns2.session.row("Alice-Realm").need == 90
 			and localCount == 0
 			and notices == 0
 	)

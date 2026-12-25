@@ -1,9 +1,9 @@
-# Standings Specs/Profs/iLvl: Sync and Verify pulls, compact profile cells, waiting/no-addon
+# Standings Specs/Profs/iLvl: ambient library facts and Verify pulls, compact profile cells, waiting/no-addon
 # states, header tips, the Inspector Raider Profile, combat refusal, peer 1-pane and solo.
 # Every client runs the real addon and reports the spec/second_spec/professions/item_level
-# its [[clients]] entry declares: PROFILE/ILVL presence fills the centered Specs/Profs/iLvl
-# columns, Sync re-pulls, Verify collects versions. Bob carries the realistic worst cases
-# (Resto / Feral dual, Ench / Tailor professions sorted by full name, a seeded 1000 IP);
+# its [[clients]] entry declares: ambient fact watches fill the centered Specs/Profs/iLvl
+# columns, Verify re-checks versions. Bob carries the realistic worst cases
+# (Resto / Feral dual, Ench / Tailor professions sorted by full name, item level 412.35);
 # Cat carries Destro / Demo with known no professions; Meyverick never reports a level
 # (waiting marks); Wmwmwmwmwmwm runs no Hoardmark (no-addon state, host-inspect backfill
 # may still show his inspected spec). The cell states are also pinned headless
@@ -25,7 +25,7 @@ name = "Host"
 class = "WARRIOR"
 kind = "user"
 item_level = 412
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
 spec = "Protection"
 second_spec = "Fury"
 professions = [
@@ -37,8 +37,8 @@ professions = [
 name = "Bob"
 class = "DRUID"
 kind = "user"
-item_level = 409
-addons = ["SimShim", "Hoardmark"]
+item_level = 412.35
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
 spec = "Restoration"
 second_spec = "Feral Combat"
 professions = [
@@ -51,7 +51,7 @@ name = "Cat"
 class = "WARLOCK"
 kind = "user"
 item_level = 500
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
 spec = "Destruction"
 second_spec = "Demonology"
 
@@ -59,7 +59,7 @@ second_spec = "Demonology"
 name = "Meyverick"
 class = "WARRIOR"
 kind = "user"
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
 spec = "Arms"
 professions = [{ name = "Mining", skill = 200 }]
 
@@ -89,20 +89,14 @@ action = "snapshot"
 client = "Host"
 name = "standings-bare"
 
-# Sync pulls item levels and profiles: every Hoardmark client answers.
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.standings.syncBtn"
-
+# Ambient fact watches pull specs, professions, and item levels: every Hoardmark
+# client publishes its own facts and the host's watches deliver them.
 [[steps]]
 action = "advance"
-seconds = 2.0
+seconds = 10.0
 
-# Exact-name traceability snapshot for sim-json:standings-sync-populates-profile
-# (same synced state as standings-synced below): REQILVL+REQPROFILE at the Sync click,
-# Specs/Profs/iLvl cells populated within the 5s window (events.json + tree in
-# verification.md).
+# Same synced state as standings-synced below: Specs/Profs/iLvl cells populated
+# from the ambient fact watches (events.json + tree in verification.md).
 [[steps]]
 action = "snapshot"
 client = "Host"
@@ -123,6 +117,24 @@ action = "snapshot"
 client = "Host"
 name = "standings-single-spec-arms"
 zoom = 2
+
+# Toolbar fits the left pane at the default size: Verify starts at the table's left
+# edge and the sort dropdowns end inside the pane.
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings-toolbar-inside-pane"
+frame = "HoardmarkTool.standings"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings-verify-only-2x"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = false
 
 # MKB dormancy half of standings-padnav-and-mkb-dormancy: same synced state, no gamepad,
 # so no focus ring and no glyph hints bar may exist (tree --visual-facts cross-check).
@@ -167,8 +179,55 @@ name = "standings-tooltip-waiting"
 [[steps]]
 action = "snapshot"
 client = "Host"
+name = "standings-ilvl-present-no-level-tooltip"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings-ilvl-host-no-sync-hint"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Host"
 name = "standings-single-spec-tooltip"
 zoom = 2
+
+# Wmwmwmwmwmwm runs no Hoardmark: his row tooltip says no reply has arrived yet.
+[[steps]]
+action = "hover"
+client = "Host"
+path = "HoardmarkTool.standings.list.row5"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings-ilvl-no-reply-tooltip"
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "list-selection-chrome-2x"
+frame = "HoardmarkTool.standings"
+zoom = 2
+annotate = false
+
+# Full-screen (uncropped) twin at the same hover moment (U10 evidence): is the row
+# tooltip entirely on screen beyond the standings frame?
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "list-selection-chrome-fullscreen"
+zoom = 2
+annotate = false
 
 # Header tips: the Specs hit frame explains Active / Dual; Profs names primary professions.
 [[steps]]
@@ -199,12 +258,40 @@ action = "snapshot"
 client = "Host"
 name = "standings-header-tips-profs"
 
-# Seed Bob's IP to a four-digit balance so the full-columns capture carries the widest
-# realistic IP cell beside three-digit Tickets elsewhere (100 at 0 IP).
+[[steps]]
+action = "hover"
+client = "Host"
+path = "HoardmarkTool.standings.colHitilvl"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings-header-tips-ilvl"
+
+[[steps]]
+action = "hover"
+client = "Host"
+path = "HoardmarkTool.standings.colHitneed"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings-header-tips-need"
+
+# Seed Bob's Need counter to 12 so the full-columns capture carries the specified row:
+# Resto / Feral, Tailor / Ench professions, one current item level 412.35, Need 12.
 [[steps]]
 action = "slash"
 client = "Host"
-text = "/simseedip Bob 1000"
+text = "/simseedneed Bob 12"
 
 [[steps]]
 action = "advance"
@@ -248,7 +335,7 @@ zoom = 2
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.standings.inspector.ipUp"
+path = "HoardmarkTool.standings.inspector.needUp"
 
 [[steps]]
 action = "advance"
@@ -260,6 +347,16 @@ client = "Host"
 name = "standings-inspector-confirm"
 frame = "HoardmarkTool"
 zoom = 2
+
+# U10 evidence: the armed +Need confirmation on Bob (full data) at 1080p minimum window
+# size — Raider Profile hidden while armed.
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "inspector-need-arm-1080min"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = false
 
 [[steps]]
 action = "click"
@@ -277,6 +374,20 @@ name = "standings-inspector-profile-2x"
 frame = "HoardmarkTool"
 zoom = 2
 
+# U10 evidence: after cancel the profile is back untouched (Need still the seeded 12).
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simasserttext HoardmarkTool.standings.inspector.profileNeed Need counter: 12"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "inspector-need-cancel-1080min"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = false
+
 # Verify pulls versions from the manifests the clients run.
 [[steps]]
 action = "click"
@@ -292,25 +403,69 @@ action = "snapshot"
 client = "Host"
 name = "standings-verified"
 
-# Combat refusal: Sync/Verify transmit nothing in combat and the window mutes to 0.25.
+# Sort choices: only Need/iLvl/Name columns and one current item level, no maximum.
+# The simulator's first menu open renders an empty backdrop (menu warm-up), so open and
+# close the direction menu first, then capture the warmed column menu: the longest
+# option label fits on one line, and the closed labels sit left-aligned.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.standings.sortDirDrop"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.standings.sortDirDrop"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.standings.sortColDrop"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings-sort-label-fits"
+frame = "HoardmarkTool.standings"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "advance"
+seconds = 1.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings-no-ilvl-max"
+annotate = false
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.standings.sortColDrop"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+# Combat refusal: Verify transmits nothing in combat and the window mutes to 0.25.
 [[steps]]
 action = "combat"
 client = "Host"
 active = true
-
-[[steps]]
-action = "advance"
-seconds = 0.3
-
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.standings.syncBtn"
-
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.standings.verifyBtn"
 
 [[steps]]
 action = "advance"
@@ -330,7 +485,38 @@ active = false
 action = "advance"
 seconds = 0.5
 
-# Peer 1-pane: no inspector, no Sync/Verify buttons, same Specs/Profs columns.
+# Grown window keeps the toolbar aligned with the table header inside the pane.
+[[steps]]
+action = "drag"
+client = "Host"
+path = "HoardmarkTool.resize"
+dx = 200.0
+dy = -150.0
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings-toolbar-grown-alignment"
+frame = "HoardmarkTool.standings"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "drag"
+client = "Host"
+path = "HoardmarkTool.resize"
+dx = -200.0
+dy = 150.0
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+# Peer 1-pane: no inspector, no Verify button, same Specs/Profs columns.
 [[steps]]
 action = "slash"
 client = "Bob"
@@ -350,6 +536,54 @@ action = "snapshot"
 client = "Bob"
 name = "standings-peer-profile-2x"
 zoom = 2
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "standings-peer-need-sort-2x"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "standings-peer-toolbar-2x"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "standings-counters-controls-peer-2x"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "standings-sort-peer-labels"
+frame = "HoardmarkTool.standings"
+zoom = 2
+annotate = false
+
+# Peer hover of Meyverick's no-level row: cause only, no Sync hint.
+[[steps]]
+action = "hover"
+client = "Bob"
+path = "HoardmarkTool.standings.list.row4"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "standings-ilvl-no-sync-hint"
+annotate = false
 
 # Solo: the Host leaves the group; his own row keeps iLvl and Specs/Profs with no red X
 # and no addon traffic goes out while solo. Rejoining announces again.

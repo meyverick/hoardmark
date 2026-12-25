@@ -86,6 +86,11 @@ local function writeLive()
 	end
 	entry.filter = page.tags:GetFilter()
 	entry.note = page.tags:GetNote()
+	-- A filter edit changes which facts the gate needs; mark the verdict dirty so the
+	-- pane republishes it instead of keeping the previous filter's blocked state.
+	if ns.gate and ns.gate._publish then
+		ns.gate._publish()
+	end
 	if page.header and page.header.badge then
 		page.header.badge:SetText(badgeText(entry))
 	end
@@ -591,13 +596,9 @@ function view.build(page)
 		page.dropOutline:SetPoint("BOTTOMRIGHT", page.queueList.scrollBox, "BOTTOMRIGHT", -2, 2)
 	end
 	page.dropOutline:Hide()
-	-- Bag drops land on the list frame, its scrollBox, or a populated row (forwarded by
-	-- buildRollRow); every surface funnels into receiveBag exactly once. queueEmpty is a
-	-- FontString: it is click-through (a drop over the empty text reaches the list and
-	-- scrollBox beneath it) and the real client gives FontString:Region no SetScript,
-	-- so it must never receive a script binding. Both list frames default to
-	-- mouse-disabled, so enable mouse capture explicitly before binding; populated
-	-- rows are children of the scrollBox and still win hover/click hit-testing.
+	-- Bag drops land on the list, its scrollBox, or a populated row, funneling into
+	-- receiveBag once. queueEmpty is a FontString (no SetScript on the real client),
+	-- so it stays click-through and both list frames EnableMouse(true) before binding.
 	local function receiveBagDrag()
 		view.receiveBag()
 	end
@@ -664,11 +665,26 @@ function view.build(page)
 		return self.tags:GetNote()
 	end
 
+	-- Gate reason line: wraps to at most two lines above the action row; a hit frame
+	-- carries the full blocking list as its tooltip (FontStrings take no scripts).
 	page.lock = UIStyle.Text(right, "small", "RIGHT")
 	page.lock:SetTextColor(UIStyle.Color("bad"))
 	page.lock:SetPoint("TOPLEFT", page.tags, "BOTTOMLEFT", 0, -6)
 	page.lock:SetPoint("TOPRIGHT", page.tags, "BOTTOMRIGHT", 0, -6)
-	page.lock:SetWordWrap(false)
+	page.lock:SetWordWrap(true)
+	if page.lock.SetMaxLines then
+		page.lock:SetMaxLines(2)
+	end
+	page.lock:SetHeight(28)
+	page.gateHit = CreateFrame("Button", nil, right)
+	page.gateHit:SetPoint("TOPLEFT", page.tags, "BOTTOMLEFT", 0, -6)
+	page.gateHit:SetPoint("TOPRIGHT", page.tags, "BOTTOMRIGHT", 0, -6)
+	page.gateHit:SetHeight(28)
+	ns.tooltips.bind(page.gateHit, function(self)
+		if view._gateReasonFull and view._gateReasonFull ~= "" then
+			ns.tooltips.text(self, "Validation blocked", view._gateReasonFull)
+		end
+	end)
 
 	page.validate = UIStyle.CreateButton(right, "Validate & Roll", VALIDATE_MIN, function()
 		say(select(2, view.validateAndRoll()))
@@ -677,7 +693,23 @@ function view.build(page)
 	page.stop = UIStyle.CreateButton(right, "Stop", 64, function()
 		view.stopWaiting()
 	end, { combat = true })
-	UIStyle.ActionRow(right, page.validate, { page.stop }, {
+	-- Refresh beside Validate & Roll: re-runs the gate checks without starting a roll.
+	page.refreshBtn = UIStyle.CreateButton(right, "Refresh", 84, function()
+		if UIStyle.Locked() then
+			ns.print("not available in combat")
+			return
+		end
+		if frozen() then
+			return
+		end
+		view._refreshAt = ns.now()
+		ns.gate.refresh()
+		view.refresh()
+	end, { combat = true })
+	ns.tooltips.bind(page.refreshBtn, function(self)
+		ns.tooltips.text(self, "Refresh", "Re-checks members and item facts for the start gate.")
+	end)
+	UIStyle.ActionRow(right, page.validate, { page.refreshBtn, page.stop }, {
 		gap = UIStyle.Size("gap"),
 		right = -10,
 		bottom = 8,
@@ -746,7 +778,11 @@ function view.refresh()
 	page.down:SetEnabled(not locked and view.selectedIndex ~= nil and view.selectedIndex < count)
 	page.clearQueue:SetEnabled(count > 0 and not locked)
 	page.tags:SetEditable(entry ~= nil and not locked)
+	view._gateReasonFull = locked and nil or reason
 	page.lock:SetText(locked and "Editing locked: a draw is open" or (reason or ""))
+	if view.refreshButtonState then
+		view.refreshButtonState()
+	end
 	if ns.toolfocus then
 		ns.toolfocus.rebuild("create", true)
 	end
@@ -762,4 +798,4 @@ ns.on("PLAYER_REGEN_DISABLED", function()
 	view.refresh()
 end)
 ns.on("PLAYER_REGEN_ENABLED", view.refresh)
-ns.on("COMBAT_UNFREEZE", view.refresh)
+ns.on("COMBAT_UNFREEZE", view.refresh) -- GATE_CHANGED payload path lives in create_gate.lua

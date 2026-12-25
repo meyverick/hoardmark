@@ -10,6 +10,15 @@ end
 
 local ns = S.fullLoad()
 local tiers, card = ns.cardTiers, ns.votecard
+S.setFacts("Me", {
+	class = "MAGE",
+	level = 60,
+	spec = { active = "Fire", second = false },
+	professions = {},
+})
+S.facts["Me-Realm"] = S.facts["Me"]
+S.setFactAnswer("Me", "canuse", 19019, true)
+S.factAnswers["Me-Realm"] = S.factAnswers["Me"]
 
 -- Need wears the ticket in the beacon ring; Greed, Roll and Pass wear native loot-roll icons.
 local need = tiers.art("N")
@@ -81,6 +90,7 @@ check("no draw dims both icon and ftRing", (function()
 end)() and buttons.N.enabled == false and not buttons.N.check:IsShown())
 local d = {
 	phase = "open",
+	itemId = 19019,
 	filter = { specs = {}, professions = {} },
 	myTier = "R",
 }
@@ -94,6 +104,7 @@ check("unchosen tiers dim and lock both icon and ftRing", (function()
 	return iconAlpha == 0.4 and ringAlpha == 0.4
 end)() and buttons.N.enabled == false and not buttons.N.check:IsShown())
 d.myTier = nil
+ns.gate.ensureDrawQuestions(d)
 tiers.paint(buttons, card.tierState(d))
 check(
 	"open undeclared enables Need at full strength",
@@ -142,6 +153,34 @@ for key, name in pairs({ N = "Need", G = "Greed", R = "Roll", X = "Pass" }) do
 	check(name .. " has a tooltip entry", ns.tooltips.TIER[key] and ns.tooltips.TIER[key][1] == name)
 end
 check("no Specs or Profession tooltip entry", ns.tooltips.TIER.S == nil and ns.tooltips.TIER.P == nil)
+
+-- check: disabled_tier_explains_on_hover_and_focus
+-- Hover (mouse) and controller focus (onHot, the path PadNav drives) must show the
+-- identical tooltip: tier name, its rule, and the missing-requirement reason.
+do
+	local needButton = buttons.N
+	check(
+		"disabled_tier_explains_on_hover_and_focus: Need is disabled with a class reason",
+		needButton.enabled == false and needButton.reason ~= nil and needButton.reason:find("Warrior", 1, true) ~= nil
+	)
+	ns.draw.current = d
+	needButton:GetScript("OnEnter")(needButton)
+	local hoverLines = { GameTooltip.lines[1], GameTooltip.lines[2], GameTooltip.lines[3] }
+	needButton:GetScript("OnLeave")(needButton)
+	needButton:onHot(true)
+	local focusLines = { GameTooltip.lines[1], GameTooltip.lines[2], GameTooltip.lines[3] }
+	needButton:onHot(false)
+	check(
+		"disabled_tier_explains_on_hover_and_focus: hover and focus tooltips match and name the requirement",
+		hoverLines[1] == "Need"
+			and hoverLines[3] ~= nil
+			and hoverLines[3]:find("Warrior", 1, true) ~= nil
+			and focusLines[1] == hoverLines[1]
+			and focusLines[2] == hoverLines[2]
+			and focusLines[3] == hoverLines[3]
+	)
+	ns.draw.current = nil
+end
 
 print = S.realPrint
 io.write("test_votecard_tiers ok\n")

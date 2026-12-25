@@ -1,12 +1,17 @@
-# A gear vote whose item Bob's client has not cached: Need shows as checking, then opens on its own.
+# Uncached-item draws and pending tier checks: a professions-only filter never asks the
+# gate for canuse, so the peer cards paint the Citrine while its item data is still
+# uncached (unknown quality, white name). Draws 2-3 produce a genuine checking tier through
+# the real flow: Cat disconnects and reconnects mid-draw with the Citrine uncached on her
+# fresh login, so her Need paints checking until the load lands (Draw 3 lets it land and
+# resolve; Draw 2 seals first, leaving the check unmade at the end).
 #   wow-ui-sim run sim/scenarios/filter-retry.toml --addon sim/SimShim --out <dir> --fail-on-error
-# The Master Looter sets the "Wearable now" item check by hand (the simulator's items carry no class
-# data, so no default wear rule applies). Bob lists the item as uncached: it loads 0.5 virtual
-# seconds after the card asks for it, and Need opens without any input.
 format_version = 1
 seed = 20261114
 start_epoch = 1794918600
 resolution = [1920, 1080]
+
+[class_specs]
+MAGE = ["Arcane", "Fire", "Frost"]
 
 [group]
 kind = "raid"
@@ -18,28 +23,68 @@ master_looter = "Host"
 name = "Host"
 class = "WARRIOR"
 kind = "user"
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
+spec = "Arms"
+professions = [{ name = "Blacksmithing", skill = 300 }]
 
 [[clients.items]]
-id = 19021
-name = "Scaled Leather Tunic of Power of the Whale"
-quality = "epic"
-icon = "Interface\\Icons\\INV_Sword_39"
-tooltip = ["Binds when picked up", "Chest"]
+id = 12361
+name = "Citrine"
+quality = "uncommon"
+icon = "Interface\\Icons\\INV_Misc_Gem_Opal_01"
+tooltip = ["Gem"]
 
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+# Bob: Mage with no declared spec (his spec fact reads known-no-spec), Citrine uncached.
 [[clients]]
 name = "Bob"
-class = "DRUID"
+class = "MAGE"
 kind = "user"
-addons = ["SimShim", "Hoardmark"]
-uncached_items = [19021]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
+uncached_items = [12361]
 
 [[clients.items]]
-id = 19021
-name = "Scaled Leather Tunic of Power of the Whale"
-quality = "epic"
+id = 12361
+name = "Citrine"
+quality = "uncommon"
+icon = "Interface\\Icons\\INV_Misc_Gem_Opal_01"
+tooltip = ["Gem"]
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
 icon = "Interface\\Icons\\INV_Sword_39"
-tooltip = ["Binds when picked up", "Chest"]
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients]]
+name = "Cat"
+class = "PRIEST"
+kind = "user"
+controller = true
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
+spec = "Holy"
+uncached_items = [12361]
+
+[[clients.items]]
+id = 12361
+name = "Citrine"
+quality = "uncommon"
+icon = "Interface\\Icons\\INV_Misc_Gem_Opal_01"
+tooltip = ["Gem"]
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
 
 [[steps]]
 action = "advance"
@@ -58,96 +103,322 @@ path = "HoardmarkTool.body.leftBox.nav.create"
 [[steps]]
 action = "slash"
 client = "Host"
-text = "/simloot 19021"
+text = "/simloot 12361"
 
 [[steps]]
 action = "advance"
 seconds = 0.5
 
-# The item check cycles None, Mount, Toy, Heirloom, Wearable now.
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.create.tags.collectBtn"
-
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.create.tags.collectBtn"
-
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.create.tags.collectBtn"
-
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.create.tags.collectBtn"
-
-[[steps]]
-action = "snapshot"
-client = "Host"
-name = "wear-rule-set"
-
+# The Citrine's generated default filter is professions-only (Blacksmithing and kin):
+# the gate needs no item question for this entry, so nobody loads the Citrine on
+# Bob's or Cat's client before the draw. The host holds Blacksmithing, so his Need
+# stays open while Bob's and Cat's close on the profession test.
 [[steps]]
 action = "advance"
-seconds = 0.3
+seconds = 12.0
 
 [[steps]]
 action = "click"
 client = "Host"
 path = "HoardmarkTool.create.validate"
 
-# The card is up on Bob's client; the item has not loaded yet, so Need is still being checked.
+# First paint on Bob's card: the item data is not cached yet, so the name reads in
+# the common (white) quality colour with no brackets.
 [[steps]]
-action = "advance"
-seconds = 0.15
+action = "snapshot"
+client = "Bob"
+name = "item-name-unknown-quality"
+frame = "HoardmarkVoteCard.content.itemName"
+zoom = 4
+annotate = false
+backdrops = ["black", "white"]
+
+# Bob Rolls (no Blacksmithing), the host Needs; Cat never votes, so the timer seals.
+[[steps]]
+action = "click"
+client = "Bob"
+path = "HoardmarkVoteCard.content.roll"
 
 [[steps]]
-action = "hover"
-client = "Bob"
+action = "click"
+client = "Host"
 path = "HoardmarkVoteCard.content.need"
 
 [[steps]]
-action = "snapshot"
-client = "Bob"
-name = "retry-pending"
-frame = "HoardmarkVoteCard"
-zoom = 2
-annotate = true
-backdrops = ["black", "grey", "white"]
+action = "advance"
+seconds = 65.0
 
-# The item arrives and Need opens with no input.
+# Draw 2 (pending through rejoin): empty filter on the Citrine (untoggle every generated
+# profession chip), so the gate asks canuse for everyone. Cat answers while connected,
+# then disconnects and reconnects mid-draw: her fresh login paints the card with Need
+# still checking (the Citrine is uncached on her again and the load it requests has not
+# landed), Roll/Pass usable. The draw then seals before the load lands, so the ended
+# card's Need tooltip names the unmade check.
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.create"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 12361"
+
 [[steps]]
 action = "advance"
-seconds = 0.8
+seconds = 0.5
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.professions.Blacksmithing"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.professions.Enchanting"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.professions.Engineering"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.professions.Leatherworking"
+
+[[steps]]
+action = "advance"
+seconds = 12.0
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.validate"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+[[steps]]
+action = "disconnect"
+client = "Cat"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+[[steps]]
+action = "reconnect"
+client = "Cat"
+
+# Login + late STATE paint the card within about a second; Need is still checking
+# until the uncached Citrine load lands shortly after.
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+# Roll and Pass stay usable while Need is checking.
+[[steps]]
+action = "slash"
+client = "Cat"
+text = "/simassertenabled HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "slash"
+client = "Cat"
+text = "/simassertenabled HoardmarkVoteCard.content.pass"
 
 [[steps]]
 action = "snapshot"
-client = "Bob"
-name = "retry-resolved"
+client = "Cat"
+name = "tier-roll-pass-while-pending"
 frame = "HoardmarkVoteCard"
 zoom = 2
-annotate = true
+annotate = false
 backdrops = ["black", "grey", "white"]
+
+# Need dimmed like a disabled tier, tooltip stating the check is in progress.
+[[steps]]
+action = "hover"
+client = "Cat"
+path = "HoardmarkVoteCard.content.need"
+
+[[steps]]
+action = "advance"
+seconds = 0.1
+
+[[steps]]
+action = "slash"
+client = "Cat"
+text = "/simassertalpha HoardmarkVoteCard.content.need.art 0.4"
+
+[[steps]]
+action = "snapshot"
+client = "Cat"
+name = "tier-pending-checking"
+annotate = false
+
+# Step in by controller, walk focus left from Roll past Greed to the pending Need,
+# press PAD1: the checking reason prints, nothing is declared, focus stays on Need.
+[[steps]]
+action = "click"
+client = "Cat"
+path = "HoardmarkVoteCard"
+
+[[steps]]
+action = "pad"
+client = "Cat"
+button = "PADDLEFT"
+
+[[steps]]
+action = "pad"
+client = "Cat"
+button = "PADDLEFT"
+
+[[steps]]
+action = "pad"
+client = "Cat"
+button = "PAD1"
+
+[[steps]]
+action = "slash"
+client = "Cat"
+text = "/simassertalpha HoardmarkVoteCard.content.need.art 0.4"
+
+[[steps]]
+action = "snapshot"
+client = "Cat"
+name = "tier-pending-pad1-reason"
+annotate = false
+
+# Seal before the load lands: Cat takes Roll (usable while Need checks), unanimity
+# with Bob and the host ends the draw with her Need still unanswered.
+[[steps]]
+action = "click"
+client = "Cat"
+path = "HoardmarkVoteCard.content.roll"
 
 [[steps]]
 action = "click"
 client = "Bob"
-path = "HoardmarkVoteCard.content.need"
+path = "HoardmarkVoteCard.content.roll"
 
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkVoteCard.content.roll"
+
+# Let the CLOSE land (phase locked) while the Citrine load is still in flight.
 [[steps]]
 action = "advance"
 seconds = 0.3
 
 [[steps]]
+action = "hover"
+client = "Cat"
+path = "HoardmarkVoteCard.content.need"
+
+[[steps]]
+action = "advance"
+seconds = 0.1
+
+[[steps]]
 action = "snapshot"
+client = "Cat"
+name = "tier-unanswerable-tooltip"
+annotate = false
+
+[[steps]]
+action = "advance"
+seconds = 5.0
+
+# Draw 3 (pending resolves): same empty-filter Citrine draw (the saved template loads
+# empty), Cat drops and rejoins again; this time let the load land and watch Need open.
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.create"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 12361"
+
+[[steps]]
+action = "advance"
+seconds = 12.0
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.validate"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+[[steps]]
+action = "disconnect"
+client = "Cat"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+[[steps]]
+action = "reconnect"
+client = "Cat"
+
+[[steps]]
+action = "advance"
+seconds = 3.0
+
+# The load landed and the recheck resolved: Need is enabled, tooltip loses checking.
+[[steps]]
+action = "hover"
+client = "Cat"
+path = "HoardmarkVoteCard.content.need"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Cat"
+name = "tier-pending-resolves"
+annotate = false
+
+[[steps]]
+action = "click"
+client = "Cat"
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "click"
 client = "Bob"
-name = "retry-declared"
-frame = "HoardmarkVoteCard"
-zoom = 2
-annotate = true
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "advance"
+seconds = 2.0
 
 [lint]
 allow_file = "lint-allow.toml"

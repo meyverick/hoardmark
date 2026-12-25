@@ -1,4 +1,4 @@
--- standings_view.lua -- FlareUI IP Standings tab: host-adaptive 2-pane dark bronze split
+-- standings_view.lua -- FlareUI Standings tab: host-adaptive 2-pane dark bronze split
 -- (sortable WowScrollBoxList table on leftPane, Inspector on rightPane) collapsing cleanly
 -- to full-width 1-pane read-only view for non-host peers.
 
@@ -13,7 +13,7 @@ local view = {
 ns.standingsView = view
 
 local function canEdit()
-	return ns.canHost() and not ns.mut.drawOpen() and not (ns.session and ns.session.loading)
+	return ns.canHost() and not ns.mut.drawOpen() and not UIStyle.InCombat() and not (ns.session and ns.session.loading)
 end
 
 local function listWidth()
@@ -57,9 +57,6 @@ function view.layout()
 	end
 	ns.standingsToolbar.anchor(page, ns.canHost())
 	local host = ns.canHost()
-	if page.syncBtn then
-		page.syncBtn:SetShown(host)
-	end
 	if page.verifyBtn then
 		page.verifyBtn:SetShown(host)
 	end
@@ -77,7 +74,8 @@ function view.layout()
 	if host then
 		page.count:SetPoint("TOPLEFT", wrap, "TOPLEFT", 2, -32)
 	else
-		page.count:SetPoint("LEFT", wrap, "TOPLEFT", 2, -14)
+		-- Centred on the real 22-unit dropdown row (half of the target row height).
+		page.count:SetPoint("LEFT", wrap, "TOPLEFT", 2, -(rowH / 2))
 	end
 	local headY = host and -50 or -34
 	page.header:ClearAllPoints()
@@ -210,3 +208,12 @@ function view.refresh()
 end
 
 ns.tool.register("standings", view)
+
+-- Combat start/end refreshes the view so the Inspector lock line and the
+-- mutating controls track the lockdown without waiting for another refresh.
+ns.on("PLAYER_REGEN_DISABLED", function()
+	view.refresh()
+end)
+ns.on("PLAYER_REGEN_ENABLED", function()
+	view.refresh()
+end)

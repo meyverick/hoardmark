@@ -1,0 +1,41 @@
+<Frame id="HoardmarkTool" width="1100" height="540" template="dialog" layout="column" padding="14" gap="8" frame-strata="DIALOG">
+  <Frame id="titleStrip" height="46" width="1072" layout="row" justify="space-between" align="center">
+    <Frame id="logoSlot" width="44" height="44" template="plain" />
+    <FontString id="title" text="Hoardmark" font-size="16" text-align="left" width="160" height="24" />
+    <FontString id="subtitle" text="Item Config Editor" font-size="11" text-align="left" width="760" height="18" />
+    <Button id="close" width="28" height="28" template="close" />
+  </Frame>
+  <Frame id="body" height="458" width="1072" layout="row" gap="8">
+    <Frame id="leftBox" width="164" height="458" template="inset" layout="column" padding="6" gap="4">
+      <FontString id="grpLoot" text="Loot" font-size="11" text-align="left" width="152" height="18" />
+      <Button id="navCreate" text="Create" width="152" height="28" template="button" />
+      <Button id="navConfig" text="Config" width="152" height="28" template="button" />
+      <FontString id="grpLedger" text="Ledger" font-size="11" text-align="left" width="152" height="18" />
+      <Button id="navStandings" text="Standings" width="152" height="28" template="button" />
+      <Button id="navHistory" text="History" width="152" height="28" template="button" />
+      <Button id="navLogs" text="Logs" width="152" height="28" template="button" />
+      <FontString id="grpSystem" text="System" font-size="11" text-align="left" width="152" height="18" />
+      <Button id="navSettings" text="Settings" width="152" height="28" template="button" />
+    </Frame>
+    <Frame id="middle" width="900" height="458" layout="row" gap="8">
+      <Frame id="configPage" width="900" height="458" template="inset" layout="column" padding="10" gap="6">
+        <FontString id="configHeader" text="Item Config Editor" font-size="12" text-align="left" width="880" height="20" />
+        <Frame id="configSearch" width="266" height="24" template="plain" />
+        <Frame id="configList" width="880" height="320" layout="column" gap="4">
+          <Button id="configRow1" width="880" height="26" template="button" layout="row" justify="space-between" align="center">
+            <FontString id="configRowText" text="1. Thunderfury, Blessed Blade of the Windseeker" font-size="11" text-align="left" width="700" height="18" />
+            <FontString id="configRowBadge" text="Default" font-size="11" text-align="left" width="120" height="18" />
+          </Button>
+          <Button id="configRow2" width="880" height="26" template="button" layout="row" justify="space-between" align="center">
+            <FontString id="configRowText" text="2. Ashkandi, Greatsword of the Brotherhood" font-size="11" text-align="left" width="700" height="18" />
+            <FontString id="configRowBadge" text="Customized" font-size="11" text-align="left" width="120" height="18" />
+          </Button>
+        </Frame>
+        <Frame id="configActions" width="880" height="22" layout="row" justify="end" gap="6">
+          <Button id="btnForget" text="Forget" width="80" height="22" template="button" />
+          <Button id="btnSave" text="Save" width="90" height="22" template="button" />
+        </Frame>
+      </Frame>
+    </Frame>
+  </Frame>
+</Frame>

@@ -1,5 +1,5 @@
 -- tooltips.lua -- unified mouse-hover and PadNav-focus tooltips: items with note, queue rows,
--- config rows, tiers (with missing requirement), and Standings IP/Tickets/iLvl headers.
+-- config rows, tiers (with missing requirement), and Standings Need/iLvl headers.
 
 local ns = _G.Hoardmark
 
@@ -9,11 +9,11 @@ ns.tooltips = tips
 tips.TIER = {
 	N = {
 		"Need",
-		"Highest tier, for players who can use this item. Weighted ticket draw; costs up to 100 IP, set by competition.",
+		"Highest tier, for players who can use this item. The lowest Need counter wins; a Need win costs one point.",
 	},
 	G = { "Greed", "A free roll for players who can use this item. Any Need ranks above it." },
 	R = { "Roll", "A free roll open to everyone. Ranked below Need and Greed." },
-	X = { "Pass", "You give up this item. Always available and costs no IP." },
+	X = { "Pass", "You give up this item. Always available and free." },
 }
 
 local function open(owner)

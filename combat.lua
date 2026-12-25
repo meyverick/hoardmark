@@ -93,7 +93,9 @@ function combat.poll()
 			and not ns.draw.isOpen()
 			and queue.count() > 0
 		then
-			ns.drawhost.startQueue()
+			-- Auto-resume restarts on the item data check alone; the gate's
+			-- people check is not re-run (design D3).
+			ns.drawhost.startQueue("resume")
 		elseif queue and queue.runState() ~= "WAITING_COMBAT" and ns.lootintake and ns.lootintake.flushBuffer then
 			ns.lootintake.flushBuffer()
 		end
@@ -157,27 +159,6 @@ end
 -- Retired: combat cancels the open host draw into WAITING_COMBAT instead of freezing it,
 -- so there is no frozen draw to resume; poll starts a fresh 60s draw once combat clears.
 
--- Host-authenticated forced all-clear: apply the logged reason, resume from the published remaining.
-function combat.onResume(_, fields)
-	local epoch, seq = tonumber(fields[1]), tonumber(fields[2])
-	if not epoch or not seq then
-		return
-	end
-	local d = ns.draw.current
-	if ns.session.advance(epoch, seq) ~= "stale" then
-		ns.logs.append(ns.mut.entry(epoch, seq, "combat", "draw", "resume", fields[5], { ip = 0 }))
-	end
-	if d and d.id == fields[3] and not d.host then
-		d.remaining = tonumber(fields[4]) or d.remaining
-		d.suppressed = {}
-		for name in (fields[6] or ""):gmatch("[^,]+") do
-			d.suppressed[#d.suppressed + 1] = name
-		end
-		d.suppressedList = d.suppressed
-	end
-	combat.poll()
-end
-
 local function hint(kind)
 	local text = ns.encode(kind, {})
 	if text and ns.tx then
@@ -208,7 +189,6 @@ ns.on("PLAYER_REGEN_ENABLED", function()
 end)
 ns.msgHandlers.COMBAT_ENTER = combat.onHint
 ns.msgHandlers.COMBAT_EXIT = combat.onHint
-ns.msgHandlers.COMBAT_RESUME = combat.onResume
 
 local ticker = CreateFrame("Frame")
 ticker:SetScript("OnUpdate", function(_, elapsed)

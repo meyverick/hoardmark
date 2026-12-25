@@ -7,7 +7,7 @@ local ns = _G.Hoardmark
 local logs = { WINDOW = 200, JOINER_SLICE = 50, PAGE = 10 }
 ns.logs = logs
 
-local FIELDS = { "epoch", "seq", "time", "category", "actor", "target", "delta", "reason", "ipAfter" }
+local FIELDS = { "epoch", "seq", "time", "category", "actor", "target", "delta", "reason", "needAfter" }
 
 local function list()
 	local state = ns.session.state
@@ -86,15 +86,6 @@ function logs.clear()
 	ns.session.state.logs = {}
 end
 
--- Read-only archive history imported from a string; never merged into live order.
-function logs.setHistory(entries)
-	ns.session.history = entries or {}
-end
-
-function logs.history()
-	return ns.session.history or {}
-end
-
 function logs.toFields(entry)
 	local fields = {}
 	for index, name in ipairs(FIELDS) do
@@ -108,7 +99,7 @@ function logs.fromFields(fields)
 	for index, name in ipairs(FIELDS) do
 		entry[name] = fields[index]
 	end
-	for _, name in ipairs({ "epoch", "seq", "time", "ipAfter" }) do
+	for _, name in ipairs({ "epoch", "seq", "time", "needAfter" }) do
 		entry[name] = tonumber(entry[name])
 	end
 	if not entry.epoch or not entry.seq or (entry.category or "") == "" then

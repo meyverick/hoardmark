@@ -1,0 +1,303 @@
+# Start gate blocked: Cat has no Hoardmark and Dave is offline, so Validate & Roll stays
+# disabled with the blockers named; Refresh re-checks without starting, and the loot-note
+# field blurs when combat starts.
+#   wow-ui-sim run sim/scenarios/gate-blocked.toml --addon sim/SimShim --out <dir> --fail-on-error
+format_version = 1
+seed = 20261120
+start_epoch = 1794918600
+resolution = [1920, 1080]
+
+[group]
+kind = "raid"
+leader = "Host"
+loot_method = "master"
+master_looter = "Host"
+
+[[clients]]
+name = "Host"
+class = "WARRIOR"
+kind = "user"
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
+spec = "Arms"
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients]]
+name = "Bob"
+class = "MAGE"
+kind = "user"
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
+spec = "Fire"
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+# Cat runs the libraries but not Hoardmark: a missing-addon blocker.
+[[clients]]
+name = "Cat"
+class = "PRIEST"
+kind = "user"
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts"]
+
+# Dave is offline: an offline blocker.
+[[clients]]
+name = "Dave"
+class = "DRUID"
+kind = "user"
+connected = false
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
+spec = "Restoration"
+
+[[clients]]
+name = "Eve"
+class = "WARLOCK"
+kind = "user"
+connected = false
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
+spec = "Destruction"
+
+[[clients]]
+name = "Frank"
+class = "SHAMAN"
+kind = "user"
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts"]
+
+[[steps]]
+action = "advance"
+seconds = 6.0
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.create"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019"
+
+[[steps]]
+action = "advance"
+seconds = 12.0
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simasserttext HoardmarkTool.create.lock Missing addon: Cat"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simasserttext HoardmarkTool.create.lock Offline: Dave"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertdisabled HoardmarkTool.create.validate"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "validate-gate-blocked-disabled"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+annotate = false
+backdrops = ["black", "white"]
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "create-refresh-beside-validate"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+annotate = false
+
+# Same gate reason at 150 percent HUD Scale (default window size): one/two lines above
+# the action row, loot note clear, no overlap. (/simhud, not the game UI scale: the
+# addon's frames cancel /simscale, so only the HUD setting changes pixels.)
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simhud 150"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simasserttext HoardmarkTool.create.lock Offline: Dave"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "create-gate-reason-two-lines-150"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simhud 100"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+# Shrink to the minimum window: the two-blocker reason wraps to two lines above the
+# action row and the loot note stays clear of both rows.
+[[steps]]
+action = "drag"
+client = "Host"
+path = "HoardmarkTool.resize"
+dx = -2000.0
+dy = 2000.0
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "create-gate-reason-two-lines"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "hover"
+client = "Host"
+path = "HoardmarkTool.create.gateHit"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "create-gate-reason-tooltip"
+annotate = false
+backdrops = ["black", "white"]
+
+# Refresh re-checks the gate (same blockers, no roll starts) and cools down disabled.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.refreshBtn"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertdisabled HoardmarkTool.create.refreshBtn"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertabsent HoardmarkVoteCard"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "create-refresh-rechecks-gate"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "refresh-cooldown-disabled"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+annotate = false
+
+# Loot note at rest and focused shares the dark bronze field chrome.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.note"
+
+[[steps]]
+action = "type"
+client = "Host"
+path = "HoardmarkTool.create.tags.note"
+text = "for the tank"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "loot-note-field-geometry"
+frame = "HoardmarkTool.create.tags.note"
+zoom = 4
+annotate = false
+backdrops = ["black", "white"]
+
+# Combat blurs the focused field; Refresh is disabled in combat too.
+[[steps]]
+action = "combat"
+client = "Host"
+active = true
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertnotfocused HoardmarkTool.create.tags.note"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertdisabled HoardmarkTool.create.refreshBtn"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "text-field-combat-blur"
+frame = "HoardmarkTool.create.tags.note"
+zoom = 4
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "create-refresh-disabled-states"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "combat"
+client = "Host"
+active = false
+
+[lint]
+allow_file = "lint-allow.toml"

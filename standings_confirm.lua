@@ -1,5 +1,5 @@
--- standings_confirm.lua -- inline confirmation workflow for IP adjustments and new-session
--- resets inside the Standings inspector right pane (zero page-switching).
+-- standings_confirm.lua -- inline confirmation workflow for Need adjustments, counter resets
+-- and backup restores inside the Standings inspector right pane (zero page-switching).
 
 local ns = _G.Hoardmark
 local UIStyle = ns.UIStyle
@@ -38,7 +38,10 @@ function confirm.syncButton()
 	end
 	local text = confirm.reason:GetText() or ""
 	local locked = ns.mut.drawOpen() or (UIStyle.InCombat and UIStyle.InCombat())
-	confirm.apply:SetEnabled(ns.mut.validReason(text) ~= nil and not locked)
+	-- Restore needs no reason (the engine backs up current data first either way);
+	-- adjustments and resets require a valid 1-80 char reason.
+	local reasonOk = confirm.pending and confirm.pending.kind == "restore" or ns.mut.validReason(text) ~= nil
+	confirm.apply:SetEnabled(reasonOk and not locked)
 	confirm.err:SetText(#text > ns.mut.REASON_MAX and "Max 80 characters" or "")
 end
 
@@ -64,6 +67,10 @@ function confirm.layout()
 	ns.tool.alignActions(confirm.apply, confirm.back, GAP)
 end
 
+local function kindOf(spec)
+	return spec and spec.kind or nil
+end
+
 function confirm.headerLines()
 	local spec = confirm.pending
 	if not spec then
@@ -71,10 +78,15 @@ function confirm.headerLines()
 	end
 	if spec.kind == "adjust" then
 		local sign = spec.delta < 0 and "-" or "+"
-		return string.format("Adjust IP (%s): %s", sign, ns.standingsRows.displayName(spec.target)),
+		return string.format("Adjust Need (%s): %s", sign, ns.standingsRows.displayName(spec.target)),
 			"Confirm amount and pick or type a 1-80 char reason."
 	end
-	return "Confirm: New session", "Zeroes IP across all stored rows and stamps a new session start."
+	if kindOf(spec) == "restore" then
+		return "Confirm: Restore last backup",
+			"Current counters and history are backed up first, then the last backup is restored."
+	end
+	return "Confirm: Reset counters",
+		"Every Need counter is zeroed and roll history is cleared everywhere, after a backup of current data is saved first. Pick or type a 1-80 char reason."
 end
 
 function confirm.arm(spec)
@@ -83,6 +95,18 @@ function confirm.arm(spec)
 	end
 	if ns.mut.drawOpen() then
 		return false, "a draw is open"
+	end
+	local kind = kindOf(spec)
+	if kind == "reset" and ns.actions.resetAvailability then
+		local ok, why = ns.actions.resetAvailability()
+		if not ok then
+			return false, why
+		end
+	elseif kind == "restore" and ns.actions.restoreAvailability then
+		local ok, why = ns.actions.restoreAvailability()
+		if not ok then
+			return false, why
+		end
 	end
 	if spec.kind == "adjust" and (not spec.target or spec.target == "") then
 		if confirm.err then
@@ -145,8 +169,10 @@ function confirm.applyPending()
 	local ok, why
 	if spec.kind == "adjust" then
 		ok, why = ns.actions.adjust(spec.target, (spec.delta < 0 and -1 or 1) * confirm.amountValue, reason)
+	elseif kindOf(spec) == "restore" then
+		ok, why = ns.actions.restoreLastBackup()
 	else
-		ok, why = ns.actions.newSession(reason)
+		ok, why = ns.actions.reset(reason)
 	end
 	if not ok then
 		if confirm.err then

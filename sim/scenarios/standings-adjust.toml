@@ -1,5 +1,6 @@
-# Standings: sort, adjust inline inside Inspector (preset + Step-seeded Amount), Settings calibration,
-# Import/Export sub-page, and Logs WowScrollBoxList.
+# Standings: sort dropdowns, inline Need adjustment inside the Inspector (amount
+# stepping, preset reason, Apply), peer replication, and cancel restoring the profile
+# with the counter unchanged.
 #   wow-ui-sim run sim/scenarios/standings-adjust.toml --addon sim/SimShim --out <dir> --fail-on-error
 format_version = 1
 seed = 20261114
@@ -16,28 +17,36 @@ master_looter = "Host"
 name = "Host"
 class = "WARRIOR"
 kind = "user"
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
+spec = "Arms"
 
 [[clients]]
 name = "Bob"
 class = "MAGE"
 kind = "user"
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
+spec = "Fire"
+professions = [{ name = "Tailoring", skill = 300 }]
 
 [[clients]]
 name = "Cat"
 class = "PRIEST"
 kind = "user"
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
+spec = "Holy"
 
 [[steps]]
 action = "advance"
-seconds = 3.0
+seconds = 6.0
 
 [[steps]]
 action = "slash"
 client = "Host"
 text = "/hoardmark"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
 
 [[steps]]
 action = "click"
@@ -58,34 +67,61 @@ action = "snapshot"
 client = "Host"
 name = "standings-sorted"
 
-# Selecting a row focuses that raider in the right-pane Inspector; +IP arms inline confirmation seeded from Step.
+# Select Bob (first row at equal counters): the Inspector shows his profile at 0.
 [[steps]]
 action = "click"
 client = "Host"
 path = "HoardmarkTool.standings.list.row1"
 
 [[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simasserttext HoardmarkTool.standings.inspector.profileNeed Need counter: 0"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "inspector-profile-before"
+frame = "HoardmarkTool.standings.inspector"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings-counters-controls-2x"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = false
+
+# +Need arms the inline confirmation; the profile block stands down while confirming.
+[[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.standings.inspector.ipUp"
+path = "HoardmarkTool.standings.inspector.needUp"
 
 [[steps]]
 action = "advance"
-seconds = 0.25
+seconds = 0.5
 
 [[steps]]
 action = "snapshot"
 client = "Host"
 name = "inspector-open"
 
-# CreateSlider stepper + preset pill selection; confirm broadcasts the adjustment inline.
-
 [[steps]]
 action = "snapshot"
 client = "Host"
 name = "standings-apply-cancel-geometry"
-frame = "HoardmarkTool"
+frame = "HoardmarkTool.standings.inspector"
 zoom = 2
+annotate = false
+
+# Step the amount once and pick the second preset reason, then Apply.
 [[steps]]
 action = "click"
 client = "Host"
@@ -112,192 +148,45 @@ seconds = 1.0
 
 [[steps]]
 action = "snapshot"
+client = "Host"
+name = "inspector-after-apply"
+frame = "HoardmarkTool.standings.inspector"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "snapshot"
 client = "Bob"
 name = "peer-sees-adjust"
 
+# Arm again and cancel: the profile display is restored and the counter is unchanged.
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.standings.inspector.newSession"
+path = "HoardmarkTool.standings.inspector.needUp"
 
 [[steps]]
 action = "advance"
-seconds = 0.25
+seconds = 0.5
 
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.standings.inspector.preset1"
-
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.standings.inspector.confirm"
-
-# Settings tab resets window placements before returning to Standings.
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.body.leftBox.nav.settings"
+path = "HoardmarkTool.standings.inspector.cancel"
 
 [[steps]]
 action = "advance"
-seconds = 0.25
-
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.settings.resetRow.control"
-
-[[steps]]
-action = "advance"
-seconds = 0.25
+seconds = 0.5
 
 [[steps]]
 action = "snapshot"
 client = "Host"
-name = "settings-calibrated"
-
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.body.leftBox.nav.standings"
-
-[[steps]]
-action = "advance"
-seconds = 0.25
-
-# Export (session, then archive) and empty import via inline Envelope sub-page.
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.standings.inspector.export"
-
-[[steps]]
-action = "advance"
-seconds = 0.25
-
-[[steps]]
-action = "snapshot"
-client = "Host"
-name = "export-session"
-
-# Copy from the envelope: guarded clipboard call, select-all fallback, zero errors.
-
-[[steps]]
-action = "snapshot"
-client = "Host"
-name = "lone-primary-geometry"
-frame = "HoardmarkTool"
+name = "need-adjustment-cancel-restores"
+frame = "HoardmarkTool.standings.inspector"
 zoom = 2
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.envelope.copy"
+annotate = false
 
-[[steps]]
-action = "advance"
-seconds = 0.25
-
-[[steps]]
-action = "snapshot"
-client = "Host"
-name = "export-copied"
-
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.envelope.archive"
-
-[[steps]]
-action = "advance"
-seconds = 0.25
-
-[[steps]]
-action = "snapshot"
-client = "Host"
-name = "export-archive"
-
-# Last backup loads the pre-New-session archive string into the field with metadata feedback.
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.envelope.backup"
-
-[[steps]]
-action = "advance"
-seconds = 0.25
-
-[[steps]]
-action = "snapshot"
-client = "Host"
-name = "export-last-backup"
-frame = "HoardmarkTool"
-zoom = 2
-annotate = true
-backdrops = ["black", "grey", "white"]
-
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.envelope.close"
-
-[[steps]]
-action = "advance"
-seconds = 0.25
-
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.standings.inspector.import"
-
-[[steps]]
-action = "advance"
-seconds = 0.25
-
-[[steps]]
-action = "snapshot"
-client = "Host"
-name = "import-empty"
-
-[[steps]]
-action = "type"
-client = "Host"
-path = "HoardmarkTool.envelope.field"
-text = "LVR1:32524f4243"
-
-[[steps]]
-action = "advance"
-seconds = 0.1
-
-[[steps]]
-action = "snapshot"
-client = "Host"
-name = "import-pasted"
-
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.envelope.apply"
-
-[[steps]]
-action = "advance"
-seconds = 0.25
-
-[[steps]]
-action = "snapshot"
-client = "Host"
-name = "import-applied"
-
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.envelope.close"
-
-[[steps]]
-action = "advance"
-seconds = 0.25
-
+# Logs still follows its live tail after the adjustment.
 [[steps]]
 action = "click"
 client = "Host"
@@ -311,20 +200,6 @@ seconds = 0.25
 action = "snapshot"
 client = "Host"
 name = "logs-live"
-
-[[steps]]
-action = "click"
-client = "Host"
-path = "HoardmarkTool.logs.archive"
-
-[[steps]]
-action = "advance"
-seconds = 0.25
-
-[[steps]]
-action = "snapshot"
-client = "Host"
-name = "logs-archive"
 
 [lint]
 allow_file = "lint-allow.toml"

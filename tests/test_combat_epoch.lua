@@ -1,4 +1,4 @@
--- test_combat_epoch.lua -- combat freeze and hide, forced resume, mastership rollover, recovery.
+-- test_combat_epoch.lua -- combat freeze and hide, cancel and auto-resume, mastership rollover, recovery.
 local S = assert(loadfile("tests/stub.lua"))()
 local W = assert(loadfile("tests/world.lua"))()(S)
 
@@ -10,10 +10,27 @@ end
 
 local SWORD = "|cffa335ee|Hitem:19019::::::::60:::::|h[Thunderfury]|h|r"
 
+S.items[19019] = { name = "Thunderfury", quality = 4, ilvl = 80, req = 60, equipLoc = "INVTYPE_WEAPONMAINHAND" }
+S.items[SWORD] = S.items[19019]
+
 local function group(names, classes)
 	local world = W.new(names, names[1])
 	for name, class in pairs(classes or {}) do
 		world.classes[name] = class
+	end
+	-- Traits fixtures so the library reports a readable active spec (the gate
+	-- needs it for the spec-narrowed draw below).
+	for _, client in ipairs(world.clients) do
+		client.traits = {
+			trees = { "Arms", "Fury", "Protection" },
+			spent = { { 31, 20, 0 } },
+			activeGroup = 1,
+			numGroups = 1,
+			initialized = true,
+			configIDs = { 101 },
+			treeID = 1482,
+			groupIDs = { 1101, 1102, 1103 },
+		}
 	end
 	for _, name in ipairs(names) do
 		world.fire(name, "GROUP_ROSTER_UPDATE")
@@ -136,13 +153,15 @@ check("force-resume is retired", world.as("Me").combat.forceResume == nil)
 check("gate names the flagged member", world.as("Me").combat.scan() ~= nil)
 world.advance(1)
 
--- Non-host COMBAT_RESUME dropped by the router.
+-- Non-host OP dropped by the router (host-only chunked kind).
 local before = world.as("Bob").logs.count()
-local fakes = assert(world.as("Cat").chunk("COMBAT_RESUME", "zz", { 99, 99, "x", 5, "forged", "" }))
+local fakes = assert(
+	world.as("Cat").chunk("OP", "zz", { 99, 99, "SESSION", "Cat-Realm", "forged", "Need 0", 1700000000, 1, 1700000001 })
+)
 for _, text in ipairs(fakes) do
 	world.as("Bob").route(text, "Cat-Realm")
 end
-check("forged COMBAT_RESUME dropped", world.as("Bob").logs.count() == before)
+check("forged OP dropped", world.as("Bob").logs.count() == before)
 
 -- Mastership change with a draw open: abort unsealed everywhere, item requeued at the front.
 world = group({ "Me", "Bob", "Cat" }, { Me = "WARRIOR", Bob = "MAGE", Cat = "PRIEST" })
@@ -294,7 +313,7 @@ world.as("Bob").recovery.accept()
 world.advance(4)
 local warned = false
 for _, line in ipairs(S.chat) do
-	if line:find("partial", 1, true) then
+	if line:find("partial replica; absent members may be missing.", 1, true) and not line:find("Export", 1, true) then
 		warned = true
 	end
 end

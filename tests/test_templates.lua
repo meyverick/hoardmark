@@ -1,4 +1,4 @@
--- test_templates.lua -- overrides: filter fields, older templates, forget, archive round trips.
+-- test_templates.lua -- overrides: filter fields, older templates, forget.
 local S = assert(loadfile("tests/stub.lua"))()
 
 local function check(label, ok)
@@ -10,7 +10,7 @@ end
 local ns = S.fullLoad()
 S.setGroup({ "Alice" })
 S.lootMethod = { 2, 0, nil }
-local templates, ie = ns.templates, ns.importexport
+local templates = ns.templates
 
 -- A full override keeps every filter rule and the note.
 local saved = assert(templates.save(7, {
@@ -45,7 +45,7 @@ check("all classes save as none", #assert(templates.save(8, { specs = nine })).s
 -- Forget removes the override and nothing else.
 check("forget removes", templates.forget(7) and templates.get(7) == nil and templates.get(8) ~= nil)
 
--- The archive carries every filter field and reads back.
+-- A saved template keeps every filter field exactly as saved.
 assert(templates.save(9, {
 	specs = { "Rogue:All" },
 	professions = { "Alchemy" },
@@ -53,41 +53,54 @@ assert(templates.save(9, {
 	collect = "mount",
 	note = "x",
 }))
-local text = assert(ie.export("A"))
-local scratch = assert(ie.decode(text))
-local entry = scratch.templates[9]
+local entry = templates.get(9)
 check(
-	"archive keeps recipe and collect",
+	"saved template keeps recipe and collect",
 	entry.recipe.spell == 5 and entry.recipe.skill == 1 and entry.collect == "mount"
 )
 
--- An archive from before envelope v2 is rejected with the unsupported-version cause.
-local legacy = ie.encode({
-	v = 1,
-	k = "A",
-	epoch = 1,
-	partial = false,
-	standings = {},
-	templates = { [11] = { specs = { "Mage:All" }, professions = {}, note = "legacy" } },
-})
-local badScratch, badWhy = ie.decode(assert(legacy))
-check("v1 archive rejected", badScratch == nil and badWhy == "unsupported version 1")
+-- check: override_stays_apart_from_shipped_data
+-- Saving an override for an item with a shipped default leaves the shipped
+-- filter data (and its counts) untouched; only the override differs.
+do
+	ns.filterdb.feed("reagents", { "900001:1;" }) -- Alchemy reagent shipped default
+	local facts = { classId = 5, subclassId = 0 }
+	local shippedBefore = ns.filterDefaults.build(900001, facts)
+	local r0, c0, g0 = ns.filterdb.counts()
+	assert(templates.save(900001, { specs = {}, professions = { "Mining" }, note = "mine" }))
+	local shippedAfter = ns.filterDefaults.build(900001, facts)
+	local r1, c1, g1 = ns.filterdb.counts()
+	local override = templates.get(900001)
+	check(
+		"override_stays_apart_from_shipped_data: shipped default unchanged, override differs",
+		ns.filter.equal(shippedAfter, shippedBefore)
+			and shippedAfter.professions[1] == "Alchemy"
+			and override.professions[1] == "Mining"
+			and r0 == r1
+			and c0 == c1
+			and g0 == g1
+	)
+end
 
--- A v2 archive with minimal templates (no recipe/collect) decodes and imports cleanly.
-local minimal = ie.encode({
-	v = 2,
-	k = "A",
-	epoch = 1,
-	partial = false,
-	standings = {},
-	templates = { [11] = { specs = { "Mage:All" }, professions = {}, note = "minimal" } },
-})
-local minScratch = assert(ie.decode(assert(minimal)))
-check("minimal v2 archive decodes", minScratch.templates[11].note == "minimal")
-local result = assert(ie.import(minimal, {}))
-check(
-	"minimal v2 archive imports",
-	result ~= nil and templates.get(11).specs[1] == "Mage:All" and templates.get(11).recipe == nil
-)
+-- check: template_round_trips_through_editor
+-- Edit in the tagpanel editor, save the override, then socket the item again:
+-- a fresh editor seeded from the saved template reads back the same filter and note.
+do
+	local host = CreateFrame("Frame", nil, UIParent)
+	local editor = ns.tagpanel.create(host, 445, { rows = 3 })
+	local edited = { specs = { "Mage:Fire" }, professions = { "Tailoring" }, note = "for the mage" }
+	editor:Set(edited, edited.note, 424242)
+	local override = editor:GetFilter()
+	override.note = editor:GetNote()
+	assert(templates.save(424242, override))
+	local reopened = ns.tagpanel.create(host, 445, { rows = 3 })
+	local restored = templates.forItem(424242)
+	reopened:Set(restored, restored.note, 424242)
+	check(
+		"template_round_trips_through_editor: saved filter and note restore on re-socket",
+		ns.filter.equal(reopened:GetFilter(), assert(ns.filter.normalize(edited)))
+			and reopened:GetNote() == "for the mage"
+	)
+end
 
 S.realPrint("test_templates ok")

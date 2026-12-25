@@ -1,2 +1,0 @@
--- cost.lua -- retired staged-cost simulator helper (items no longer carry a pre-draw cost;
--- prices compute at seal from contention and owned gear). Kept as a no-op so SimShim.toc stays stable.

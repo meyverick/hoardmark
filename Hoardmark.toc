@@ -2,15 +2,16 @@
 ## AllowLoadGameType: forever
 ## ExcludeLoadGameType: standard, classic
 ## Title: Hoardmark
-## Notes: Session Item Points and weighted ticket loot draws for Master Loot groups. The Master Looter queues drops, raiders privately declare Need, Greed, Roll or Pass, and contested Need wins are priced at seal from competition and owned gear.
+## Notes: Master Loot rolls for Forever groups. The Master Looter queues drops, raiders publicly declare Need, Greed, Roll or Pass, the lowest Need counter wins Need (ties drawn by lot), and every roll is kept in a shared history.
 ## Author: meyverick
-## Version: 0.3.1
+## Version: 0.4.0
 ## IconTexture: Interface\AddOns\Hoardmark\media\icon.tga
 ## AddonCompartmentFunc: Hoardmark_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: Hoardmark_OnAddonCompartmentEnter
 ## AddonCompartmentFuncOnLeave: Hoardmark_OnAddonCompartmentLeave
 ## SavedVariables: HoardmarkDB
 ## SavedVariablesPerCharacter: HoardmarkChar
+## Dependencies: LibCharacterFacts, LibPeerData, LibAddonComm
 
 core.lua
 style.lua
@@ -21,12 +22,9 @@ rows.lua
 padnav.lua
 group.lua
 protocol.lua
-facts_wire.lua
 sync_tx.lua
-cost.lua
 profilebind.lua
 session.lua
-tickets.lua
 logs.lua
 mutations.lua
 mutwire.lua
@@ -50,18 +48,18 @@ data/items_16.lua
 data/items_17.lua
 data/items_18.lua
 templates.lua
-importexport.lua
 backups.lua
 data/professions.lua
+data/curated.lua
 filter.lua
 filterdb.lua
 data/filters_1.lua
+data/filters_2.lua
 filter_defaults.lua
-eligibility_facts.lua
+facts.lua
 inspect.lua
-slotgroups.lua
-owned_gear.lua
 eligibility.lua
+voters.lua
 election.lua
 announcer.lua
 queue.lua
@@ -72,8 +70,9 @@ drawhost_hold.lua
 drawhost.lua
 audit.lua
 peerstate.lua
+history.lua
 ilvl.lua
-profile.lua
+gate.lua
 combat.lua
 sync.lua
 recovery.lua
@@ -92,6 +91,7 @@ standings_inspector.lua
 standings_toolbar.lua
 standings_view.lua
 logs_view.lua
+history_view.lua
 chipgrid.lua
 tagpanel_specs.lua
 tagpanel_rules.lua
@@ -100,14 +100,14 @@ tooltips.lua
 create_rows.lua
 create_panes.lua
 create_view.lua
+create_gate.lua
 config_view.lua
-importexport_view.lua
 minimap.lua
 slash.lua
 handoff_view.lua
 recovery_prompt.lua
+voterrows.lua
 votecard.lua
-filter_retry.lua
 votecard_shell.lua
 votecard_tiers.lua
 votecard_view.lua

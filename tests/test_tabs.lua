@@ -27,6 +27,22 @@ S.setGroup({ "Alice", "Bob" })
 S.lootMethod = { 2, 0, nil }
 S.classes = { player = "WARRIOR", party1 = "MAGE", party2 = "PRIEST" }
 S.login()
+-- Gate-ready fixtures: version answers plus library facts/canuse for the group.
+for _, name in ipairs({ "Me", "Alice", "Bob" }) do
+	S.setFacts(name, {
+		class = name == "Me" and "WARRIOR" or name == "Alice" and "MAGE" or "PRIEST",
+		level = 60,
+		spec = { active = false, second = false },
+		professions = {},
+	})
+	S.facts[name .. "-Realm"] = S.facts[name]
+	S.setFactAnswer(name, "canuse", 19019, true)
+	S.setFactAnswer(name, "canuse", 12345, true)
+	S.factAnswers[name .. "-Realm"] = S.factAnswers[name]
+end
+for _, name in ipairs({ "Alice", "Bob" }) do
+	ns.onAddonMessage("Hoardmark", assert(ns.encode("VER", { "0.1.0" })), "PARTY", name .. "-Realm")
+end
 local tool = ns.tool
 tool.open("create")
 local create = ns.createView
@@ -174,10 +190,15 @@ do
 			"validate fits at roll count " .. n,
 			width >= fs:GetStringWidth() + 2 * pad and width >= 150 and width <= 260
 		)
-		local point = page.stop.points[#page.stop.points]
+		local point = page.refreshBtn.points[#page.refreshBtn.points]
 		check(
-			"stop stays left of validate at " .. n,
+			"Refresh stays beside validate at " .. n,
 			point[1] == "RIGHT" and point[2] == page.validate and point[4] == -6
+		)
+		local stopPoint = page.stop.points[#page.stop.points]
+		check(
+			"stop stays left of Refresh at " .. n,
+			stopPoint[1] == "RIGHT" and stopPoint[2] == page.refreshBtn and stopPoint[4] == -6
 		)
 		check(
 			"label matches count " .. n,
@@ -352,6 +373,12 @@ spage.attribution:SetFocus()
 check(
 	"ForeverDB attribution lives only in Settings",
 	spage.attribution:GetText() == "https://foreverdb.net" and spage.attribution.highlighted == true
+)
+-- check: attribution_field_reverts_typed_text
+spage.attribution:SetText("junk")
+check(
+	"attribution_field_reverts_typed_text: typed text reverts to the preselected URL at once",
+	spage.attribution:GetText() == "https://foreverdb.net"
 )
 
 print = S.realPrint

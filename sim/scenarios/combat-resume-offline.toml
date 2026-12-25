@@ -1,6 +1,9 @@
-# Combat pause + offline exclusion: Bob is offline and never blocks the start; combat cancels
-# the open draw into WAITING_COMBAT with Stop available; the ML stops auto-resume, combat
-# clears with no restart, and Validate & Roll starts it manually again.
+# Combat pause + offline exclusion: Bob starts disconnected; the start gate's people check
+# blocks Validate & Roll with "Offline: Bob". After Bob reconnects the roll starts; combat
+# cancels the open draw into WAITING_COMBAT with Stop available; Stop cancels auto-resume and
+# combat clears with no restart; a manual Validate & Roll starts it again; a second combat
+# with Bob now disconnected auto-resumes on the item check alone (the people check is not
+# re-run, design D3) and the card reopens despite Bob being offline.
 #   wow-ui-sim run sim/scenarios/combat-resume-offline.toml --addon sim/SimShim --out <dir> --fail-on-error
 format_version = 1
 seed = 20261127
@@ -17,7 +20,7 @@ master_looter = "Host"
 name = "Host"
 class = "WARRIOR"
 kind = "user"
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
 
 [[clients.items]]
 id = 19019
@@ -26,11 +29,13 @@ quality = "legendary"
 icon = "Interface\\Icons\\INV_Sword_39"
 tooltip = ["Binds when picked up", "One-Hand Sword"]
 
+# Bob is disconnected: the people check names him and blocks the start.
 [[clients]]
 name = "Bob"
 class = "MAGE"
 kind = "user"
-addons = ["SimShim", "Hoardmark"]
+connected = false
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
 
 [[clients.items]]
 id = 19019
@@ -43,12 +48,6 @@ tooltip = ["Binds when picked up", "One-Hand Sword"]
 action = "advance"
 seconds = 3.0
 
-# Bob offline: excluded from the start gate and the respondent count, never a blocker.
-[[steps]]
-action = "slash"
-client = "Host"
-text = "/simoffline Bob on"
-
 [[steps]]
 action = "slash"
 client = "Host"
@@ -56,7 +55,41 @@ text = "/simloot 19019"
 
 [[steps]]
 action = "advance"
-seconds = 1.0
+seconds = 12.0
+
+# Offline member blocks the start: reason names Bob and Validate & Roll stays disabled.
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simasserttext HoardmarkTool.create.lock Offline: Bob"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertdisabled HoardmarkTool.create.validate"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "validate-offline-blocked"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+annotate = false
+backdrops = ["black", "white"]
+
+# Bob reconnects (fresh login): the gate rechecks presence and facts and clears.
+[[steps]]
+action = "reconnect"
+client = "Bob"
+
+[[steps]]
+action = "advance"
+seconds = 12.0
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertenabled HoardmarkTool.create.validate"
 
 [[steps]]
 action = "click"
@@ -130,6 +163,10 @@ annotate = false
 
 # Manual Validate & Roll starts the front item again at a fresh timer.
 [[steps]]
+action = "advance"
+seconds = 12.0
+
+[[steps]]
 action = "click"
 client = "Host"
 path = "HoardmarkTool.create.validate"
@@ -142,6 +179,44 @@ seconds = 1.0
 action = "snapshot"
 client = "Host"
 name = "manual-restart"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+backdrops = ["black", "grey", "white"]
+
+# Second combat: Bob disconnects during the pause. Auto-resume re-runs only the item
+# check (design D3), so the draw restarts at a fresh timer despite Bob being offline.
+[[steps]]
+action = "combat"
+client = "Host"
+active = true
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+[[steps]]
+action = "disconnect"
+client = "Bob"
+
+[[steps]]
+action = "combat"
+client = "Host"
+active = false
+
+[[steps]]
+action = "advance"
+seconds = 2.0
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertshown HoardmarkVoteCard"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "auto-resume-offline"
 frame = "HoardmarkVoteCard"
 zoom = 2
 annotate = true

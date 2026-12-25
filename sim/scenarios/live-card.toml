@@ -1,0 +1,754 @@
+# Live vote card states beyond vote-flow: long name with a Master Looter note, tooltip
+# above a lowered card, roster loading, late joiner, grip resize and collapse, the full
+# PadNav footer order, and drag persistence across a reload with the uncommon icon.
+#   wow-ui-sim run sim/scenarios/live-card.toml --addon sim/SimShim --out <dir> --fail-on-error
+# Draws that must end before the next Validate seal at timer expiry (advance 65 s);
+# the duplicate-Host roster defect reported to the lead makes some unanimous seals stall.
+format_version = 1
+seed = 20261121
+start_epoch = 1794918600
+resolution = [1920, 1080]
+
+[group]
+kind = "raid"
+leader = "Host"
+loot_method = "master"
+master_looter = "Host"
+
+[[clients]]
+name = "Host"
+class = "WARRIOR"
+kind = "user"
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
+spec = "Arms"
+second_spec = "Fury"
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients.items]]
+id = 19021
+name = "Scaled Leather Tunic of Power of the Whale"
+quality = "epic"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "Chest"]
+
+[[clients.items]]
+id = 12361
+name = "Citrine"
+quality = "uncommon"
+icon = "Interface\\Icons\\INV_Misc_Gem_Opal_01"
+tooltip = ["Gem"]
+
+[[clients]]
+name = "Bob"
+class = "MAGE"
+kind = "user"
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
+spec = "Fire"
+professions = [{ name = "Tailoring", skill = 300 }]
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients.items]]
+id = 19021
+name = "Scaled Leather Tunic of Power of the Whale"
+quality = "epic"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "Chest"]
+
+[[clients.items]]
+id = 12361
+name = "Citrine"
+quality = "uncommon"
+icon = "Interface\\Icons\\INV_Misc_Gem_Opal_01"
+tooltip = ["Gem"]
+
+[[clients]]
+name = "Cat"
+class = "PRIEST"
+kind = "user"
+controller = true
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
+spec = "Holy"
+second_spec = "Discipline"
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients.items]]
+id = 19021
+name = "Scaled Leather Tunic of Power of the Whale"
+quality = "epic"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "Chest"]
+
+[[clients.items]]
+id = 12361
+name = "Citrine"
+quality = "uncommon"
+icon = "Interface\\Icons\\INV_Misc_Gem_Opal_01"
+tooltip = ["Gem"]
+
+# --- Draw A: long epic name with a Master Looter note; drag the card to the lower half.
+[[steps]]
+action = "advance"
+seconds = 3.0
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.create"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19021"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "type"
+client = "Host"
+path = "HoardmarkTool.create.tags.note"
+text = "MMMMWWWWMMMMWWWWMMMMWWWWMMMMWWWWMMMMWWWWMM"
+
+[[steps]]
+action = "advance"
+seconds = 12.0
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.validate"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+# Maximum-length (42-char) wide-glyph note: the status line must ellipsise inside
+# the name box, never paint the full quoted note across it.
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simasserttextnot HoardmarkVoteCard.content.status \"MMMMWWWWMMMMWWWWMMMMWWWWMMMMWWWWMMMMWWWWMM\""
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "live-card-epic-quality-2x"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "live-card-name-header-2x"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "live-card-name-box-overflow"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = false
+backdrops = ["black", "white"]
+
+[[steps]]
+action = "drag"
+client = "Bob"
+path = "HoardmarkVoteCard"
+dx = 0.0
+dy = -300.0
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "hover"
+client = "Bob"
+path = "HoardmarkVoteCard.content.need"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "tier-tooltip-above-card-lower-half"
+annotate = false
+backdrops = ["black", "white"]
+
+[[steps]]
+action = "hover"
+client = "Bob"
+path = "HoardmarkVoteCard.content.greed"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "greed-open-points-roll"
+annotate = false
+
+[[steps]]
+action = "click"
+client = "Bob"
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "click"
+client = "Cat"
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "advance"
+seconds = 65.0
+
+# --- Draw B: Cat is out of the group; roster loading probes, late joiner, grip, collapse.
+[[steps]]
+action = "leave_group"
+client = "Cat"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.create"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019"
+
+[[steps]]
+action = "advance"
+seconds = 12.0
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.validate"
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "probe-roster-immediate"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "advance"
+seconds = 0.1
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "probe-roster-after"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "join_group"
+client = "Cat"
+
+[[steps]]
+action = "advance"
+seconds = 2.0
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+[[steps]]
+action = "snapshot"
+client = "Cat"
+name = "probe-cat-join"
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Cat"
+name = "live-card-roster-loading-state"
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "live-card-late-joiner-no-row"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "drag"
+client = "Bob"
+path = "HoardmarkVoteCard.content.grip"
+dx = 0.0
+dy = -80.0
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "live-card-grip-resizes-rows"
+annotate = false
+
+[[steps]]
+action = "click"
+client = "Bob"
+path = "HoardmarkVoteCard.content.votersToggle"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "probe-collapsed"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "live-card-collapsed-2x"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "click"
+client = "Bob"
+path = "HoardmarkVoteCard.content.votersToggle"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "click"
+client = "Bob"
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "advance"
+seconds = 65.0
+
+# --- Draw C: controller walk of the whole footer order (probes pin the steps).
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.create"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019"
+
+[[steps]]
+action = "advance"
+seconds = 12.0
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.validate"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "drag"
+client = "Cat"
+path = "HoardmarkVoteCard"
+dx = -450.0
+dy = 0.0
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "click"
+client = "Cat"
+path = "HoardmarkVoteCard"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "pad"
+client = "Cat"
+button = "PADDDOWN"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "slash"
+client = "Cat"
+text = "/simassertfocused HoardmarkVoteCard.content.rowsSlider.holder"
+
+[[steps]]
+action = "snapshot"
+client = "Cat"
+name = "probe-pad-1"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "pad"
+client = "Cat"
+button = "PADDLEFT"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "slash"
+client = "Cat"
+text = "/simassertfocused HoardmarkVoteCard.content.voters.row3"
+
+[[steps]]
+action = "snapshot"
+client = "Cat"
+name = "live-card-row-tooltip-controller"
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Cat"
+name = "probe-pad-2"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "snapshot"
+client = "Cat"
+name = "padnav-card-all-controls"
+annotate = false
+
+[[steps]]
+action = "pad"
+client = "Cat"
+button = "PADDLEFT"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Cat"
+name = "probe-pad-3"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "slash"
+client = "Cat"
+text = "/simassertfocused HoardmarkVoteCard.content.votersToggle"
+
+[[steps]]
+action = "snapshot"
+client = "Cat"
+name = "live-card-padnav-order"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "pad"
+client = "Cat"
+button = "PADDDOWN"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Cat"
+name = "probe-pad-4"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "pad"
+client = "Cat"
+button = "PADDUP"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Cat"
+name = "probe-pad-5"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "pad"
+client = "Cat"
+button = "PADDUP"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Cat"
+name = "probe-pad-6"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "pad"
+client = "Cat"
+button = "PADDDOWN"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Cat"
+name = "probe-pad-7"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "pad"
+client = "Cat"
+button = "PADDRIGHT"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Cat"
+name = "probe-pad-8"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+
+# Drag Bob's card lower again while the draw is still open (after the sealing clicks
+# the card dismisses before it can be captured), then seal this draw at the timer.
+[[steps]]
+action = "drag"
+client = "Bob"
+path = "HoardmarkVoteCard"
+dx = 0.0
+dy = -120.0
+
+# In-session dragged anchor, clamped on screen. Reload restore is proven headlessly
+# (test_votecard_shell saved-anchor check) because wow-ui-sim does not keep
+# SavedVariables across reload, so a post-reload capture cannot show it here.
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "live-card-drag-persists-clamped"
+annotate = false
+
+[[steps]]
+action = "click"
+client = "Cat"
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "click"
+client = "Bob"
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "advance"
+seconds = 65.0
+
+# --- Draw D: Bob reloads; the Citrine card reopens at the saved anchor.
+[[steps]]
+action = "reload"
+client = "Bob"
+
+[[steps]]
+action = "advance"
+seconds = 6.0
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.create"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 12361"
+
+[[steps]]
+action = "advance"
+seconds = 25.0
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.validate"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "live-card-icon-border-2x"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "probe-reload-anchor"
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "live-card-icon-inside-border"
+frame = "HoardmarkVoteCard.content.iconHit"
+zoom = 4
+annotate = false
+backdrops = ["white"]
+
+[[steps]]
+action = "hover"
+client = "Bob"
+path = "HoardmarkVoteCard.content.iconHit"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simassertalpha HoardmarkVoteCard.iconRim 0.85"
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "live-card-icon-hover-rim"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "hover"
+client = "Bob"
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simassertalpha HoardmarkVoteCard.iconRim 0"
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "probe-icon-rim-cleared"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = false
+
+[lint]
+allow_file = "lint-allow.toml"

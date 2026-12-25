@@ -1,43 +1,40 @@
--- protocol.lua -- HDM1 wire: pipe-delimited escaped ASCII under the 255-byte cap.
+-- protocol.lua -- HDM2 wire (design D7; FACTS/ILVL/PROFILE traffic removed in task 3.1): pipe-delimited escaped ASCII under the 255-byte cap.
 -- Single kinds fit one message by construction; every large kind is serialized to one byte
 -- string and then sliced, so no single field can exceed the ceiling.
 
 local ns = _G.Hoardmark
 
--- Fit one message: HDM1|KIND|f1|f2...
+-- Fit one message: HDM2|KIND|f1|f2...
 local SINGLE = {
 	HELLO = true,
-	FACTS = true,
 	DECLARE = true,
 	ACK = true,
+	VOTE = true,
+	HISTREQ = true,
+	HISTVOID = true,
 	REQSTATE = true,
-	REQFACTS = true,
 	REQLOGS = true,
 	COMBAT_ENTER = true,
 	COMBAT_EXIT = true,
-	ILVL = true,
 	VER = true,
-	REQILVL = true,
 	REQVER = true,
-	PROFILE = true,
-	REQPROFILE = true,
 }
--- Always chunked: HDM1|KIND|<nonce>|<i>/<n>|<slice of the joined fields>
+-- Always chunked: HDM2|KIND|<nonce>|<i>/<n>|<slice of the joined fields>
 local CHUNKED = {
 	START = true,
+	ROSTER = true,
+	HISTPAGE = true,
 	STATE = true,
 	CLOSE = true,
 	VALIDATE = true,
 	DISMISS = true,
 	CANCEL = true,
-	REROLL = true,
 	ADJUST = true,
 	OP = true,
 	LOGENTRY = true,
 	STATEFULL = true,
 	QUEUESTATE = true,
 	LOGSYNC = true,
-	COMBAT_RESUME = true,
 }
 ns.WIRE_KINDS = { single = SINGLE, chunked = CHUNKED }
 
@@ -233,6 +230,9 @@ function ns.assemble(sender, message)
 			end
 		end
 	end
+	for _, observe in ipairs(ns.chunkObservers or {}) do
+		observe(message.kind, sender, message)
+	end
 	if entry.size > MAX_BODY then
 		pending[key] = nil
 		pendingCount[sender] = math.max(0, (pendingCount[sender] or 1) - 1)
@@ -276,12 +276,12 @@ ns.on("GROUP_ROSTER_UPDATE", ns.pruneAssembly)
 ns.on("PLAYER_ENTERING_WORLD", ns.resetAssembly)
 
 -- Kinds a recovering client accepts from any member when the reply carries its nonce.
-local RECOVERY = { STATE = true, STATEFULL = true, QUEUESTATE = true, LOGSYNC = true }
+local RECOVERY = { STATE = true, STATEFULL = true, QUEUESTATE = true, LOGSYNC = true, HISTPAGE = true }
 -- Requests and hints any group member may send.
 local OPEN = {
 	HELLO = true,
-	FACTS = true,
 	DECLARE = true,
+	HISTREQ = true,
 	REQSTATE = true,
 	REQLOGS = true,
 	COMBAT_ENTER = true,
@@ -289,10 +289,71 @@ local OPEN = {
 }
 -- Member-origin presence traffic: accepted from any group member (membership is
 -- authenticated upstream in onAddonMessage). Pull requests and ACK stay host-only.
-local MEMBER = { ILVL = true, VER = true, PROFILE = true }
+local MEMBER = { VER = true }
 
 ns.solicited = {}
 ns.msgHandlers = {}
+-- Observers called with (kind, sender, chunk message) for every assembled chunk,
+-- part 1 included, before the message completes. History pages use this to cancel
+-- a pending duplicate send the moment another holder's first chunk leaves.
+ns.chunkObservers = {}
+
+-- History wire helpers (design D6/D7; the record codec itself is history.lua, task 5.1):
+-- HISTREQ fields are { nonce, gen, roll1..roll5 }; HISTVOID fields are { gen, roll };
+-- HISTPAGE fields are { nonce, gen, <one record's fields> }. The readers never raise.
+function ns.histReqFields(nonce, gen, rolls)
+	local fields = { nonce or "", gen or 0 }
+	for _, roll in ipairs(rolls or {}) do
+		fields[#fields + 1] = roll
+	end
+	return fields
+end
+
+function ns.readHistReq(fields)
+	if type(fields) ~= "table" or type(fields[1]) ~= "string" or fields[1] == "" then
+		return nil
+	end
+	local gen = tonumber(fields[2])
+	if not gen or gen < 0 or gen ~= math.floor(gen) or #fields < 3 or #fields > 7 then
+		return nil
+	end
+	local rolls = {}
+	for index = 3, #fields do
+		local roll = tonumber(fields[index])
+		if not roll or roll < 1 or roll ~= math.floor(roll) then
+			return nil
+		end
+		rolls[#rolls + 1] = roll
+	end
+	return { nonce = fields[1], gen = gen, rolls = rolls }
+end
+
+function ns.histVoidFields(gen, roll)
+	return { gen or 0, roll or 0 }
+end
+
+function ns.readHistVoid(fields)
+	if type(fields) ~= "table" then
+		return nil
+	end
+	local gen, roll = tonumber(fields[1]), tonumber(fields[2])
+	if not gen or not roll or gen < 0 or roll < 1 or gen ~= math.floor(gen) or roll ~= math.floor(roll) then
+		return nil
+	end
+	return { gen = gen, roll = roll }
+end
+
+-- HISTPAGE header fields (nonce, gen); the remaining fields are the record's.
+function ns.readHistPageHeader(fields)
+	if type(fields) ~= "table" or type(fields[1]) ~= "string" or fields[1] == "" then
+		return nil
+	end
+	local gen = tonumber(fields[2])
+	if not gen or gen < 0 or gen ~= math.floor(gen) then
+		return nil
+	end
+	return { nonce = fields[1], gen = gen }
+end
 
 local function deliver(kind, sender, fields)
 	local handler = ns.msgHandlers[kind]

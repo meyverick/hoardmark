@@ -17,6 +17,19 @@ local function client(host, db)
 	S.setGroup({ "Alice" })
 	S.lootMethod = host and { 2, 0, nil } or { 2, 1, nil }
 	S.login()
+	-- Gate-ready fixtures: Alice's version plus library facts/canuse for both.
+	for _, name in ipairs({ "Me", "Alice" }) do
+		S.setFacts(name, {
+			class = name == "Me" and "WARRIOR" or "MAGE",
+			level = 60,
+			spec = { active = false, second = false },
+			professions = {},
+		})
+		S.facts[name .. "-Realm"] = S.facts[name]
+		S.setFactAnswer(name, "canuse", 19019, true)
+		S.factAnswers[name .. "-Realm"] = S.factAnswers[name]
+	end
+	ns.onAddonMessage("Hoardmark", assert(ns.encode("VER", { "0.1.0" })), "PARTY", "Alice-Realm")
 	return ns
 end
 
@@ -73,7 +86,7 @@ check(
 	"FlareUI Left-Nav RingIcon rail built cleanly",
 	window.nav ~= nil and window.rail.create ~= nil and window.rail.standings ~= nil and window.rail.settings ~= nil
 )
-check("host sees five tabs", #tool.visibleTabs() == 5)
+check("host sees six tabs", #tool.visibleTabs() == 6)
 tool.open("create")
 check(
 	"open selects the requested tab",
@@ -82,31 +95,45 @@ check(
 tool.select("standings")
 check("select switches to standings", tool.active == "standings" and window.pages.standings:IsShown())
 tool.select("create")
+-- check: creation_header_names_timer
 check(
 	"creation_header_names_timer: creation header names the timer",
 	window.header.text == "Vote Creation - 60s roll timer"
 )
 tool.select("standings")
-check("other headers", window.header.text == "IP Standings")
+check("other headers", window.header.text == "Standings")
 
--- Typing guard: EditBox focus blocks cycling.
-local box = {
-	GetObjectType = function()
-		return "EditBox"
-	end,
-}
-check("typing_suspends_controller_capture: typing blocks cycling", tool.shouldCycle(box) == false)
-check("no focus allows cycling", tool.shouldCycle(nil) == true and tool.shouldCycle({
-	GetObjectType = function()
-		return "Frame"
-	end,
-}) == true)
+-- Typing guard: a focused declared EditBox suspends the real PadNav pause gate
+-- (UIStyle.keyboardTask), so cycle/activate presses do nothing until blur.
+-- check: typing_suspends_controller_capture
+do
+	local fm = ns.toolfocus.fm
+	local box = ns.standingsConfirm.reason
+	fm:SetListening(true)
+	local before = fm:Current()
+	box:SetFocus()
+	check(
+		"typing_suspends_controller_capture: declared EditBox focus pauses PadNav cycle and activate",
+		ns.UIStyle.keyboardTask == box
+			and fm:Press("PADDDOWN") == false
+			and fm:Current() == before
+			and fm:Press("PAD1") == false
+	)
+	box:ClearFocus()
+	check(
+		"typing_suspends_controller_capture: blur resumes PadNav",
+		ns.UIStyle.keyboardTask == nil and fm:Press("PAD1") == true
+	)
+	fm:SetListening(false)
+	check("typing_suspends_controller_capture: dead shouldCycle helper is gone", tool.shouldCycle == nil)
+end
 
 tool.select("create")
 check(
 	"cycle forward",
 	tool.cycle(1) == "config"
 		and tool.cycle(1) == "standings"
+		and tool.cycle(1) == "history"
 		and tool.cycle(1) == "logs"
 		and tool.cycle(1) == "settings"
 		and tool.cycle(1) == "create"
@@ -136,6 +163,7 @@ check("pending confirmation armed", ns.standingsConfirm.pending ~= nil)
 ns.recoveryPrompt.show()
 S.lootMethod = { 2, 1, nil }
 ns.tool.onRoleChange()
+-- check: role_loss_exits_privileged_subpages
 check(
 	"role_loss_exits_privileged_subpages: role loss closes recovery prompt, cancels pending confirm, and hides right inspector pane",
 	not ns.recoveryPrompt.window:IsShown()
@@ -144,25 +172,22 @@ check(
 		and ns.standingsView.page.leftPane:IsShown()
 		and not ns.standingsView.page.rightPane:IsShown()
 )
-check("non-host sees three tabs", #tool.visibleTabs() == 3)
+check("non-host sees four tabs", #tool.visibleTabs() == 4)
 tool.select("create")
 check("privileged tabs redirect to standings", tool.active == "standings")
 S.lootMethod = { 2, 0, nil }
 
 -- Inspector Raider Profile: full details for the selected raider, hidden while
--- inline IP confirmation is active and restored on cancel; no-data wording
+-- inline Need confirmation is active and restored on cancel; no-data wording
 -- matches the row states.
-ns.profile = {
-	entries = {
-		["Alice-Realm"] = {
-			specName = "Protection",
-			secondSpec = "Fury",
-			professions = { Blacksmithing = 300, Engineering = 285 },
-			source = "profile",
-		},
-	},
-}
-ns.ilvl.entries["Alice-Realm"] = { cur = 64.25, max = 66.10 }
+S.setFacts("Alice", {
+	class = "WARRIOR",
+	level = 60,
+	spec = { active = "Protection", second = "Fury" },
+	professions = { { name = "Blacksmithing", rank = 300 }, { name = "Engineering", rank = 285 } },
+	ilvl = 64.25,
+})
+S.facts["Alice-Realm"] = S.facts["Alice"]
 ns.standingsView.select("Alice-Realm")
 do
 	local insp = ns.standingsInspector
@@ -172,10 +197,7 @@ do
 		insp.profileSpec.text == "Spec: Protection (Dual: Fury)"
 			and insp.profileProfs.text == "Professions: Blacksmithing 300, Engineering 285"
 	)
-	check(
-		"inspector Raider Profile shows iLvl",
-		(insp.profileIlvl.text or ""):find("iLvl 64.25 / 66.10", 1, true) ~= nil
-	)
+	check("inspector Raider Profile shows iLvl", (insp.profileIlvl.text or ""):find("iLvl 64.25", 1, true) ~= nil)
 	local _, hrel, _, _, hy = insp.profileHeader:GetPoint(1)
 	local _, irel, _, _, iy = insp.profileIlvl:GetPoint(1)
 	check(
@@ -206,7 +228,7 @@ do
 			and insp.profileSpec.text == "Spec: Protection (Dual: Fury)"
 	)
 	insp.sync({
-		focused = { name = "Ghost-Realm", ip = 0, tickets = 100, ilvlState = "noaddon", outdated = false },
+		focused = { name = "Ghost-Realm", need = 0, ilvlState = "noaddon", outdated = false },
 		host = true,
 		canEdit = false,
 	})
@@ -220,12 +242,13 @@ end
 -- Non-hosts land on standings and cannot open host modals/sub-pages.
 local peer = client(false)
 peer.tool.open()
+-- check: non_host_lands_on_standings
 check("non_host_lands_on_standings: non-host lands on standings", peer.tool.active == "standings")
 check(
 	"inspector confirmation refused for non-host",
-	select(2, peer.standingsInspector.arm({ kind = "session" })) == "only the Master Looter can change standings"
+	select(2, peer.standingsInspector.arm({ kind = "reset" })) == "only the Master Looter can change standings"
 )
-check("import window refused", peer.iowindow.open("import") == false)
+check("no transfer sub-page exists", peer.iowindow == nil)
 
 -- Settings tab: HUD scale, TV safe margin, attribution, and reset persist (palette retired).
 local db = { settings = { palette = "night" } }
@@ -262,7 +285,7 @@ do
 	_G.UIErrorsFrame = oldErr
 	check("settings.view.refresh in combat never spams UIErrorsFrame", errs == 0)
 end
--- PAD2 backs out of inline confirm and envelope sub-page before hiding HoardmarkTool.
+-- PAD2 backs out of an inline confirm before hiding HoardmarkTool.
 do
 	ns.tool.open("standings")
 	ns.standingsInspector.arm({ kind = "adjust", target = "Alice-Realm", delta = 1 })
@@ -271,13 +294,6 @@ do
 	check(
 		"PAD2 cancels inline confirm without hiding tool window",
 		ns.standingsConfirm.pending == nil and ns.tool.window:IsShown()
-	)
-	ns.iowindow.open("export")
-	check("envelope open before PAD2", ns.tool.active == "envelope" and ns.tool.window:IsShown())
-	ns.tool.window.padNav:Press("PAD2")
-	check(
-		"PAD2 closes envelope sub-page back to standings without hiding tool window",
-		ns.tool.active == "standings" and ns.tool.window:IsShown()
 	)
 	ns.tool.window.padNav:Press("PAD2")
 	check("PAD2 hides tool window when no sub-page or confirm is active", not ns.tool.window:IsShown())
@@ -305,18 +321,6 @@ do
 	end
 	check("standings-apply-cancel-geometry: Cancel sits one gap left of Apply", gap == -6)
 	confirm.cancel()
-	ns.iowindow.open("export")
-	local apply = ns.iowindow.window.apply
-	check("lone-primary-geometry: lone Import plate keeps the shared height", apply:GetHeight() == 22)
-	local agap
-	for i = 1, apply:GetNumPoints() do
-		local pt, rel, _, x = apply:GetPoint(i)
-		if pt == "RIGHT" and rel == ns.iowindow.window.close then
-			agap = x
-		end
-	end
-	check("lone-primary-geometry: Import anchors beside the close plate with one gap", agap == -6)
-	ns.tool.closeSubpage(false)
 end
 
 -- padnav-reaches-all-actions (headless collect): Config search/list/Save/Forget and the

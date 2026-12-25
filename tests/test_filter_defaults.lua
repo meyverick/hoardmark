@@ -11,25 +11,27 @@ local ns = S.fullLoad()
 local defaults, filter, templates, db = ns.filterDefaults, ns.filter, ns.templates, ns.filterdb
 
 -- Fixture rows through the generated files' own entry point, on ids no shipped row uses.
-db.feed("reagents", { "900001:1;900004:65;" })
-db.feed("recipes", { "900002:3100:250:2;" })
+db.feed("reagents", { "900001:1;900004:65;900020:513;" })
+db.feed("recipes", { "900002:3100:250:2;900021:330:75:512;" })
+db.feed("itemclasses", { "900030:208;900031:64;900032:3;" })
 
 -- Nothing matches: an empty filter, which means usable by everyone.
 check("an unknown item has an empty filter", filter.isEmpty(defaults.build(900099, { classId = 0, subclassId = 0 })))
 check("no facts and no data is empty", filter.isEmpty(defaults.build(900099)))
 
--- Gear: plate names the classes that can wear it; cloth and jewelry name none.
+-- Gear: plate names the classes that can wear it; cloth and jewelry name none, and no
+-- generated default carries the legacy wear rule (usable-now is a tier rule now).
 local plate = defaults.build(900099, { classId = 4, subclassId = 4 })
 check("plate is Warrior and Paladin", table.concat(plate.specs, ",") == "Paladin:All,Warrior:All")
 check(
-	"cloth and a ring carry only the wear rule",
+	"cloth and a ring have no class rule and no collect rule",
 	(function()
 		local cloth = defaults.build(900099, { classId = 4, subclassId = 1 })
 		local ring = defaults.build(900099, { classId = 4, subclassId = 0 })
-		return #cloth.specs == 0 and cloth.collect == "wear" and #ring.specs == 0 and ring.collect == "wear"
+		return #cloth.specs == 0 and cloth.collect == nil and #ring.specs == 0 and ring.collect == nil
 	end)()
 )
-check("plate also carries the wear rule", plate.collect == "wear")
+check("generated defaults never carry the wear rule", plate.collect == nil)
 check(
 	"a non-gear class ignores the gear table",
 	filter.isEmpty(defaults.build(900099, { classId = 15, subclassId = 4 }))
@@ -49,6 +51,17 @@ check(
 	recipe.professions[1] == "Blacksmithing" and recipe.recipe.spell == 3100 and recipe.recipe.skill == 250
 )
 check("recipeFor reports the record", defaults.recipeFor(900002).skill == 250 and defaults.recipeFor(900001) == nil)
+check(
+	"reagent_default_primary_only: Cooking bit on a reagent names Alchemy only",
+	table.concat(defaults.build(900020, { classId = 7 }).professions, ",") == "Alchemy"
+)
+local cookingRecipe = defaults.build(900021, { classId = 9 })
+check(
+	"cooking_recipe_default_includes_cooking: Cooking with its learn skill",
+	cookingRecipe.professions[1] == "Cooking"
+		and cookingRecipe.recipe.skill == 75
+		and cookingRecipe.recipe.profession == "Cooking"
+)
 
 -- Collectibles: classified by the host client's own data, whatever the host owns.
 _G.C_MountJournal = {
@@ -80,6 +93,72 @@ end
 check("an erroring probe is not a classification", defaults.build(900010).collect == nil)
 _G.C_MountJournal, _G.C_ToyBox, _G.C_Heirloom = nil, nil, nil
 check("absent APIs classify nothing", defaults.build(900010).collect == nil)
+
+-- Item class restrictions: intersected with the type list, empty falls back to the item list.
+local restrictedCloth = defaults.build(900030, { classId = 4, subclassId = 1 })
+-- check: item_class_restriction_narrows_default
+check(
+	"item_class_restriction_narrows_default: cloth restricted to Priest, Mage, Warlock",
+	table.concat(restrictedCloth.specs, ",") == "Mage:All,Priest:All,Warlock:All"
+)
+local emptyHit = defaults.build(900031, { classId = 4, subclassId = 4 })
+-- check: empty_intersection_uses_item_classes
+check(
+	"empty_intersection_uses_item_classes: plate type vs Mage-only item keeps Mage",
+	table.concat(emptyHit.specs, ",") == "Mage:All"
+)
+local narrowedPlate = defaults.build(900032, { classId = 4, subclassId = 4 })
+check(
+	"item_class_restriction_narrows_default: plate restricted to Warrior, Paladin",
+	table.concat(narrowedPlate.specs, ",") == "Paladin:All,Warrior:All"
+)
+local function noSpecKeys(f)
+	for _, key in ipairs(f.specs) do
+		if not key:find(":All$") then
+			return false
+		end
+	end
+	return true
+end
+-- check: generated_default_lists_no_specs
+check(
+	"generated_default_lists_no_specs: every build holds Class:All or nothing",
+	noSpecKeys(defaults.build(900099, { classId = 4, subclassId = 4 }))
+		and noSpecKeys(restrictedCloth)
+		and noSpecKeys(defaults.build(900002, { classId = 9, subclassId = 4 }))
+		and noSpecKeys(cookingRecipe)
+)
+
+-- Curated layer sits between saved override and generated default, each used whole.
+ns.CURATED_FILTERS[900040] = { specs = { "Warrior:Arms" }, professions = { "Mining" }, note = "curated note" }
+local curatedHit, curatedSource = defaults.resolve(900040, { classId = 4, subclassId = 4 })
+-- check: curated_wins_over_generated
+check(
+	"curated_wins_over_generated: curated entry used whole",
+	curatedSource == "curated" and curatedHit.specs[1] == "Warrior:Arms" and curatedHit.professions[1] == "Mining"
+)
+assert(templates.save(900040, { specs = { "Mage:All" }, professions = {} }))
+local savedHit, savedSource = defaults.resolve(900040, { classId = 4, subclassId = 4 })
+-- check: saved_filter_wins_over_curated
+check(
+	"saved_filter_wins_over_curated: saved override used whole",
+	savedSource == "override" and savedHit.specs[1] == "Mage:All" and #savedHit.professions == 0
+)
+templates.forget(900040)
+local generatedHit, generatedSource = defaults.resolve(900099, { classId = 4, subclassId = 4 })
+-- check: generated_applies_without_saved_or_curated
+check(
+	"generated_applies_without_saved_or_curated",
+	generatedSource == "default" and generatedHit.specs[1] == "Paladin:All"
+)
+local firstStage = defaults.resolve(900040, { classId = 4, subclassId = 4 })
+local secondStage = defaults.resolve(900040, { classId = 4, subclassId = 4 })
+-- check: late_peer_same_staged_filter
+check(
+	"late_peer_same_staged_filter: resolving twice yields the same frozen filter",
+	filter.equal(firstStage, secondStage) and firstStage.specs[1] == "Warrior:Arms"
+)
+ns.CURATED_FILTERS[900040] = nil
 
 -- Overrides win whole and never touch the shipped data.
 local r0, c0, g0 = db.counts()

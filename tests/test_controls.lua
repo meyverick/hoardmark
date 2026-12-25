@@ -664,21 +664,71 @@ local tf = U.CreateTextField(win.content, 160, {
 		tfChanged = text
 	end,
 }) -- keyboard-task: test field
+-- check: text_field_ground_colour
+-- The field ground is the palette ground (#0D0A08) at 0.90, not pure black.
+do
+	local ground = { U.Color("ground", 0.90) }
+	assert(
+		tf.bgc ~= nil
+			and tf.bgc[1] == ground[1]
+			and tf.bgc[2] == ground[2]
+			and tf.bgc[3] == ground[3]
+			and tf.bgc[4] == 0.90,
+		"TextField ground is palette ground at 0.90"
+	)
+end
 combat = true
 tf:SetFocus()
 assert(not tf:HasFocus(), "TextField refuses focus during combat")
 combat = false
 tf:SetFocus()
 assert(U.keyboardTask == tf, "TextField sets keyboardTask")
+-- check: text_field_focus_border
+-- Focus turns the field border goldHighlight; focus lost returns it to bronze3.
+do
+	local gold = { U.Color("goldHighlight") }
+	local bronze = { U.Color("bronze3") }
+	assert(
+		tf.bdc ~= nil and tf.bdc[1] == gold[1] and tf.bdc[2] == gold[2] and tf.bdc[3] == gold[3],
+		"TextField border is goldHighlight on focus"
+	)
+	tf:ClearFocus()
+	assert(
+		tf.bdc ~= nil and tf.bdc[1] == bronze[1] and tf.bdc[2] == bronze[2] and tf.bdc[3] == bronze[3],
+		"TextField border returns to bronze3 on focus lost"
+	)
+	tf:SetFocus()
+	assert(U.keyboardTask == tf, "TextField refocused after border check")
+end
 tf:SetText("hello")
 assert(tfChanged == "hello", "TextField invokes onChange")
 tf.OnGamePadButtonDown(tf, "PAD2")
 assert(not tf:HasFocus() and U.keyboardTask == nil, "PAD2 dismisses TextField focus")
 
+-- Combat start blurs a field that was focused before combat (text field and search box).
+tf:SetFocus()
+assert(tf:HasFocus() and U.keyboardTask == tf, "TextField focused before combat")
+combat = true
+fireEvent("PLAYER_REGEN_DISABLED")
+assert(not tf:HasFocus() and U.keyboardTask == nil, "combat blurs focused TextField")
+combat = false
+sb:SetFocus()
+assert(sb:HasFocus() and U.keyboardTask == sb, "SearchBox focused before combat")
+combat = true
+fireEvent("PLAYER_REGEN_DISABLED")
+assert(not sb:HasFocus() and U.keyboardTask == nil, "combat blurs focused SearchBox")
+combat = false
+
 local priBtn = U.CreateButton(win.content, "Go", 80, function() end, { primary = true })
 assert(priBtn.primaryEdge and priBtn.primaryEdge:IsShown(), "primary button shows gold edge while enabled")
 priBtn:SetEnabled(false)
 assert(not priBtn.primaryEdge:IsShown(), "primary button hides gold edge when disabled")
+local priW, priH = priBtn:GetWidth(), priBtn:GetHeight()
+priBtn:SetEnabled(true)
+assert(
+	priBtn:GetWidth() == priW and priBtn:GetHeight() == priH,
+	"primary button size stable across disabled/enabled states"
+)
 
 local bareWin = U.CreateWindow("TestBareWin", 940, 540, "Bare", { w = 780, h = 520 }, nil, {
 	columns = true,

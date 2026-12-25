@@ -1,0 +1,428 @@
+# Standings Counters: Reset counters confirmation with backup-first semantics, empty
+# reason refused, restore confirmation, combat/peer refusals without mutation, and the
+# cleared-then-restored History.
+#   wow-ui-sim run sim/scenarios/reset-restore.toml --addon sim/SimShim --out <dir> --fail-on-error
+format_version = 1
+seed = 20261123
+start_epoch = 1794918600
+resolution = [1920, 1080]
+
+[group]
+kind = "raid"
+leader = "Host"
+loot_method = "master"
+master_looter = "Host"
+
+[[clients]]
+name = "Host"
+class = "WARRIOR"
+kind = "user"
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
+spec = "Arms"
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients]]
+name = "Bob"
+class = "MAGE"
+kind = "user"
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
+spec = "Fire"
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients]]
+name = "Cat"
+class = "PRIEST"
+kind = "user"
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
+spec = "Holy"
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+# One sealed roll so History has a record and Bob's counter is 1 before seeding.
+[[steps]]
+action = "advance"
+seconds = 3.0
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.create"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019"
+
+[[steps]]
+action = "advance"
+seconds = 12.0
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.validate"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "click"
+client = "Bob"
+path = "HoardmarkVoteCard.content.need"
+
+[[steps]]
+action = "click"
+client = "Cat"
+path = "HoardmarkVoteCard.content.roll"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkVoteCard.content.pass"
+
+[[steps]]
+action = "advance"
+seconds = 65.0
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkHandoff.list.row1.doneBtn"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simseedneed Bob 5"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simseedneed Cat 3"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+# Standings Counters with no backup yet: Restore disabled, Reset armed inline.
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.standings"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertdisabled HoardmarkTool.standings.inspector.restoreBtn"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "restore-disabled-no-backup"
+frame = "HoardmarkTool.standings.inspector"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.standings.inspector.resetBtn"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "reset-counters-confirm"
+frame = "HoardmarkTool.standings.inspector"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertdisabled HoardmarkTool.standings.inspector.confirm"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "reset-empty-reason-refused"
+frame = "HoardmarkTool.standings.inspector"
+zoom = 2
+annotate = false
+
+# Cancel changes nothing: counters still read Bob 6 (1 win + seed 5), Cat 3.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.standings.inspector.cancel"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "reset-cancelled-unchanged"
+frame = "HoardmarkTool.standings.inspector"
+zoom = 2
+annotate = false
+
+# A peer without host controls sees no Counters section at all.
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/hoardmark"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simassertdisabled HoardmarkTool.standings.inspector.resetBtn"
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "peer-no-counters"
+frame = "HoardmarkTool.standings"
+zoom = 2
+annotate = false
+
+# Reset for real: reason typed, backup saved first, counters zeroed, History cleared.
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.standings.inspector.resetBtn"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "type"
+client = "Host"
+path = "HoardmarkTool.standings.inspector.reason"
+text = "fresh start"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertenabled HoardmarkTool.standings.inspector.confirm"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.standings.inspector.confirm"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.history"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simasserttext HoardmarkTool.history.empty No rolls yet."
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "history-cleared-on-reset"
+frame = "HoardmarkTool.history"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.standings"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "counters-zeroed"
+frame = "HoardmarkTool.standings.inspector"
+zoom = 2
+annotate = false
+
+# Restore: confirmation states current data is backed up first; cancel keeps zeroes,
+# confirm brings Bob 6 / Cat 3 and the roll record back.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.standings.inspector.restoreBtn"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "restore-confirm-backup-first"
+frame = "HoardmarkTool.standings.inspector"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.standings.inspector.cancel"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.standings.inspector.restoreBtn"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.standings.inspector.confirm"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "counters-restored"
+frame = "HoardmarkTool.standings.inspector"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.history"
+
+[[steps]]
+action = "advance"
+seconds = 15.0
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "history-restored"
+frame = "HoardmarkTool.history"
+zoom = 2
+annotate = false
+
+# Refusal surfaces without mutating: in combat both controls refuse in the lock line.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.standings"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "combat"
+client = "Host"
+active = true
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.standings.list.row1"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "reset-restore-refusals-no-mutation"
+frame = "HoardmarkTool.standings.inspector"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "combat"
+client = "Host"
+active = false
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+
+[lint]
+allow_file = "lint-allow.toml"

@@ -21,7 +21,7 @@ name = "Host"
 class = "WARRIOR"
 kind = "user"
 controller = true
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
 bags = [19019]
 
 [[clients.items]]
@@ -36,7 +36,7 @@ tooltip = ["Binds when picked up", "One-Hand Sword"]
 name = "Bob"
 class = "MAGE"
 kind = "user"
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
 
 [[clients.items]]
 id = 19019
@@ -59,6 +59,14 @@ text = "/simloot 19019"
 action = "advance"
 seconds = 1.0
 
+
+[[steps]]
+action = "advance"
+seconds = 2.0
+
+[[steps]]
+action = "advance"
+seconds = 9.0
 [[steps]]
 action = "click"
 client = "Host"
@@ -125,6 +133,15 @@ text = "/simloot 19019"
 action = "advance"
 seconds = 1.0
 
+
+[[steps]]
+action = "advance"
+seconds = 2.0
+
+[[steps]]
+action = "advance"
+
+seconds = 9.0
 [[steps]]
 action = "click"
 client = "Host"
@@ -180,6 +197,18 @@ text = "/simloot 19019"
 [[steps]]
 action = "advance"
 seconds = 1.0
+
+
+[[steps]]
+action = "advance"
+seconds = 2.0
+
+[[steps]]
+action = "advance"
+seconds = 9.0
+[[steps]]
+action = "advance"
+seconds = 35.0
 
 [[steps]]
 action = "click"
@@ -289,11 +318,12 @@ action = "snapshot"
 client = "Host"
 name = "handoff-selfbag-delivered"
 
-# --- Phase D: 150% UI scale capture of the live-corpse Assign row. ---
+# --- Phase D: 150% HUD Scale capture of the live-corpse Assign row. (/simhud, not the
+# game UI scale: the addon's frames cancel /simscale, so only HUD Scale changes pixels.) ---
 [[steps]]
 action = "slash"
 client = "Host"
-text = "/simscale 1.5"
+text = "/simhud 150"
 
 [[steps]]
 action = "slash"
@@ -304,6 +334,18 @@ text = "/simloot 19019"
 action = "advance"
 seconds = 1.0
 
+
+[[steps]]
+action = "advance"
+seconds = 2.0
+
+[[steps]]
+action = "advance"
+seconds = 9.0
+
+[[steps]]
+action = "advance"
+seconds = 13.0
 [[steps]]
 action = "click"
 client = "Host"
@@ -339,7 +381,7 @@ backdrops = ["black", "grey", "white"]
 [[steps]]
 action = "slash"
 client = "Host"
-text = "/simscale 1.0"
+text = "/simhud 100"
 
 [[steps]]
 action = "advance"
@@ -370,9 +412,42 @@ action = "advance"
 seconds = 0.3
 
 [[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertfocused HoardmarkHandoff.list.row1.slotBtn"
+
+[[steps]]
 action = "snapshot"
 client = "Host"
 name = "handoff-assign-padnav"
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDRIGHT"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertfocused HoardmarkHandoff.list.row1.doneBtn"
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDRIGHT"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertfocused HoardmarkHandoff.list.row1.voidBtn"
 
 [[steps]]
 action = "pad"

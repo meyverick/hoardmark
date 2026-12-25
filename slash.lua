@@ -53,7 +53,7 @@ function ns.commands.handoff()
 	end
 	local locked = ns.UIStyle and ns.UIStyle.InCombat and ns.UIStyle.InCombat() == true
 	if locked and not shown then
-		ns.print("not available in combat")
+		ns.print("Locked in combat")
 		return false
 	end
 	return view.toggle()

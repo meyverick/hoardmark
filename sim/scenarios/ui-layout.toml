@@ -20,7 +20,7 @@ name = "Host"
 class = "WARRIOR"
 kind = "user"
 controller = true
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
 spec = "Fury"
 
 [[clients.items]]
@@ -34,7 +34,7 @@ tooltip = ["Binds when picked up", "One-Hand Sword"]
 name = "Bob"
 class = "MAGE"
 kind = "user"
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
 
 [[steps]]
 action = "advance"
@@ -285,6 +285,57 @@ path = "HoardmarkTool.config.tags.specDrop.padCatcher"
 [[steps]]
 action = "advance"
 seconds = 0.3
+
+# Druid half of ui-layout-and-nospec-dropdown: Forever lists Balance, Feral Combat,
+# Restoration; checking Balance through the open menu updates the dropdown label.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.create"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specs.Druid"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.tags.specDrop.padCatcher"
+
+[[steps]]
+action = "advance"
+seconds = 0.4
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "ui-layout-and-nospec-dropdown-druid"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "UIParent/Button[text=Balance]"
+
+[[steps]]
+action = "advance"
+seconds = 0.3
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simasserttext HoardmarkTool.create.tags.specDrop.Text Specs"
 
 
 [lint]

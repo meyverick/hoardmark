@@ -17,7 +17,7 @@ master_looter = "Host"
 name = "Host"
 class = "WARRIOR"
 kind = "user"
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
 
 [[clients.items]]
 id = 19019
@@ -30,7 +30,7 @@ tooltip = ["Binds when picked up", "One-Hand Sword"]
 name = "Bob"
 class = "MAGE"
 kind = "user"
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
 
 [[clients.items]]
 id = 19019
@@ -43,7 +43,7 @@ tooltip = ["Binds when picked up", "One-Hand Sword"]
 name = "Cat"
 class = "PRIEST"
 kind = "user"
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
 
 [[clients.items]]
 id = 19019
@@ -75,6 +75,14 @@ text = "/simloot 19019"
 action = "advance"
 seconds = 0.3
 
+
+[[steps]]
+action = "advance"
+seconds = 2.7
+
+[[steps]]
+action = "advance"
+seconds = 9.0
 [[steps]]
 action = "click"
 client = "Host"
@@ -161,6 +169,25 @@ text = "/simrecovery"
 [[steps]]
 action = "advance"
 seconds = 0.3
+
+# Lone primary geometry: the Recover plate at its authored size, label centred.
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertsize HoardmarkRecovery.recover 112 24"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simasserttext HoardmarkRecovery.recover Recover"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "lone-primary-geometry"
+frame = "HoardmarkRecovery"
+zoom = 2
+annotate = false
 
 [[steps]]
 action = "snapshot"

@@ -41,21 +41,25 @@ local function readWatermarks(text)
 	return marks
 end
 
--- Present-subset standings with the scope marker, importEpoch baseline, watermarks and sessionStart.
+-- Present-subset standings with the scope marker, watermarks and sessionStart.
 function sync.stateFullFields(nonce)
 	local snap = ns.session.snapshot(presentSet())
 	local fields = {
 		nonce or "",
 		snap.epoch,
 		snap.seq,
-		snap.importEpoch,
 		snap.partial and 1 or 0,
 		watermarkText(snap.watermarks),
 		snap.sessionStart or 0,
 	}
 	for _, row in ipairs(snap.rows) do
-		fields[#fields + 1] = ns.escapeField(row.name) .. "~" .. row.ip
+		fields[#fields + 1] = ns.escapeField(row.name) .. "~" .. row.need
 	end
+	-- Roll-history head after the rows: gen, newest rollSeq, voided csv (design D6).
+	local head = snap.historyHead
+	fields[#fields + 1] = head and head.gen or 0
+	fields[#fields + 1] = head and head.newest or 0
+	fields[#fields + 1] = head and table.concat(head.voided or {}, ",") or ""
 	return fields
 end
 
@@ -64,29 +68,46 @@ function sync.readStateFull(fields)
 	if not epoch or not seq then
 		return nil
 	end
-	local rows = {}
-	for index = 8, #fields do
-		local name, ip = fields[index]:match("^(.-)~(%d+)$")
-		if name then
-			rows[#rows + 1] = { name = ns.unescapeField(name), ip = tonumber(ip) }
+	local rows, tail = {}, {}
+	for index = 7, #fields do
+		local name, need = tostring(fields[index]):match("^(.-)~(%d+)$")
+		if name and #tail == 0 then
+			rows[#rows + 1] = { name = ns.unescapeField(name), need = tonumber(need) }
+		else
+			tail[#tail + 1] = fields[index]
 		end
 	end
+	-- The head travels as exactly three trailing fields (gen, newest, voided csv),
+	-- always appended by stateFullFields. Anything else is a truncated or
+	-- malformed wire and is refused whole, never adopted headless.
+	if #tail ~= 3 or not tostring(tail[1]):match("^%d+$") or not tostring(tail[2]):match("^%d+$") then
+		return nil
+	end
+	local voided = {}
+	for roll in tostring(tail[3] or ""):gmatch("%d+") do
+		voided[#voided + 1] = tonumber(roll)
+	end
+	local historyHead = { gen = tonumber(tail[1]), newest = tonumber(tail[2]), voided = voided }
 	return {
 		nonce = fields[1],
 		epoch = epoch,
 		seq = seq,
-		importEpoch = tonumber(fields[4]) or 0,
-		partial = fields[5] == "1",
-		watermarks = readWatermarks(fields[6]),
-		sessionStart = tonumber(fields[7]) or 0,
+		partial = fields[4] == "1",
+		watermarks = readWatermarks(fields[5]),
+		sessionStart = tonumber(fields[6]) or 0,
 		rows = rows,
+		historyHead = historyHead,
 	}
 end
 
 function sync.queueFields(nonce)
 	local seqText = tostring(ns.session.seq()) .. ":" .. tostring(ns.queue.seq())
 	local fields = { nonce or "", ns.session.epoch(), seqText }
+	local origins = {}
 	for _, item in ipairs(ns.queue.list()) do
+		-- Drop origin per item (internal comma-free token from lootintake, empty
+		-- when none), carried as one trailing csv field after the item fields.
+		origins[#origins + 1] = item.origin or ""
 		fields[#fields + 1] = item.link
 		fields[#fields + 1] = item.itemId or 0
 		for _, text in ipairs({ ns.filter.toWire(item.filter) }) do
@@ -96,19 +117,42 @@ function sync.queueFields(nonce)
 		fields[#fields + 1] = item.name or ""
 		fields[#fields + 1] = item.quality or 0
 	end
+	fields[#fields + 1] = table.concat(origins, ",")
 	return fields
 end
 
 function sync.readQueue(fields)
 	local epoch = tonumber(fields[2])
-	local seqText, qseqText = tostring(fields[3] or ""):match("^(%d+):?(%d*)$")
-	local seq = tonumber(seqText)
-	local queueSeq = tonumber(qseqText) or 0
-	if not epoch or not seq then
+	local seqText, qseqText = tostring(fields[3] or ""):match("^(%d+):(%d+)$")
+	local seq, queueSeq = tonumber(seqText), tonumber(qseqText)
+	if not epoch or not seq or not queueSeq then
 		return nil
 	end
+	-- Item fields come in QUEUE_FIELDS strides, then the trailing origins csv
+	-- field the sender always appends (one origin per item, empty when none).
+	local itemFieldCount = #fields - 4
+	if itemFieldCount < 0 or itemFieldCount % sync.QUEUE_FIELDS ~= 0 then
+		return nil
+	end
+	-- Split the csv by hand at an explicit index: gmatch("[^,]*") yields a
+	-- spurious extra empty at each comma, and assigning nil at [#origins + 1]
+	-- would not advance the count either — both shift origins onto earlier items.
+	local origins = {}
+	local originsText = tostring(fields[#fields] or "")
+	local originPos = 1
+	local originIndex = 0
+	while true do
+		local comma = originsText:find(",", originPos, true)
+		local origin = comma and originsText:sub(originPos, comma - 1) or originsText:sub(originPos)
+		originIndex = originIndex + 1
+		origins[originIndex] = origin ~= "" and origin or nil
+		if not comma then
+			break
+		end
+		originPos = comma + 1
+	end
 	local items = {}
-	for index = 4, #fields - sync.QUEUE_FIELDS + 1, sync.QUEUE_FIELDS do
+	for index = 4, 3 + itemFieldCount - sync.QUEUE_FIELDS + 1, sync.QUEUE_FIELDS do
 		items[#items + 1] = {
 			uid = ns.newNonce() .. "." .. #items,
 			link = fields[index],
@@ -117,6 +161,7 @@ function sync.readQueue(fields)
 			note = fields[index + 6],
 			name = fields[index + 7],
 			quality = tonumber(fields[index + 8]),
+			origin = origins[#items + 1],
 		}
 	end
 	return { nonce = fields[1], epoch = epoch, seq = seq, queueSeq = queueSeq, items = items }
@@ -257,6 +302,12 @@ local function onStateFull(sender, fields)
 	ns.recovery.onHeard(snap)
 	if ns.recovery and ns.recovery.collectStandings(snap, sender) then
 		return
+	end
+	-- The head applies even when the counters themselves are already current (a void
+	-- missed while away still reaches the held record, design D6).
+	if snap.historyHead and ns.history and ns.history.noteHead then
+		local head = snap.historyHead
+		ns.history.noteHead(head.gen, head.newest, head.voided)
 	end
 	local d = ns.draw.current
 	if d and snap.epoch > d.epoch and not d.host then

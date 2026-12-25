@@ -107,9 +107,12 @@ function rows.attachAttribution(parent)
 	local box = UIStyle.CreateTextField(parent, 240, {
 		placeholder = ns.ATTRIBUTION_URL,
 		maxBytes = 0,
-		onChange = function(text)
-			if text ~= ns.ATTRIBUTION_URL and box then
-				box:SetText(ns.ATTRIBUTION_URL)
+		-- onChange receives the box as its second argument: the `box` local is
+		-- not yet in scope inside its own initializer, so it read as nil here
+		-- and typed text was never reverted.
+		onChange = function(text, self)
+			if text ~= ns.ATTRIBUTION_URL and self then
+				self:SetText(ns.ATTRIBUTION_URL)
 			end
 		end,
 	})
@@ -249,7 +252,7 @@ local function clipLine(fs, text, row, reserve)
 	if cap > 0 and fs.GetStringWidth and fs:GetStringWidth() > cap then
 		local s = text or ""
 		while #s > 1 do
-			s = s:sub(1, #s - 1)
+			s = UIStyle.Utf8Prefix(s, #s - 1)
 			fs:SetText(s .. "...")
 			if fs:GetStringWidth() <= cap then
 				break

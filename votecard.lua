@@ -1,6 +1,6 @@
--- votecard.lua -- the compact vote strip's logic: pure status, tier state, declaration and
+-- votecard.lua -- the live vote card's logic: pure status, tier state, declaration and
 -- result lines plus the show/hide lifecycle driven by draw events. Widgets live in
--- votecard_view, controller/keyboard focus in votecard_focus.
+-- votecard_view (header, voters table, footer), controller/keyboard focus in votecard_focus.
 
 local ns = _G.Hoardmark
 
@@ -36,12 +36,7 @@ function card.statusText(d)
 	end
 	if d.phase == "locked" then
 		if d.winner then
-			local base = display(d.winner) .. " wins " .. ns.drawhost.TIER_NAME[d.winnerTier]
-			if d.winnerTier == ns.TIER.NEED and d.record then
-				local charge = (d.record.price and d.record.price > 0) and (d.record.price .. " IP") or "free"
-				return base .. " (" .. charge .. ")"
-			end
-			return base
+			return display(d.winner) .. " wins " .. ns.drawhost.TIER_NAME[d.winnerTier]
 		end
 		return "No votes."
 	elseif d.phase == "locking" then
@@ -60,7 +55,7 @@ function card.statusText(d)
 	return "Choose now: " .. card.timeText(d.remaining)
 end
 
--- The second line of the strip's name inset: the Master Looter's quoted note while the vote is
+-- The second line of the card's name box: the Master Looter's quoted note while the vote is
 -- open and undeclared, then the player's declaration, the sealed result, or the freeze text.
 function card.detailLine(d)
 	if not d then
@@ -76,10 +71,10 @@ function card.detailLine(d)
 	return ""
 end
 
--- Tally, drawer, filter-chip and PR-preview helpers were deleted with the tall card:
--- the strip shows only the player's own declaration and the sealed result line.
+-- The voters table renders the frozen roster (ns.draw.current.roster) in votecard_view;
+-- this module only decides the player's own tier state and status lines.
 
--- Seals are automatic and final: the strip never offers validate, re-roll, close or refuse.
+-- Seals are automatic and final: the card never offers validate, re-roll, close or refuse.
 -- The chat announce line is the durable record; the result line below names the outcome.
 
 function card.vote(tier)
@@ -106,8 +101,10 @@ function card.tierState(d)
 			X = { enabled = false },
 		}
 	end
-	local tiers, reasons, _, pending =
-		ns.eligibility.tiers(d.filter, ns.eligibilityFacts.read(d.itemId), d.itemId, d.phase ~= "open")
+	local me = ns.playerName()
+	local snapshot = me and ns.facts and ns.facts.snapshot(me) or {}
+	local answers = me and ns.facts and ns.facts.answersFor(me, d) or nil
+	local tiers, reasons, _, pending = ns.eligibility.tiers(d.filter, snapshot, answers, d.phase ~= "open")
 	local chosenTier = d.myTier or d.pendingTier
 	local live = d.phase == "open" and not ns.draw.frozen and chosenTier == nil
 	local state = {}
@@ -149,6 +146,8 @@ ns.on("VOTE_CAST", onUpdate)
 ns.on("DRAW_ACK", onUpdate)
 ns.on("DRAW_DECLINE", onUpdate)
 ns.on("DRAW_TALLY", onUpdate)
+ns.on("DRAW_ROSTER", onUpdate)
+ns.on("DRAW_VOTES", onUpdate)
 -- A member leaving can cancel the draw; eligibility and lock state repaint.
 ns.on("GROUP_ROSTER_UPDATE", onUpdate)
 ns.on("COMBAT_FREEZE", onUpdate)

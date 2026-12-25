@@ -19,6 +19,11 @@ local function makeWorld(names, hostName)
 		world.classes[name] = "WARRIOR"
 		world.byName[name].equipment = { [5] = { id = 5001, ilvl = 75 } }
 	end
+	-- The start gate needs presence and versions before any draw can open.
+	for _, name in ipairs(names) do
+		world.fire(name, "GROUP_ROSTER_UPDATE")
+	end
+	world.advance(2)
 	return world
 end
 
@@ -30,7 +35,7 @@ local function startDraw(world, hostName)
 	return ns, d
 end
 
--- 1. Facts reply restores presence: reloaded host learns respondent from FACTS and accepts declare at once.
+-- 1. START sighting restores presence: reloaded host learns respondents from HELLO and accepts declares at once.
 do
 	local world = makeWorld({ "Me", "Bob", "Cat" })
 	local host = world.as("Me")
@@ -39,14 +44,14 @@ do
 	world.flush()
 	host = world.as("Me")
 	check(
-		"facts reply restores presence",
+		"start sighting restores presence",
 		host.draw.respondents["Bob-Realm"] == true and host.draw.respondents["Cat-Realm"] == true
 	)
 	local bob = world.as("Bob")
-	check("Bob declares without waiting after FACTS", bob.peerstate.declare("N") == true)
+	check("Bob declares without waiting after HELLO", bob.peerstate.declare("N") == true)
 	world.flush()
 	host = world.as("Me")
-	check("host accepted Bob immediately from FACTS presence", host.draw.current.tally["Bob-Realm"] ~= nil)
+	check("host accepted Bob immediately from HELLO presence", host.draw.current.tally["Bob-Realm"] ~= nil)
 end
 
 -- 2. A declaration proves its sender: Bob's first message to host is DECLARE -> respondent + accepted on same pass.
@@ -54,8 +59,10 @@ do
 	local world = makeWorld({ "Me", "Bob", "Cat" })
 	local host = world.as("Me")
 	host.draw.respondents = { [host.playerName()] = true }
+	-- The gate's staging version pull also proves presence, so drop VER too:
+	-- Bob's first message to reach the host must be his declaration.
 	world.drop = function(entry, to)
-		if to == "Me" and entry.text:find("|FACTS|", 1, true) then
+		if to == "Me" and (entry.text:find("|HELLO|", 1, true) or entry.text:find("|VER|", 1, true)) then
 			return true
 		end
 		return false
@@ -63,7 +70,7 @@ do
 	startDraw(world, "Me")
 	world.flush()
 	host = world.as("Me")
-	check("Bob not yet a respondent when FACTS dropped", host.draw.respondents["Bob-Realm"] == nil)
+	check("Bob not yet a respondent when HELLO dropped", host.draw.respondents["Bob-Realm"] == nil)
 	world.drop = nil
 	local bob = world.as("Bob")
 	check("Bob sends first message as DECLARE", bob.peerstate.declare("N") == true)
@@ -84,6 +91,7 @@ do
 	world.fire("Bob", "PARTY_LOOT_METHOD_CHANGED")
 	world.flush()
 	newHost = world.as("Bob")
+	-- check: version_reply_restores_presence
 	check(
 		"version reply restores presence after takeover",
 		newHost.draw.respondents["Me-Realm"] == true and newHost.draw.respondents["Cat-Realm"] == true
@@ -95,10 +103,14 @@ do
 	local world = makeWorld({ "Me", "Bob", "Cat" })
 	local host = world.as("Me")
 	host.draw.respondents = { [host.playerName()] = true }
-	host.onAddonMessage("Hoardmark", "HDM1|HELLO|1", "PARTY", "Mallory-Realm")
-	host.onAddonMessage("Hoardmark", "HDM1|VER|0.3.1", "PARTY", "Mallory-Realm")
-	host.onAddonMessage("Hoardmark", "HDM1|FACTS|1:1|?", "WHISPER", "Mallory-Realm")
-	check("sender outside the group proves nothing", host.draw.respondents["Mallory-Realm"] == nil)
+	host.onAddonMessage("Hoardmark", "HDM2|HELLO|1", "PARTY", "Mallory-Realm")
+	host.onAddonMessage("Hoardmark", "HDM2|VER|0.3.1", "PARTY", "Mallory-Realm")
+	host.onAddonMessage("Hoardmark", "HDM2|FACTS|1:1|?", "WHISPER", "Mallory-Realm")
+	-- check: outside_sender_proves_nothing
+	check(
+		"outside_sender_proves_nothing: sender outside the group proves nothing",
+		host.draw.respondents["Mallory-Realm"] == nil
+	)
 end
 
 -- 5. Early lock waits for the settle window: all known respondents declare < 3s after start; stays open until 3s,
@@ -106,7 +118,7 @@ end
 do
 	local world = makeWorld({ "Me", "Bob", "Cat" })
 	local host = world.as("Me")
-	-- Drop Cat's START initially so Cat hasn't sent FACTS yet; only Me and Bob are respondents.
+	-- Drop Cat's messages to the host initially so Cat has not announced HELLO yet; only Me and Bob are respondents.
 	host.draw.respondents = { ["Me-Realm"] = true, ["Bob-Realm"] = true }
 	world.drop = function(entry, to)
 		if to == "Me" and entry.sender == "Cat-Realm" then
@@ -127,7 +139,7 @@ do
 	)
 	-- Cat replies during the settle window (at t=2s < 3s) and joins the voting set.
 	world.drop = nil
-	world.as("Cat").peerstate.sendFacts(world.as("Cat").draw.current, true)
+	world.as("Cat").peerstate.sendHello()
 	world.flush()
 	world.advance(2)
 	host = world.as("Me")
@@ -175,9 +187,9 @@ do
 	)
 end
 
--- 7. Leaver and offline pruned: a disconnect prunes the respondent and tally, a leaver
--- prunes the respondent, and neither cancels the draw while online respondents remain;
--- quorum recounts over the current online respondents.
+-- 7. Frozen rows on disconnect/leave: an offline member keeps the row reading
+-- Unavailable (tally kept), a leaver keeps the row reading Leaver with the vote
+-- void, and neither cancels the draw.
 do
 	S.combatNames, S.offlineNames = {}, {}
 	local world = makeWorld({ "Me", "Bob", "Cat" })
@@ -192,15 +204,15 @@ do
 	world.flush()
 	host = world.as("Me")
 	check(
-		"offline respondent pruned, draw stays open",
+		"offline member keeps the row as Unavailable, draw stays open",
 		host.draw.current ~= nil
 			and host.draw.current.id == d.id
-			and host.draw.respondents["Bob-Realm"] == nil
-			and host.draw.current.tally["Bob-Realm"] == nil
+			and host.voters.flagText(host.voters.rowFor(host.draw.current.roster, "Bob-Realm")) == "Unavailable"
+			and host.draw.current.tally["Bob-Realm"] ~= nil
 	)
 	local names = host.draw.respondentNames()
 	check(
-		"quorum recounts over online respondents only",
+		"respondentNames still lists only online members",
 		#names == 2 and names[1] == "Cat-Realm" and names[2] == "Me-Realm"
 	)
 	S.offlineNames = {}
@@ -217,10 +229,10 @@ do
 	world2.flush()
 	host2 = world2.as("Me")
 	check(
-		"leaver_and_offline_pruned: leaver pruned, draw stays open for remaining respondents",
+		"leaver keeps a void Leaver row, draw stays open",
 		host2.draw.current ~= nil
 			and host2.draw.current.id == d2.id
-			and host2.draw.respondents["Bob-Realm"] == nil
+			and host2.voters.flagText(host2.voters.rowFor(host2.draw.current.roster, "Bob-Realm")) == "Leaver"
 			and #host2.draw.respondentNames() == 2
 	)
 end
@@ -260,8 +272,11 @@ do
 	)
 end
 
--- 9. Non-addon member excluded: a group member who never handshakes does not block the
--- lock, and is listed as a non-voter rather than a respondent.
+-- 9. Frozen roster includes every group member at draw open: Cat's HELLO/VER to the
+-- host are dropped after staging, yet she holds a roster row and the draw waits
+-- for her vote (early lock cannot skip her) until she declares or the timer ends.
+-- (A member who never answered the gate at all blocks the start instead; that is
+-- the gate's test, scenario 9's predecessor.)
 do
 	S.offlineNames = {}
 	local world = makeWorld({ "Me", "Bob", "Cat" })
@@ -275,21 +290,27 @@ do
 	world.flush()
 	world.drop = nil
 	host = world.as("Me")
-	local nonVoters = host.draw.nonVoters()
 	check(
-		"non_addon_excluded: member without the addon is not a respondent and listed as non-voter",
-		host.draw.respondents["Cat-Realm"] == nil
-			and #nonVoters == 1
-			and nonVoters[1] == "Cat-Realm"
-			and host.draw.respondents["Bob-Realm"] == true
+		"non_addon_excluded: member without the addon is not a respondent",
+		host.draw.respondents["Cat-Realm"] == nil and host.draw.respondents["Bob-Realm"] == true
 	)
-	-- The draw does not wait for Cat: Me+Bob declaring seals it past the settle window.
+	-- Cat is on the frozen roster even though the host never recorded her respondent
+	-- presence: Me+Bob declaring does NOT seal early, because Cat can still vote.
+	check(
+		"frozen roster row exists for the silent member",
+		host.voters.rowFor(host.draw.current.roster, "Cat-Realm") ~= nil
+	)
 	world.as("Me").peerstate.declare("R")
 	world.as("Bob").peerstate.declare("R")
 	world.flush()
 	world.advance(4)
 	host = world.as("Me")
-	check("non_addon_excluded: quorum seals over addon respondents without the non-voter", host.draw.current == nil)
+	check("draw waits for the silent roster member past the settle window", host.draw.current ~= nil)
+	world.as("Cat").peerstate.declare("R")
+	world.flush()
+	world.advance(4)
+	host = world.as("Me")
+	check("seals once the silent roster member has voted", host.draw.current == nil)
 end
 
 -- 10. Late joiner mid-draw: a player with the addon joining (or rejoining) while a draw

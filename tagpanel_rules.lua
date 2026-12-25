@@ -12,7 +12,9 @@ local specs = function()
 	return ns.tagpanelSpecs
 end
 
-local KINDS = { false, "mount", "toy", "heirloom", "wear" }
+-- The collectible choice cycles None/Mount/Toy/Heirloom. A legacy "wear" filter still
+-- loads (filter.normalize tolerates it) and keeps its label, but is never offered here.
+local KINDS = { false, "mount", "toy", "heirloom" }
 local KIND_LABEL = { [false] = "None", mount = "Mount", toy = "Toy", heirloom = "Heirloom", wear = "Wearable now" }
 
 local function setText(button, text)

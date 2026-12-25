@@ -17,11 +17,27 @@ S.setGroup({ "Alice" })
 S.lootMethod = { 2, 0, nil }
 S.classes = { player = "WARRIOR", party1 = "MAGE" }
 S.login()
+-- Gate-ready fixtures: Alice's version answer plus library facts and canuse
+-- answers for both members (the gate checks them before a draw can open).
+for _, name in ipairs({ "Me", "Alice" }) do
+	S.setFacts(name, {
+		class = name == "Me" and "WARRIOR" or "MAGE",
+		level = 60,
+		spec = { active = false, second = false },
+		professions = { { name = "Mining", rank = 100 }, { name = "Alchemy", rank = 100 } },
+	})
+	S.facts[name .. "-Realm"] = S.facts[name]
+	S.setFactAnswer(name, "canuse", 900001, true)
+	S.setFactAnswer(name, "canuse", 900099, true)
+	S.factAnswers[name .. "-Realm"] = S.factAnswers[name]
+end
+ns.onAddonMessage("Hoardmark", assert(ns.encode("VER", { "0.1.0" })), "PARTY", "Alice-Realm")
 ns.tool.open("create")
 local create = ns.createView
 local page = create.page
 
--- create_row_uses_default: an unsaved item shows its shipped default with the Default badge, and
+-- check: create_row_uses_default
+-- An unsaved item shows its shipped default with the Default badge, and
 -- adding it to the roll list does not save an override.
 local entry = assert(create.addItem(REAGENT))
 check(
@@ -31,7 +47,8 @@ check(
 check("the badge reads Default", page.header.badge.text == "Default")
 check("adding does not save an override", ns.templates.get(900001) == nil)
 
--- unrestricted_summary_shown: an item with no rule says it is open to everyone and Greed is off.
+-- check: unrestricted_summary_shown
+-- An item with no rule says it is open to everyone and Greed is off.
 S.items[PLAIN] = { class = 15, subclass = 0 }
 local plain = assert(create.addItem(PLAIN))
 check("unrestricted_summary_shown: open to everyone", page.tags.summary.text == "Open to everyone: Greed is off")
@@ -47,7 +64,8 @@ check(
 	ns.queue.list()[1].filter.professions[1] == "Mining" and entry.filter.professions[1] == "Mining"
 )
 
--- validate_saves_only_changed_overrides: the edited entry saves, the untouched default does not.
+-- check: validate_saves_only_changed_overrides
+-- The edited entry saves, the untouched default does not.
 create.validateAndRoll()
 local override = ns.templates.get(900001)
 check(
@@ -60,7 +78,8 @@ if ns.draw.current then
 end
 create.clearList()
 
--- create_row_restores_override: the saved override wins whole on the next add.
+-- check: create_row_restores_override
+-- The saved override wins whole on the next add.
 assert(create.addItem(REAGENT))
 create.select(1)
 check(
@@ -68,6 +87,27 @@ check(
 	#page.tags:GetFilter().professions == 1 and page.tags:GetFilter().professions[1] == "Mining"
 )
 check("the badge reads Customized", page.header.badge.text == "Customized")
+
+-- GATE_CHANGED: the Create start button follows the dispatched verdict payload
+-- alone; the listener must not recompute the gate (no verdict() calls).
+do
+	local verdictCalls = 0
+	local origVerdict = ns.gate.verdict
+	ns.gate.verdict = function()
+		verdictCalls = verdictCalls + 1
+		return origVerdict()
+	end
+	ns.dispatch("GATE_CHANGED", { ok = false, reason = "Offline: Bob." })
+	local blockedOk = page.validate.enabled == false and (page.lock.text or ""):find("Offline: Bob.", 1, true) ~= nil
+	local blockedCalls = verdictCalls
+	ns.dispatch("GATE_CHANGED", { ok = true, reason = "" })
+	local clearOk = page.validate.enabled == true and page.lock.text == ""
+	ns.gate.verdict = origVerdict
+	check(
+		"GATE_CHANGED payload drives Validate & Roll and the reason line without calling the gate",
+		blockedOk and blockedCalls == 0 and clearOk and verdictCalls == blockedCalls
+	)
+end
 
 -- Config: selecting shows the override, Forget restores the shipped default and keeps the shipped data.
 ns.tool.open("config")
@@ -87,6 +127,60 @@ check(
 local r1, c1, g1 = ns.filterdb.counts()
 check("the shipped data never changed", r0 == r1 and c0 == c1 and g0 == g1)
 check("Forget with nothing saved reports it", select(2, cfg.forget()) == "nothing to forget")
+
+-- check: config_list_selects_without_drag
+-- Activating a Config list row by click selects it into the editor; no drag is needed.
+do
+	cfg.refresh()
+	local row = cpage.itemList:RowForIndex(1)
+	local firstEntry = row and row.entry
+	if row then
+		row:Click()
+	end
+	check(
+		"config_list_selects_without_drag: row click loads the item into the editor",
+		firstEntry ~= nil and cfg.selected ~= nil and cfg.selected.itemId == firstEntry.itemId
+	)
+end
+
+-- check: save_syncs_matching_socket
+-- Saving from Config syncs the matching Create socket: the queued entry, the
+-- live editor, and the Customized badge all show the saved rules.
+do
+	cfg.select({ itemId = 900001, link = REAGENT, name = "Test Reagent", quality = 1 })
+	cpage.tags.professions.Alchemy:Click()
+	cpage.tags.professions.Mining:Click()
+	cfg.save()
+	local socketed = ns.createView.socketed
+	create.refresh()
+	check(
+		"save_syncs_matching_socket: socketed row shows the saved rules and Customized",
+		socketed ~= nil
+			and socketed.itemId == 900001
+			and socketed.filter.professions[1] == "Mining"
+			and page.tags:GetFilter().professions[1] == "Mining"
+			and page.header.badge.text == "Customized"
+	)
+end
+
+-- check: attribution_only_in_settings
+-- The ForeverDB attribution field lives only in Settings, preselects its URL on
+-- activation, and never appears on Create or Config.
+do
+	ns.tool.open("settings")
+	local spage = ns.settings.view.page
+	local field = spage.attribution
+	field.scripts.OnMouseDown(field)
+	check(
+		"attribution_only_in_settings: Settings field preselects foreverdb.net; Create/Config carry none",
+		field ~= nil
+			and field:GetText() == "https://foreverdb.net"
+			and field.highlighted == true
+			and page.attribution == nil
+			and cpage.attribution == nil
+	)
+	ns.tool.open("config")
+end
 
 -- Config search: substring/ID filtering with saved first, numeric-ID load-on-demand, Shift-click
 -- capture, combat blur, bag drop, and a read-only catalog. Fresh client so the catalog can be

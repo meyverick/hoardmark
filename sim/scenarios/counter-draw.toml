@@ -1,0 +1,244 @@
+# Contested Need draw on the counter: Bob and Cat both claim Need, the lowest Need
+# counter wins (Bob seeded 0, Cat seeded 2), and the win charges Bob exactly 1.
+#   wow-ui-sim run sim/scenarios/counter-draw.toml --addon sim/SimShim --out <dir> --fail-on-error
+format_version = 1
+seed = 20261119
+start_epoch = 1794918600
+resolution = [1920, 1080]
+
+[group]
+kind = "raid"
+leader = "Host"
+loot_method = "master"
+master_looter = "Host"
+
+[[clients]]
+name = "Host"
+class = "WARRIOR"
+kind = "user"
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
+spec = "Arms"
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients]]
+name = "Bob"
+class = "MAGE"
+kind = "user"
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
+spec = "Fire"
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients]]
+name = "Cat"
+class = "PRIEST"
+kind = "user"
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
+spec = "Holy"
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[steps]]
+action = "advance"
+seconds = 3.0
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.standings"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+# Seed Cat's counter so the frozen table and the election have different shelves:
+# Bob 0, Cat 2. The lowest Need counter wins the contested Need.
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simseedneed Cat 2"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.create"
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+# Socket card and queue row both show the bracket-less quality name.
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "queue-socket-name-match"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "item-sockets-inside-borders"
+frame = "HoardmarkTool.create.queueList"
+zoom = 4
+annotate = false
+backdrops = ["black", "white"]
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.standings"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.create"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "item-name-colour-persists"
+frame = "HoardmarkTool.create.queueList"
+zoom = 4
+annotate = false
+
+[[steps]]
+action = "advance"
+seconds = 12.0
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.validate"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "counter-draw-open"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+backdrops = ["black", "grey", "white"]
+
+# Bob and Cat both claim Need; the host passes. Unanimity locks and seals.
+[[steps]]
+action = "click"
+client = "Bob"
+path = "HoardmarkVoteCard.content.need"
+
+[[steps]]
+action = "click"
+client = "Cat"
+path = "HoardmarkVoteCard.content.need"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkVoteCard.content.pass"
+
+[[steps]]
+action = "advance"
+seconds = 2.0
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simasserttext HoardmarkVoteCard.content.status Bob wins Need"
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "counter-draw-sealed"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = false
+
+# Logs holds the award with its charge; Standings shows Bob at 1, Cat still at 2.
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/hoardmark"
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.logs"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "logs-award"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.standings"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings-after-award"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = true
+
+[lint]
+allow_file = "lint-allow.toml"

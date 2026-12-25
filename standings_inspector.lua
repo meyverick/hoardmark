@@ -1,6 +1,6 @@
--- standings_inspector.lua -- right-pane Standings inspector: focus summary, signed -IP/+IP
+-- standings_inspector.lua -- right-pane Standings inspector: focus summary, signed -Need/+Need
 -- actions, Step stepper, inline Amount + 1-80 char Reason confirmation (without leaving Standings),
--- New session, Import/Export entry, and the Raider Profile detail block.
+-- the Counters section (Reset counters, Restore last backup), and the Raider Profile block.
 
 local ns = _G.Hoardmark
 local UIStyle = ns.UIStyle
@@ -32,10 +32,9 @@ local function headerLines()
 		return head, sub
 	end
 	if row then
-		return "Focus: " .. ns.standingsRows.displayName(row.name),
-			string.format("%d IP  |  %d Tickets", row.ip or 0, row.tickets or 0)
+		return "Focus: " .. ns.standingsRows.displayName(row.name), string.format("%d Need", row.need or 0)
 	end
-	return "Focus: Select a raider", "Pick a raider on the left, then adjust IP or start a new session."
+	return "Focus: Select a raider", "Pick a raider on the left, then adjust Need or reset the counters."
 end
 
 local function refreshHeader()
@@ -60,10 +59,12 @@ local function refreshProfile()
 		insp.profileSpec:SetText(ns.standingsRows.specLine(entry, state))
 		insp.profileProfs:SetText(ns.standingsRows.profsLine(entry, profsState))
 		insp.profileIlvl:SetText(ns.standingsRows.ilvlLine(row))
+		insp.profileNeed:SetText("Need counter: " .. tostring(row.need or 0))
 	else
 		insp.profileSpec:SetText("Spec: not reported yet")
 		insp.profileProfs:SetText("Professions: not reported yet")
 		insp.profileIlvl:SetText("iLvl: not reported yet")
+		insp.profileNeed:SetText("Need counter: 0")
 	end
 end
 
@@ -82,6 +83,12 @@ local function onMode(confirming)
 	if insp.pane then
 		insp.idleWrap:SetShown(not confirming)
 		C().wrap:SetShown(confirming)
+		-- The two-line confirm description in the summary would paint over the
+		-- adjustment row, so those controls stand down while confirming.
+		insp.needDown:SetShown(not confirming)
+		insp.needUp:SetShown(not confirming)
+		insp.stepLabel:SetShown(not confirming)
+		insp.stepRow:SetShown(not confirming)
 		refreshHeader()
 	end
 end
@@ -108,12 +115,11 @@ function insp.layout()
 	end
 	local w = math.max(250, (insp.pane:GetWidth() or 381) - (PAD * 2))
 	local halfW = math.floor((w - GAP) / 2)
-	place(insp.ipDown, halfW, insp.pane, PAD, -48)
-	place(insp.ipUp, halfW, insp.pane, PAD + halfW + GAP, -48)
+	place(insp.needDown, halfW, insp.pane, PAD, -48)
+	place(insp.needUp, halfW, insp.pane, PAD + halfW + GAP, -48)
 	insp.stepRow:SetWidth(math.max(180, w - 44))
-	place(insp.newSession, w, insp.idleWrap, 0, -78)
-	place(insp.import, halfW, insp.idleWrap, 0, -138)
-	place(insp.export, halfW, insp.idleWrap, halfW + GAP, -138)
+	place(insp.resetBtn, w, insp.idleWrap, 0, -78)
+	place(insp.restoreBtn, w, insp.idleWrap, 0, -104)
 	C().layout()
 end
 
@@ -127,21 +133,35 @@ function insp.sync(opts)
 		return
 	end
 	local target = insp.focused and insp.focused.name or nil
-	insp.ipDown:SetEnabled(canEdit and target ~= nil)
-	insp.ipUp:SetEnabled(canEdit and target ~= nil)
+	insp.needDown:SetEnabled(canEdit and target ~= nil)
+	insp.needUp:SetEnabled(canEdit and target ~= nil)
 	insp.stepRow:SetEnabled(canEdit)
 	insp.stepRow:Refresh()
 	local loading = ns.session and ns.session.loading == true
-	insp.newSession:SetEnabled(canEdit)
-	insp.import:SetEnabled(host and not loading)
-	insp.export:SetEnabled(host and not loading)
-	insp.lock:SetText(
-		loading and "Standings are loading..."
-			or (
-				ns.mut.drawOpen() and "Editing is locked while a draw is open."
-				or (not host and "Only the Master Looter can edit standings." or "")
-			)
-	)
+	local resetOk = ns.actions and ns.actions.resetAvailability and ns.actions.resetAvailability()
+	local restoreOk, restoreWhy = false, nil
+	if ns.actions and ns.actions.restoreAvailability then
+		restoreOk, restoreWhy = ns.actions.restoreAvailability()
+	end
+	insp.resetBtn:SetEnabled(resetOk == true and canEdit)
+	insp.restoreBtn:SetEnabled(restoreOk == true and canEdit)
+	-- The lock line names the refusal: with no backup to restore it says so, so a
+	-- disabled Restore plate always carries its reason on screen.
+	local lockText = ""
+	if loading then
+		lockText = "Standings are loading..."
+	elseif ns.mut.drawOpen() then
+		lockText = "Editing is locked while a draw is open."
+	elseif not host then
+		lockText = "Only the Master Looter can edit standings."
+	elseif ns.handoff and ns.handoff.count and ns.handoff.count() > 0 then
+		lockText = "A handoff is pending."
+	elseif UIStyle.InCombat() then
+		lockText = "Not available in combat."
+	elseif restoreWhy == "No backup yet" then
+		lockText = restoreWhy
+	end
+	insp.lock:SetText(lockText)
 	refreshHeader()
 	refreshProfile()
 	if C().pending then
@@ -150,9 +170,8 @@ function insp.sync(opts)
 end
 
 local IDLE_ACTIONS = {
-	{ "newSession", "New session", { kind = "session" } },
-	{ "import", "Import", "import" },
-	{ "export", "Export", "export" },
+	{ "resetBtn", "Reset counters", { kind = "reset" } },
+	{ "restoreBtn", "Restore last backup", { kind = "restore" } },
 }
 
 local function buildIdleWrap(pane)
@@ -160,10 +179,9 @@ local function buildIdleWrap(pane)
 	wrap:SetPoint("TOPLEFT", pane, "TOPLEFT", PAD, -118)
 	wrap:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", -PAD, PAD)
 	insp.idleWrap = wrap
-	insp.hint = addText(wrap, "small", "dim", 0, "Use -IP / +IP on Focus target, or start a new session.")
+	insp.hint = addText(wrap, "small", "dim", 0, "Use -Need / +Need on the Focus target, or reset the counters below.")
 	insp.lock = addText(wrap, "small", "bad", -34)
-	insp.sessionHeader = addText(wrap, "small", "voice", -60, "Session")
-	insp.ioHeader = addText(wrap, "small", "voice", -120, "Ledger Transfer")
+	insp.countersHeader = addText(wrap, "small", "voice", -60, "Counters")
 	insp.profileHeader = addText(wrap, "small", "voice", -176, "Raider Profile")
 	insp.profileSpec = addText(wrap, "small", "text", -194)
 	insp.profileSpec:SetHeight(16)
@@ -174,16 +192,20 @@ local function buildIdleWrap(pane)
 	end
 	insp.profileIlvl = addText(wrap, "small", "dim", -242)
 	insp.profileIlvl:SetHeight(16)
+	insp.profileNeed = addText(wrap, "small", "text", -260)
+	insp.profileNeed:SetHeight(16)
 	for _, a in ipairs(IDLE_ACTIONS) do
 		local act = a[3]
 		insp[a[1]] = UIStyle.CreateButton(wrap, a[2], 120, function()
-			if type(act) == "string" then
-				ns.iowindow.open(act)
-			else
-				insp.arm(act)
+			local ok, why = insp.arm(act)
+			if not ok and why then
+				insp.lock:SetText(why)
 			end
 		end)
 	end
+	-- Backwards-compatible alias: the reset control was the session button.
+	insp.newSession = insp.resetBtn
+	insp.sessionHeader = insp.countersHeader
 end
 
 function insp.build(pane, page, opts)
@@ -197,8 +219,8 @@ function insp.build(pane, page, opts)
 	insp.summary:SetPoint("TOPLEFT", pane, "TOPLEFT", PAD, -28)
 	insp.summary:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -PAD, -28)
 	for _, s in ipairs({
-		{ "ipDown", "-IP", -1 },
-		{ "ipUp", "+IP", 1 },
+		{ "needDown", "-Need", -1 },
+		{ "needUp", "+Need", 1 },
 	}) do
 		insp[s[1]] = UIStyle.CreateButton(pane, s[2], 100, function()
 			insp.arm({
@@ -237,16 +259,17 @@ function insp.build(pane, page, opts)
 		insp["preset" .. i] = c["preset" .. i]
 	end
 	for _, k in ipairs({
-		"ipDown",
-		"ipUp",
+		"needDown",
+		"needUp",
 		"stepRow",
-		"newSession",
-		"import",
-		"export",
+		"resetBtn",
+		"restoreBtn",
+		"countersHeader",
 		"profileHeader",
 		"profileSpec",
 		"profileProfs",
 		"profileIlvl",
+		"profileNeed",
 		"amount",
 		"reason",
 		"cancel",

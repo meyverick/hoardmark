@@ -1,4 +1,6 @@
-# 150% UI scale: Create note/lock/action gaps and paired-button baselines at UI scale 1.5
+# 150% HUD Scale: Create note/lock/action gaps and paired-button baselines at HUD Scale 150%
+# via /simhud (Hoardmark.settings.setScale). The game UI scale is cancelled by the addon's own
+# frame scaling, so /simscale changed no pixel here; a player's 150% is the HUD Scale setting.
 # (delta verifiers create-150pct-note-gap, action-baselines-150pct, paired-primary-secondary-2x).
 #   wow-ui-sim run sim/scenarios/ui-scale-150.toml --addon sim/SimShim --out <dir> --fail-on-error
 format_version = 1
@@ -16,7 +18,7 @@ master_looter = "Host"
 name = "Host"
 class = "WARRIOR"
 kind = "user"
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
 
 [[clients.items]]
 id = 19019
@@ -29,17 +31,17 @@ tooltip = ["Binds when picked up", "One-Hand Sword"]
 name = "Bob"
 class = "MAGE"
 kind = "user"
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
 
 [[steps]]
 action = "advance"
 seconds = 3.5
 
-# Set scale before opening loot so the auto-opened Create renders at 150% from the start.
+# Set HUD Scale before opening loot so the auto-opened Create renders at 150% from the start.
 [[steps]]
 action = "slash"
 client = "Host"
-text = "/simscale 1.5"
+text = "/simhud 150"
 
 [[steps]]
 action = "slash"
@@ -74,6 +76,14 @@ zoom = 2
 annotate = false
 backdrops = ["black", "white"]
 
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "action-baselines-150pct"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+annotate = false
+
 # Exact-name traceability: human-vision:create-150pct-note-gap.png (same state).
 [[steps]]
 action = "snapshot"
@@ -91,6 +101,26 @@ name = "create-roll-list-2x"
 frame = "HoardmarkTool.create.leftPane"
 zoom = 2
 
+# Borders join corners to edges at this scale over every backdrop, and no white
+# world pixel shows between fill and border.
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "borders-seamless-scale"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+annotate = false
+backdrops = ["black", "grey", "white"]
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "borders-no-world-gap"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = false
+backdrops = ["white"]
+
 [[steps]]
 action = "click"
 client = "Host"
@@ -104,6 +134,14 @@ seconds = 0.5
 action = "snapshot"
 client = "Host"
 name = "scale150-config"
+frame = "HoardmarkTool.config.rightPane"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "paired-primary-secondary-2x"
 frame = "HoardmarkTool.config.rightPane"
 zoom = 2
 annotate = false
@@ -131,7 +169,7 @@ client = "Host"
 name = "scale150-standings"
 annotate = false
 
-# Unannotated 2x read-back capture at 150% scale (the inspector margin proof).
+# Unannotated 2x read-back capture at 150% HUD Scale (the inspector margin proof).
 [[steps]]
 action = "snapshot"
 client = "Host"
@@ -139,6 +177,49 @@ name = "standings-1100-viewports-2x"
 zoom = 2
 annotate = false
 backdrops = ["black", "grey", "white"]
+
+# The same surfaces at HUD Scale 100% and 70% (witnesses for borders-seamless-scale, whose
+# main capture above is at 150%; the HUD range ends at 150, so there is no 200% player scale).
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simhud 100"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "probe-scale-10"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+annotate = false
+backdrops = ["black", "grey", "white"]
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simhud 70"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "probe-hud-70"
+frame = "HoardmarkTool.create.rightPane"
+zoom = 2
+annotate = false
+backdrops = ["black", "grey", "white"]
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simhud 150"
 
 [lint]
 allow_file = "lint-allow.toml"

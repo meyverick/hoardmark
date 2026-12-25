@@ -1,7 +1,9 @@
--- filter_defaults.lua -- resolves the item filter a vote starts with: the Master Looter's saved override
--- when one exists (whole, nothing merged), else the shipped default built from the item's gear type,
--- the profession tables, and the host client's own collectible classification. Never writes to the
--- shipped data or to saved overrides.
+-- filter_defaults.lua -- resolves the item filter a vote starts with, in three layers used
+-- whole (never merged): the Master Looter's saved override, else the curated database entry
+-- (data/curated.lua, hand-maintained), else the generated default built from the item's gear
+-- type intersected with its own class restriction, the profession tables, and the host
+-- client's own collectible classification, else the empty filter. Never writes to the
+-- shipped data or to saved overrides; generated defaults never list specs.
 
 local ns = _G.Hoardmark
 
@@ -60,25 +62,66 @@ function defaults.build(itemId, facts)
 	for _, class in ipairs(isGear and ns.filterdb.gearClasses(facts.classId, facts.subclassId) or {}) do
 		f.specs[#f.specs + 1] = class .. ":All"
 	end
+	-- The item's own class restriction (the generated `itemclasses` kind) narrows the type
+	-- list: intersect, and an empty intersection falls back to the item's own list. With no
+	-- type list the item list stands alone; with no item list the type list stands.
+	local ownClasses = ns.filterdb.itemClasses(itemId)
+	if ownClasses then
+		local listed = {}
+		for _, class in ipairs(ownClasses) do
+			listed[class] = true
+		end
+		local narrowed = {}
+		for _, key in ipairs(f.specs) do
+			if listed[key:gsub(":All$", "")] then
+				narrowed[#narrowed + 1] = key
+			end
+		end
+		if #narrowed == 0 then
+			for _, class in ipairs(ownClasses) do
+				narrowed[#narrowed + 1] = class .. ":All"
+			end
+		end
+		f.specs = narrowed
+	end
 	local recipe = ns.filterdb.recipe(itemId)
 	if recipe then
 		f.professions[#f.professions + 1] = recipe.profession
-		f.recipe = { spell = recipe.spell, skill = recipe.skill }
+		f.recipe = { spell = recipe.spell, skill = recipe.skill, profession = recipe.profession }
 	end
 	addAll(f.professions, ns.filterdb.reagentProfessions(itemId))
-	-- Gear with no collectible kind also gets the wear rule: Need judges it on each client now, while
-	-- the class keys above name the expected wearer for Greed.
-	f.collect = classify(itemId) or (isGear and "wear" or nil)
+	-- No wear rule is emitted: usable-now is judged per tier by eligibility, with the class
+	-- keys above naming the expected wearer for Greed.
+	f.collect = classify(itemId)
 	return assert(ns.filter.normalize(f))
 end
 
--- The filter a staged item carries and where it came from: "override" or "default".
+-- The filter a staged item carries and where it came from: "override" (saved), "curated"
+-- (data/curated.lua), or "default" (generated). Each layer is used whole; a curated entry
+-- that fails normalization is skipped so a broken hand edit cannot break staging.
 function defaults.resolve(itemId, facts)
 	local override = ns.templates.get(itemId)
 	if override then
-		return assert(ns.filter.normalize(override)), "override"
+		local clean = ns.filter.normalize(override)
+		if clean then
+			return clean, "override"
+		end
+	end
+	local curated = ns.CURATED_FILTERS and ns.CURATED_FILTERS[itemId]
+	if curated then
+		local clean = ns.filter.normalize(curated)
+		if clean then
+			clean.note = type(curated.note) == "string" and curated.note or ""
+			return clean, "curated"
+		end
 	end
 	return defaults.build(itemId, facts), "default"
+end
+
+-- The curated entry for an item (raw saved-template shape), or nil. Exposed for the editor
+-- and tests; staging goes through resolve.
+function defaults.curated(itemId)
+	return ns.CURATED_FILTERS and ns.CURATED_FILTERS[itemId] or nil
 end
 
 function defaults.isCustomized(itemId)
@@ -101,8 +144,9 @@ end
 -- shipped default with no note. Queuing saves an override only then, so an untouched default never
 -- becomes one.
 function defaults.changed(itemId, facts, filter, note)
-	local override = ns.templates.get(itemId)
-	local baseFilter = override and assert(ns.filter.normalize(override)) or defaults.build(itemId, facts)
-	local baseNote = override and override.note or ""
+	local baseFilter, source = defaults.resolve(itemId, facts)
+	local baseNote = source == "default" and ""
+		or (ns.templates.get(itemId) or defaults.curated(itemId) or {}).note
+		or ""
 	return not ns.filter.equal(filter, baseFilter) or (note or "") ~= baseNote
 end

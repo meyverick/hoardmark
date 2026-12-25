@@ -82,15 +82,27 @@ ns = world.as("Me")
 check("unanimity auto-seals", ns.draw.current == nil)
 world.flush()
 world.advance(1)
-check("the winner was charged on the peer too", world.as("Bob").session.row("Bob-Realm").ip == 100)
+check("the winner was charged on the peer too", world.as("Bob").session.row("Bob-Realm").need == 1)
 ns, line = say("Me", "validate")
 check("retired validate is unknown", line:find("unknown command", 1, true) ~= nil)
 S.combat = true
 ns, line = say("Me", "start")
+-- `start` passes the slash combat gate (PASS_COMBAT) and is refused by
+-- actions.start's own combat text; slash-gate refusals print "Locked in combat".
 check("start refused in combat", line:find("not available in combat", 1, true) ~= nil)
+world.as("Me").tool.window:Hide()
 ns, line = say("Me", "open")
-check("open obeys UIStyle.Locked in combat", line:find("not available in combat", 1, true) ~= nil)
+-- check: slash_opens_window_and_obeys_combat_lock
+check(
+	"slash_opens_window_and_obeys_combat_lock: open refused in combat with Locked in combat, window stays hidden",
+	line ~= nil and line:find("Locked in combat", 1, true) ~= nil and not world.as("Me").tool.window:IsShown()
+)
 S.combat = false
+say("Me", "open")
+check(
+	"slash_opens_window_and_obeys_combat_lock: open out of combat shows the window",
+	world.as("Me").tool.window:IsShown()
+)
 
 -- Combat cancels the open draw; start stays locked until all clear.
 ns = world.as("Me")
@@ -166,6 +178,53 @@ check(
 	SlashCmdList.HOARDMARK ~= nil and SlashCmdList.LOOTROLL == nil
 )
 check("handler reports unknown verbs", S.chat[#S.chat] == line)
+
+-- check: slash_start_prints_gate_reason
+do
+	ns = world.as("Me")
+	while ns.draw.current do
+		ns.drawhost.lock()
+	end
+	ns.queue.clear()
+	world.byName.Me.offlineNames = { Bob = true }
+	ns.queue.add(assert(ns.lootintake.stage(SWORD, { specs = {}, professions = {} }, "")))
+	ns, line = say("Me", "start")
+	check(
+		"slash_start_prints_gate_reason: gate reason printed, no draw opens",
+		line ~= nil and line:find("Offline: Bob.", 1, true) ~= nil and ns.draw.current == nil
+	)
+	world.byName.Me.offlineNames = {}
+	ns.queue.clear()
+end
+
+-- check: scale_margin_and_reset_persist
+-- HUD Scale and TV Safe Margin persist across a reload, a stale realm-palette
+-- key is ignored without error, and Reset Placements clears saved positions.
+do
+	local db = { settings = { palette = "night" } }
+	local first = S.fullLoad()
+	_G.HoardmarkDB = db
+	S.setGroup({ "Alice" })
+	S.lootMethod = { 2, 0, nil }
+	S.login()
+	first.settings.setScale(125)
+	first.settings.setSafeMargin(2)
+	local toolSave = first.settings.windowSave("tool")
+	toolSave.point, toolSave.x, toolSave.y = "CENTER", 99, 99
+	local second = S.fullLoad()
+	_G.HoardmarkDB = db
+	S.login()
+	second.tool.open("settings")
+	local resetOk = second.settings.resetPlacements()
+	check(
+		"scale_margin_and_reset_persist: scale and margin survive reload, stale palette ignored, placements reset",
+		math.abs(second.UIStyle.userScale - 1.25) < 1e-4
+			and second.settings.get("safeMargin") == 2
+			and second.settings.view.page.palette == nil
+			and resetOk == true
+			and toolSave.point == nil
+	)
+end
 
 print = S.realPrint
 io.write("test_slash ok\n")

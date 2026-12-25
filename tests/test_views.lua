@@ -13,11 +13,11 @@ S.setGroup({ "Alice", "Bob" })
 S.lootMethod = { 2, 0, nil }
 local session = ns.session
 
--- Standings rows: present members only, Tickets descending by default, per-column directions.
+-- Standings rows: present members only, Need ascending by default, per-column directions.
 local rows = ns.standingsRows
-session.row("Alice-Realm", true).ip = 50
-session.row("Bob-Realm", true).ip = 400
-session.row("Absent-Realm", true).ip = 9999
+session.row("Alice-Realm", true).need = 50
+session.row("Bob-Realm", true).need = 400
+session.row("Absent-Realm", true).need = 9999
 local list = rows.build(rows.presentNames())
 check("present members only", #list == 3 and (function()
 	for _, row in ipairs(list) do
@@ -29,23 +29,24 @@ check("present members only", #list == 3 and (function()
 end)())
 rows.sort(list, rows.DEFAULT_SORT.key, rows.DEFAULT_SORT.dir)
 check(
-	"Tickets descending",
+	"Need ascending by default",
 	list[1].name == "Me-Realm" and list[2].name == "Alice-Realm" and list[3].name == "Bob-Realm"
 )
-check("tickets derive from IP", list[1].tickets == 100 and list[2].tickets == 50 and list[3].tickets == 11)
+check("counters ride on the rows", list[1].need == 0 and list[2].need == 50 and list[3].need == 400)
 rows.sort(list, "name", "asc")
 check("Raider ascending", list[1].name == "Alice-Realm" and list[3].name == "Me-Realm")
-rows.sort(list, "ip", "desc")
-check("IP descending", list[1].ip >= list[2].ip and list[2].ip >= list[3].ip)
+rows.sort(list, "need", "desc")
+check("Need descending", list[1].need >= list[2].need and list[2].need >= list[3].need)
 check(
 	"a new column starts in its own direction",
-	rows.toggle({ key = "tickets", dir = "desc" }, "name").dir == "asc"
-		and rows.toggle({ key = "tickets", dir = "asc" }, "ip").dir == "desc"
+	rows.toggle({ key = "need", dir = "desc" }, "name").dir == "asc"
+		and rows.toggle({ key = "need", dir = "desc" }, "ilvlCur").dir == "desc"
 )
-check("the same column flips", rows.toggle({ key = "ip", dir = "desc" }, "ip").dir == "asc")
+check("the same column flips", rows.toggle({ key = "need", dir = "desc" }, "need").dir == "asc")
 check(
 	"arrow marks only the sorted column",
-	rows.arrow({ key = "ip", dir = "asc" }, "ip") == " ^" and rows.arrow({ key = "ip", dir = "asc" }, "tickets") == ""
+	rows.arrow({ key = "need", dir = "asc" }, "need") == " ^"
+		and rows.arrow({ key = "need", dir = "asc" }, "name") == ""
 )
 check("display name drops the realm", rows.displayName("Thrall Stormrage-Area52") == "Thrall Stormrage")
 check(
@@ -55,7 +56,11 @@ check(
 )
 check(
 	"header tips exist for every column",
-	rows.HEADER_TIPS.ip and rows.HEADER_TIPS.tickets and rows.HEADER_TIPS.name and rows.HEADER_TIPS.ilvl
+	rows.HEADER_TIPS.need
+		and rows.HEADER_TIPS.name
+		and rows.HEADER_TIPS.ilvl
+		and rows.HEADER_TIPS.specs
+		and rows.HEADER_TIPS.profs
 )
 
 -- Chip grid helpers.
@@ -126,9 +131,9 @@ local entry = {
 	category = "adjust",
 	actor = "Me-Realm",
 	target = "Bob-Realm",
-	delta = "+10 IP",
+	delta = "+10 Need",
 	reason = "a|b",
-	ipAfter = 10,
+	needAfter = 10,
 }
 check("typed reasons double their pipes", lv.format(entry):find("a||b", 1, true) ~= nil)
 entry.category, entry.reason = "award", "|cffffffff|Hitem:1::|h[X]|h|r"
@@ -142,13 +147,12 @@ check(
 	lv.countText(1) == "1 Entry" and lv.countText(0) == "0 Entries" and lv.countText(200) == "200 Entries"
 )
 check(
-	"archive mode lists history newest first",
+	"live-only logs: no archive surface enters the live feed",
 	(function()
-		ns.logs.setHistory({ { epoch = 1, seq = 1 }, { epoch = 1, seq = 2 } })
-		lv.mode = "archive"
+		lv.mode = "archive" -- stale field: the view has no archive mode anymore
 		local items = lv.items()
 		lv.mode = "live"
-		return items[1].seq == 2
+		return lv.archive == nil and #items == ns.logs.count()
 	end)()
 )
 
@@ -202,20 +206,6 @@ do
 	cv.toast = 0
 end
 
--- Import/export window helpers.
-local iow = ns.iowindow
-check("count text", iow.countText(10, 10) == "10 characters")
-check("truncation named", iow.countText(10, 6):find("TRUNCATED", 1, true) ~= nil)
-check("empty paste prompt", select(2, iow.report("   ")) == false)
-check("bad string named", iow.report("junk"):find("missing the LVR1: header", 1, true) ~= nil)
-session.state.epoch = 1
-local text = assert(ns.importexport.export("A"))
-local report, ok = iow.report(text)
-check(
-	"good string ready",
-	ok and report:find("rows ready", 1, true) ~= nil and report:find("archived log", 1, true) ~= nil
-)
-
 -- Unified Create roll list: selection, hover remove, drag/button reorder, bag/picker adds.
 do
 	local SWORD = "|cffa335ee|Hitem:19019::::::::60:::::|h[Thunderfury]|h|r"
@@ -242,9 +232,66 @@ do
 		"row_body_selects_without_delete: body selects, count unchanged",
 		create.selectedEntry() ~= nil and create.selectedEntry().itemId == 12345 and ns.queue.count() == 3
 	)
+	-- check: create_inspector_shows_no_price
+	-- Scan every visible FontString reachable from the inspector (header card + tag panel):
+	-- a nil cost field proves nothing if a price label were painted elsewhere.
+	local function visibleTexts(root)
+		local out, seen = {}, {}
+		local function walk(node)
+			if type(node) ~= "table" or seen[node] then
+				return
+			end
+			seen[node] = true
+			if node.kind == "FontString" and type(node.text) == "string" and node.text ~= "" then
+				local vis = true
+				local cur = node
+				while cur do
+					if cur.shown == false then
+						vis = false
+						break
+					end
+					cur = cur.parent
+				end
+				if vis then
+					out[#out + 1] = node.text
+				end
+			end
+			for key, value in pairs(node) do
+				if key ~= "scripts" and key ~= "points" and key ~= "events" and type(value) == "table" then
+					walk(value)
+				end
+			end
+		end
+		walk(root)
+		return out
+	end
+	local inspectorTexts = {}
+	for _, root in ipairs({ page.header, page.tags }) do
+		for _, text in ipairs(visibleTexts(root)) do
+			inspectorTexts[#inspectorTexts + 1] = text
+		end
+	end
+	local priceText = nil
+	for _, text in ipairs(inspectorTexts) do
+		for word in text:gmatch("[%a]+") do
+			local lower = word:lower()
+			if word == "IP" or lower:sub(1, 5) == "price" or lower:sub(1, 4) == "cost" then
+				priceText = text
+			end
+		end
+	end
 	check(
-		"create_inspector_shows_no_price: no IP cost on the inspector",
-		create.selectedEntry() ~= nil and page.header.cost == nil
+		"create_inspector_shows_no_price: no price/cost/IP text on any visible inspector line",
+		create.selectedEntry() ~= nil and page.header.cost == nil and #inspectorTexts >= 3 and priceText == nil
+	)
+
+	-- check: refresh_reenables_after_cooldown
+	page.refreshBtn:Click()
+	check("refresh_reenables_after_cooldown: Refresh is disabled during its cooldown", page.refreshBtn.enabled == false)
+	S.advance(6)
+	check(
+		"refresh_reenables_after_cooldown: Refresh re-enables by itself when the cooldown ends",
+		page.refreshBtn.enabled == true
 	)
 
 	-- hover_remove_deletes_single_entry: hidden at rest, revealed on hover, stays while the
@@ -499,6 +546,32 @@ do
 	create.clearList()
 	S.bags[0], S.bags[1], S.cursor = {}, {}, {}
 	ns.lootintake.list = {}
+end
+
+-- check: headers_and_beacon_share_tooltips
+-- Standings header explanations read identically on hover and PadNav focus,
+-- and the minimap beacon shows its status tooltip the same way.
+do
+	ns.tool.open("standings")
+	local hit = ns.standingsView.page.colHitneed
+	hit.scripts.OnEnter(hit)
+	local hoverLines = table.concat(GameTooltip.lines, "|")
+	hit.scripts.OnLeave(hit)
+	hit.padFocused = true
+	hit:onHot(true)
+	local padLines = table.concat(GameTooltip.lines, "|")
+	hit:onHot(false)
+	local beacon = ns.minimapButton.frame
+	beacon:onHot(true)
+	local beaconLines = table.concat(GameTooltip.lines, "|")
+	beacon:onHot(false)
+	check(
+		"headers_and_beacon_share_tooltips: header hover equals pad focus; beacon names the window",
+		hoverLines ~= ""
+			and hoverLines == padLines
+			and (hoverLines):find("Need counter", 1, true) ~= nil
+			and (beaconLines):find("Hoardmark", 1, true) ~= nil
+	)
 end
 
 print = S.realPrint

@@ -18,7 +18,7 @@ name = "Host"
 class = "WARRIOR"
 realm = "Stormvale"
 kind = "user"
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
 
 [[clients.items]]
 id = 19019
@@ -32,7 +32,7 @@ name = "Bob"
 class = "MAGE"
 realm = "Moonvale"
 kind = "user"
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
 
 [[clients.items]]
 id = 19019
@@ -74,6 +74,14 @@ path = "HoardmarkTool.create.tags.specs.Mage"
 action = "advance"
 seconds = 0.3
 
+
+[[steps]]
+action = "advance"
+seconds = 2.2
+
+[[steps]]
+action = "advance"
+seconds = 9.0
 [[steps]]
 action = "click"
 client = "Host"

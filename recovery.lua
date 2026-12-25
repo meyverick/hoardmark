@@ -58,6 +58,8 @@ local function entryFromDraw(d)
 		requiredLevel = d.requiredLevel,
 		filter = ns.filter.copy(d.filter),
 		note = d.note,
+		origin = d.origin,
+		sourceGuid = d.sourceGuid,
 	}
 end
 
@@ -89,6 +91,7 @@ local function requeueFromReply(parsed)
 		itemId = parsed.itemId,
 		filter = parsed.filter,
 		note = parsed.note,
+		origin = parsed.origin,
 	}
 end
 
@@ -114,7 +117,25 @@ end
 -- Replies carrying our nonce: roster members merge at once (newest wins); other group
 -- members buffer as fallback and apply at finish only when no roster reply arrived.
 function recovery.collectStandings(snap, sender)
-	if recovery.state ~= "waiting" or snap.nonce ~= nonce then
+	if recovery.state ~= "waiting" then
+		-- Recovery is over. A trailing snapshot from the recovery roster (or
+		-- the current host) takes the normal adopt path in sync.onStateFull
+		-- (which the protocol router still gates to the host or a solicited
+		-- nonce), matching collectQueue. A solicited sender outside that
+		-- roster must not move standings once the merge has settled: note
+		-- only its history head (a void may still ride along) and consume it.
+		local inRoster = rosterSnapshot and rosterSnapshot[ns.canonical(sender or "")] or false
+		local isHost = ns.isHostSender and ns.isHostSender(sender) or false
+		if not inRoster and not isHost then
+			local head = snap.historyHead
+			if head and ns.history and ns.history.noteHead then
+				ns.history.noteHead(head.gen, head.newest, head.voided)
+			end
+			return true
+		end
+		return false
+	end
+	if snap.nonce ~= nonce then
 		return snap.nonce ~= "" and ns.solicitedValid(snap.nonce)
 	end
 	if rosterSnapshot and rosterSnapshot[ns.canonical(sender or "")] then
@@ -163,7 +184,12 @@ function recovery.collectQueue(queue, sender)
 end
 
 function recovery.collectDraw(parsed)
-	requeueFromReply(parsed)
+	-- Only a reply inside the waiting window requeues: after finish the merge
+	-- is settled and the draw may already be resolved, so a late replica is
+	-- dropped outright instead of being held for the next recovery.
+	if recovery.state == "waiting" then
+		requeueFromReply(parsed)
+	end
 end
 
 function recovery.finish()
@@ -195,7 +221,7 @@ function recovery.finish()
 	local epoch = ns.session.claim()
 	recovery.state = "ready"
 	if ns.session.isPartial() then
-		ns.print("recovered from a partial replica; absent members may be missing. Export soon.")
+		ns.print("recovered from a partial replica; absent members may be missing.")
 	end
 	local text = (ns.playerName() or "the Master Looter") .. " took over the standings (epoch " .. epoch .. ")"
 	if recovery.reason == "acquired" then

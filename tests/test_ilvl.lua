@@ -1,5 +1,6 @@
--- test_ilvl.lua -- session-ephemeral ilvl map: strict semver parse/compare,
--- max watermark monotonicity, report validation, sends, and host-gated pulls.
+-- test_ilvl.lua -- version presence (ilvl.lua) plus library-sourced current
+-- item levels (facts.lua): one current level, no session maximum, no Hoardmark
+-- item-level traffic, invalid reports dropped (task 3.1).
 local S = assert(loadfile("tests/stub.lua"))()
 
 local function check(label, ok)
@@ -8,7 +9,7 @@ local function check(label, ok)
 	end
 end
 
-local ns = S.load("core.lua", "group.lua", "protocol.lua", "sync_tx.lua", "ilvl.lua")
+local ns = S.load("core.lua", "group.lua", "protocol.lua", "sync_tx.lua", "facts.lua", "ilvl.lua")
 local ilvl = ns.ilvl
 S.setGroup({ "Alice", "Bob" })
 S.lootMethod = { 2, 0, nil } -- player hosts
@@ -26,41 +27,22 @@ check("minor wins", ilvl.compareVersions({ 0, 1, 0 }, { 0, 2, 0 }) < 0)
 check("major beats minor", ilvl.compareVersions({ 1, 0, 0 }, { 0, 99, 99 }) > 0)
 check("patch decides", ilvl.compareVersions({ 0, 1, 1 }, { 0, 1, 2 }) < 0)
 
--- Record: max watermark never drops; garbage dropped.
-check("max_watermark_never_drops: record ok", ilvl.record("Bob-Realm", 412.35, "0.1.0") == true)
-check("max_watermark_never_drops: cur stored", ilvl.entries["Bob-Realm"].cur == 412.35)
-ilvl.record("Bob-Realm", 409.0, "0.1.0")
-check("max_watermark_never_drops: cur drops", ilvl.entries["Bob-Realm"].cur == 409.0)
-check("max_watermark_never_drops: max sticks", ilvl.entries["Bob-Realm"].max == 412.35)
-for _, bad in ipairs({ 0, -5, 100000, 1e12 }) do
-	check("drops level " .. tostring(bad), ilvl.record("Bob-Realm", bad, "0.1.0") == false)
-end
-check("drops non-number", ilvl.record("Bob-Realm", "412", "0.1.0") == false)
-check("drops bad name", ilvl.record("", 412.35, "0.1.0") == false)
-check("garbage intact", ilvl.entries["Bob-Realm"].cur == 409.0)
-
--- Group max follows parsed versions only; unknowns never move it.
+-- Version entries: recorded from VER reports, group max over parsed versions only.
 S.addonVersion = "0.1.0"
-check("max is own", ilvl.groupMax()[2] == 1)
-ilvl.record("Alice-Realm", 500.0, "0.2.0")
-check("newer member moves max", ilvl.groupMax()[2] == 2)
-ilvl.record("Zed-Realm", 1.0, "garbage!!")
+ilvl.onVer("Alice-Realm", { "0.2.0" })
+-- check: member_version_report_recorded
+check(
+	"member_version_report_recorded: VER report records the member version",
+	ilvl.entries["Alice-Realm"].version == "0.2.0"
+)
+check("max is own when newer member heard", ilvl.groupMax()[2] == 2)
+ilvl.onVer("Bob-Realm", { "garbage!!" })
 check("garbage never moves max", ilvl.groupMax()[2] == 2)
-check("outdated self", ilvl.isOutdated("Me-Realm") == false) -- own version counted, not entries
+check("outdated member", ilvl.isOutdated("Bob-Realm") == false) -- unparseable is never outdated
+ilvl.onVer("Bob-Realm", { "0.1.0" })
 check("outdated member", ilvl.isOutdated("Bob-Realm") == true)
 check("current member clean", ilvl.isOutdated("Alice-Realm") == false)
-check("unknown never outdated", ilvl.isOutdated("Zed-Realm") == false)
 check("absent never outdated", ilvl.isOutdated("Ghost-Realm") == false)
-S.addonVersion = "0.0.1"
-check("older self flags", ilvl.isOutdated("Bob-Realm") == true)
-
--- Own level: warmup zero and absurd values read as nil.
-S.avgIlvl = 0
-check("warmup nil", ilvl.ownLevel() == nil)
-S.avgIlvl = 412.356
-check("level reads", ilvl.ownLevel() == 412.356)
-S.avgIlvl = 1e12
-check("absurd nil", ilvl.ownLevel() == nil)
 
 -- Own version: driven by the stub, "" when unreadable.
 S.addonVersion = "1.2.3"
@@ -72,75 +54,139 @@ _G.C_AddOns = nil
 check("missing api blank", ilvl.ownVersion() == "")
 _G.C_AddOns = savedAddons
 S.addonVersion = "0.2.0"
-S.avgIlvl = 418.1
 
--- Sends: solo stays silent; grouped sends once per change; force resends.
+-- DISPATCH: version changes still notify the views.
+local ilvlChanges = 0
+ns.on("ILVL_CHANGED", function()
+	ilvlChanges = ilvlChanges + 1
+end)
+ilvl.onVer("Bob-Realm", { "0.2.0" })
+check("version change dispatches ILVL_CHANGED", ilvlChanges >= 1 and ilvl.isOutdated("Bob-Realm") == false)
+
+-- VER sends only with a group channel; REQVER pull is host-gated.
 S.setGroup({})
-check("solo_records_own_level_silently: solo send stays silent", ilvl.sendIlvl(false) == false and #S.sent == 0)
-check(
-	"solo_records_own_level_silently: self recorded cur and max",
-	ilvl.entries["Me-Realm"] ~= nil and ilvl.entries["Me-Realm"].cur == 418.1 and ilvl.entries["Me-Realm"].max == 418.1
-)
-check(
-	"solo_records_own_level_silently: recordOwn alone sends nothing",
-	ilvl.recordOwn() == true and #S.sent == 0 and ilvl.entries["Me-Realm"].cur == 418.1
-)
+check("solo sendVer stays silent", ilvl.sendVer() == false and #S.sent == 0)
 S.setGroup({ "Alice", "Bob" })
-check("join sends", ilvl.sendIlvl(false) == true)
-check("one message queued", #S.sent == 1)
-check("payload shape", S.sent[1].text == "HDM1|ILVL|418.10|0.2.0")
-check("self recorded", ilvl.entries["Me-Realm"].cur == 418.1)
-check("unchanged silent", ilvl.sendIlvl(false) == false and #S.sent == 1)
-check("forced resends", ilvl.sendIlvl(true) == true and #S.sent == 2)
-S.avgIlvl = 0
-check("warmup never sends", ilvl.sendIlvl(true) == false)
-S.avgIlvl = 418.1
-check("ver sends", ilvl.sendVer() == true and S.sent[#S.sent].text == "HDM1|VER|0.2.0")
-
--- Pulls: host-only, windowed; duplicate nonces answered once.
-check("host sync", ilvl.requestSync() == true and ilvl.syncUntil == S.clock + 5)
-check("host verify", ilvl.requestVerify() == true and ilvl.verifyUntil == S.clock + 5)
-S.lootMethod = { 2, 1, nil } -- Alice-Realm hosts now
-S.setGroup({ "Alice", "Bob" })
-check("non-host sync refused", ilvl.requestSync() == false)
-check("non-host verify refused", ilvl.requestVerify() == false)
-local before = #S.sent
-ns.route(assert(ns.encode("REQILVL", { "dup1" })), "Alice-Realm")
-ns.route(assert(ns.encode("REQILVL", { "dup1" })), "Alice-Realm")
-check("duplicate pull answered once", #S.sent == before + 1)
-ns.route(assert(ns.encode("REQVER", { "dup2" })), "Bob-Realm")
-check("non-host pull dropped", #S.sent == before + 1)
+check("ver sends grouped", ilvl.sendVer() == true and S.sent[#S.sent].text == "HDM2|VER|0.2.0")
+local sentBeforePull = #S.sent
+check("host verify", ilvl.requestVerify() == true and ilvl.verifyUntil == nil)
+check("host verify sent REQVER", S.sent[#S.sent].text:find("^HDM2|REQVER|", 1) ~= nil and #S.sent == sentBeforePull + 1)
+S.lootMethod = { 2, 1, nil } -- Alice-Realm hosts now, player does not
+-- check: non_host_version_pull_dropped
+check("non_host_version_pull_dropped: non-host verify refused", ilvl.requestVerify() == false)
 S.lootMethod = { 2, 0, nil }
 
--- Member reports land through the router.
-ns.route(assert(ns.encode("ILVL", { "377.50", "0.1.9" })), "Bob-Realm")
-check("routed cur", ilvl.entries["Bob-Realm"].cur == 377.5)
-check("routed max keeps best", ilvl.entries["Bob-Realm"].max == 412.35)
-ns.route(assert(ns.encode("VER", { "0.3.0" })), "Zed-Realm")
-check("ver keeps level data", ilvl.entries["Zed-Realm"].cur == 1.0 and ilvl.entries["Zed-Realm"].version == "0.3.0")
+-- reset clears version entries and windows.
+ilvl.reset()
+check("reset clears entries", next(ilvl.entries) == nil)
 
--- Leaving the group clears peers and resets the watermark, keeping live self.
-ilvl.record("Me-Realm", 500, "0.2.0")
-check("disband_clears_peers_and_resets_watermark: self watermark raised", ilvl.entries["Me-Realm"].max == 500)
-local sentBeforeLeave = #S.sent
+-- Library item levels through the read layer.
+ns.facts.ensureWatch()
+check("group watch held while grouped", ns.facts.watchActive() == true and S.liveFactWatches == 1)
+local function seedIlvl(player, value)
+	S.setFact(player, "ilvl", value)
+	S.facts[player .. "-Realm"] = S.facts[player]
+end
+seedIlvl("Bob", 412.35)
+-- check: current_level_updates_both_ways
+check(
+	"current_level_updates_both_ways: held current level reads from the library",
+	ns.facts.snapshot("Bob-Realm").ilvl == 412.35
+)
+seedIlvl("Bob", 409.0)
+check("current_level_updates_both_ways: level follows the member down", ns.facts.snapshot("Bob-Realm").ilvl == 409.0)
+-- check: no_session_maximum_anywhere
+ilvl.onVer("Bob-Realm", { "0.2.0" })
+check(
+	"no_session_maximum_anywhere: no max stored in version entries or snapshots",
+	ilvl.entries["Bob-Realm"].cur == nil
+		and ilvl.entries["Bob-Realm"].max == nil
+		and ns.facts.snapshot("Bob-Realm").ilvl == 409.0
+)
+-- Out-of-range reports are dropped, held value unchanged.
+local heldBefore = ns.facts.snapshot("Bob-Realm").ilvl
+for _, bad in ipairs({ 0, -5, 100000, 1e12 }) do
+	seedIlvl("Bob", bad)
+end
+seedIlvl("Bob", "not a number")
+-- check: out_of_range_level_dropped
+check(
+	"out_of_range_level_dropped: invalid reports leave the held level unchanged",
+	ns.facts.snapshot("Bob-Realm").ilvl == heldBefore
+)
+-- A gear change updates silently: no Hoardmark ILVL traffic exists to send.
+local sentBeforeGear = #S.sent
+seedIlvl("Bob", 418.5)
+-- check: gear_change_without_hoardmark_traffic
+check(
+	"gear_change_without_hoardmark_traffic: held level updates with zero Hoardmark sends",
+	ns.facts.snapshot("Bob-Realm").ilvl == 418.5 and #S.sent == sentBeforeGear
+)
+-- A new host needs no pull: levels arrive from the watch alone.
+check("REQILVL kind is gone", ns.encode("REQILVL", { "n" }) == nil and ns.encode("ILVL", { "1.0", "0.2.0" }) == nil)
+seedIlvl("Alice", 377.5)
+-- check: new_host_levels_without_pull
+check(
+	"new_host_levels_without_pull: member level fills from the watch with no pull round trip",
+	ns.facts.snapshot("Alice-Realm").ilvl == 377.5 and #S.sent == sentBeforeGear
+)
+
+-- Solo: own level reads locally, silently, with no missing-addon conceit.
 S.setGroup({})
 S.fire("GROUP_ROSTER_UPDATE")
+seedIlvl("Me", 401.25)
+local sentSolo = #S.sent
+-- check: solo_records_own_level_silently
 check(
-	"disband_clears_peers_and_resets_watermark: peer entries cleared",
-	ilvl.entries["Bob-Realm"] == nil and ilvl.entries["Alice-Realm"] == nil and ilvl.entries["Zed-Realm"] == nil
+	"solo_records_own_level_silently: own live level reads locally with no wire traffic",
+	ns.facts.snapshot("Me-Realm").ilvl == 401.25 and #S.sent == sentSolo
 )
+check("solo watch released", ns.facts.watchActive() == false and S.liveFactWatches == 0)
+
+-- Disband clears peer levels and version entries; only own fresh level remains.
+S.setGroup({ "Alice", "Bob" })
+S.fire("GROUP_ROSTER_UPDATE")
+seedIlvl("Bob", 420.0)
+ilvl.onVer("Bob-Realm", { "0.2.0" })
 check(
-	"disband_clears_peers_and_resets_watermark: only live self remains",
-	ilvl.entries["Me-Realm"] ~= nil and next(ilvl.entries, "Me-Realm") == nil
+	"setup: peer level and version held",
+	ns.facts.snapshot("Bob-Realm").ilvl == 420.0 and ilvl.entries["Bob-Realm"] ~= nil
 )
+S.setGroup({})
+S.fire("GROUP_ROSTER_UPDATE")
+-- check: disband_clears_peer_levels
 check(
-	"disband_clears_peers_and_resets_watermark: watermark resets to fresh live level",
-	ilvl.entries["Me-Realm"].cur == 418.1 and ilvl.entries["Me-Realm"].max == 418.1
+	"disband_clears_peer_levels: peer levels and version entries cleared, watch cancelled",
+	ns.facts.snapshot("Bob-Realm").ilvl == nil and next(ilvl.entries) == nil and ns.facts.watchActive() == false
 )
-check(
-	"disband_clears_peers_and_resets_watermark: send state cleared",
-	ilvl.lastSent == nil and ilvl.syncUntil == nil and ilvl.verifyUntil == nil
-)
-check("disband_clears_peers_and_resets_watermark: solo disband sends nothing", #S.sent == sentBeforeLeave)
+check("disband: own level still reads locally", ns.facts.snapshot("Me-Realm").ilvl == 401.25)
+
+-- Exactly one WatchGroup while grouped: many peer reads and roster events
+-- with no lane change must not re-subscribe (count registrations, not handles).
+do
+	S.setGroup({ "Alice", "Bob" })
+	S.lootMethod = { 2, 0, nil }
+	local lcf = _G.LibCharacterFacts
+	local origWatchGroup = lcf.WatchGroup
+	local registrations = 0
+	lcf.WatchGroup = function(...)
+		registrations = registrations + 1
+		return origWatchGroup(...)
+	end
+	for _ = 1, 5 do
+		ns.facts.snapshot("Bob-Realm")
+	end
+	S.fire("GROUP_ROSTER_UPDATE")
+	S.fire("GROUP_ROSTER_UPDATE")
+	ns.facts.ensureWatch()
+	ns.facts.ensureWatch()
+	check(
+		"exactly_one_watch_group: many reads and roster events register exactly once",
+		registrations == 1 and S.liveFactWatches == 1 and ns.facts.watchActive() == true
+	)
+	lcf.WatchGroup = origWatchGroup
+	ns.facts.releaseWatch()
+	check("exactly_one_watch_group: release cancels the single watch", S.liveFactWatches == 0)
+end
 
 S.realPrint("test_ilvl ok\n")

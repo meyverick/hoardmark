@@ -1,5 +1,5 @@
 -- test_standings_rows.lua -- name column room, ellipsis rule, header/cell alignment,
--- and the compact Specs/Profs profile cells (1100x540 host split, NAME_RESERVE 412).
+-- and the compact Specs/Profs profile cells (1100x540 host split, NAME_RESERVE 354).
 local S = assert(loadfile("tests/stub.lua"))()
 
 local function check(label, ok)
@@ -13,11 +13,13 @@ S.setGroup({ "Alice" })
 S.lootMethod = { 2, 0, nil }
 local rows = ns.standingsRows
 
-check("nameRoom(553) == 109", rows.nameRoom(553) == 109)
+check("nameRoom(553) == 167", rows.nameRoom(553) == 167)
 check("nameRoom(40) == 0", rows.nameRoom(40) == 0)
-check("name reserve is 412", rows.NAME_RESERVE == 412 and rows.NAME_LEFT == 32)
+check("name reserve is 354", rows.NAME_RESERVE == 354 and rows.NAME_LEFT == 32)
 
--- Column table (D5): right-to-left tickets/ip/ilvl then profs/specs, every gap 8u.
+-- Column table (D5/D10): right-to-left need/ilvl then profs/specs, 8u gaps throughout;
+-- the single 44-wide Need column replaced the two old balance columns.
+-- check: specs_and_profs_compact_formatting
 local COL = {}
 for _, col in ipairs(rows.COLUMNS) do
 	COL[col.key] = col
@@ -26,19 +28,17 @@ check(
 	"specs_and_profs_compact_formatting: column widths and offsets",
 	COL.specs ~= nil
 		and COL.specs.width == 100
-		and COL.specs.offset == 304
+		and COL.specs.offset == 246
 		and COL.profs ~= nil
 		and COL.profs.width == 88
-		and COL.profs.offset == 208
-		and COL.tickets.width == 50
-		and COL.tickets.offset == 10
-		and COL.ip.width == 44
-		and COL.ip.offset == 68
+		and COL.profs.offset == 150
+		and COL.need.width == 44
+		and COL.need.offset == 10
 		and COL.ilvl.width == 80
-		and COL.ilvl.offset == 120
+		and COL.ilvl.offset == 62
 )
 do
-	local ordered = { COL.tickets, COL.ip, COL.ilvl, COL.profs, COL.specs }
+	local ordered = { COL.need, COL.ilvl, COL.profs, COL.specs }
 	local prevEnd = nil
 	for _, col in ipairs(ordered) do
 		if prevEnd ~= nil then
@@ -58,10 +58,9 @@ local function bindRow(name, rowWidth, extra)
 	row.profs.glyphWidth = 6
 	local item = {
 		name = name,
-		ip = 100,
-		tickets = 100,
+		need = 100,
+
 		ilvlCur = nil,
-		ilvlMax = nil,
 		ilvlState = "noaddon",
 		outdated = false,
 	}
@@ -74,15 +73,19 @@ local function bindRow(name, rowWidth, extra)
 	return row, item
 end
 
+-- check: nine_char_name_unclipped_at_default
 local nine = bindRow("Meyverick", 553)
 check("nine_char_name_unclipped_at_default: nine characters show in full", nine.name.text == "Meyverick")
-check("nine_char_name_unclipped_at_default: name room is at least 109", rows.nameRoom(553) >= 109)
+check("nine_char_name_unclipped_at_default: name room is at least 167", rows.nameRoom(553) >= 167)
 check("word wrap off on bound rows", nine.name.wordWrap == false)
 
+-- A 13-character name now fits the wider 167u room whole; a 20-character name truncates.
 local thirteen = bindRow("Thalassianxxx", 553)
-check("thirteen characters truncate", thirteen.name.text:sub(-3) == "...")
-check("truncated width fits the room", thirteen.name:GetStringWidth() <= rows.nameRoom(553))
-check("word wrap off when truncated", thirteen.name.wordWrap == false)
+check("thirteen characters show in full", thirteen.name.text == "Thalassianxxx")
+local twenty = bindRow("Thalassianxxxxxxxxxx", 553)
+check("twenty characters truncate", twenty.name.text:sub(-3) == "...")
+check("truncated width fits the room", twenty.name:GetStringWidth() <= rows.nameRoom(553))
+check("word wrap off when truncated", twenty.name.wordWrap == false)
 
 local zero = bindRow("Meyverick", 40)
 check("a room of 0 shows ...", zero.name.text == "...")
@@ -93,6 +96,7 @@ check("a one-glyph name fits a room of 12", tiny.name.text == "A")
 local tinyLong = bindRow("Al", rows.NAME_LEFT + rows.NAME_RESERVE + 12)
 check("a name wider than a room of 12 shows ...", tinyLong.name.text == "...")
 
+-- check: column_headers_align_with_cells
 local header = CreateFrame("Frame")
 for _, col in ipairs(rows.COLUMNS) do
 	local label = rows.buildHeaderLabel(header, col)
@@ -125,10 +129,9 @@ check("role icon at LEFT 10 for 4px gap after mark", offX == 10)
 -- Persistent selected wash via built-in scrolllist chrome (isSelected).
 local selItem = {
 	name = "Meyverick",
-	ip = 100,
-	tickets = 100,
+	need = 100,
+
 	ilvlCur = nil,
-	ilvlMax = nil,
 	ilvlState = "noaddon",
 	outdated = false,
 }
@@ -148,10 +151,9 @@ selList:SetItems({
 	selItem,
 	{
 		name = "Alice",
-		ip = 50,
-		tickets = 50,
+		need = 50,
+
 		ilvlCur = nil,
-		ilvlMax = nil,
 		ilvlState = "noaddon",
 		outdated = false,
 	},
@@ -163,20 +165,20 @@ check("picked row shows selected highlight", selRow.sel:IsShown())
 check("unpicked row hides mark", not otherRow.mark:IsShown())
 check("unpicked row hides selected highlight", not otherRow.sel:IsShown())
 check(
-	"tickets column wears titleYellow (not white fallback)",
-	selRow.tickets.colour[1] == U.T.titleYellow[1] and selRow.tickets.colour[3] == U.T.titleYellow[3]
+	"need column wears titleYellow (not white fallback)",
+	selRow.need.colour[1] == U.T.titleYellow[1] and selRow.need.colour[3] == U.T.titleYellow[3]
 )
 
+-- check: selected_row_specs_profs_stay_readable
 -- Selected-row contrast (NOTE B): textSoft/dim fall below 4.5:1 over the bronze
 -- selection band (measured on pixels: Specs cell textSoft min 4.17, dim 2.10), so a
 -- selected row binds Specs/Profs in the white 'text' token (5.88:1) instead.
 do
 	local selBindItem = {
 		name = "Bob-Realm",
-		ip = 0,
-		tickets = 100,
+		need = 0,
+
 		ilvlCur = 100,
-		ilvlMax = 100,
 		ilvlState = "ok",
 		outdated = false,
 		profile = {
@@ -330,7 +332,6 @@ local function leafRow(entry)
 		profileState = "ok",
 		ilvlState = "ok",
 		ilvlCur = 100,
-		ilvlMax = 100,
 	})
 end
 local worstSpecs = {
@@ -352,6 +353,7 @@ check(
 	"specs_and_profs_compact_formatting: worst-case profs fit 88u leaf",
 	worstProfs.profs.text == "Ench / Tailor" and worstProfs.profs:GetStringWidth() <= COL.profs.width
 )
+-- check: no_second_spec_marked_distinctly
 -- Confirmed absent Dual Spec (secondSpec == false) is marked distinctly from
 -- unknown/inspected (secondSpec == nil) in both the cell and the full line.
 check(
@@ -431,31 +433,42 @@ check(
 	pathological.specLine == "Spec: Arms/Fury/Protection (Dual: Protection)"
 )
 
--- Missing / waiting / inspected states (lead state mapping).
-ns.profile = {
-	entries = {
-		["Silent-Realm"] = nil,
-		["Rep-Realm"] = { specName = "Arms", professions = { Mining = 200 }, source = "facts" },
-		["Waited-Realm"] = { source = "profile" },
-		["Seen-Realm"] = { specName = "Fury", source = "inspect" },
-		["None-Realm"] = {
-			specName = false,
-			secondSpec = false,
-			professions = {},
-			source = "profile",
-		},
-	},
-}
+-- check: profile_missing_waiting_and_inspected_states
+-- Missing / waiting / inspected states (lead state mapping). Library facts seed
+-- the reporting members; inspected-only entries are preset on the built item
+-- (profileFor honours item.profile), as a fresh inspect reading would supply.
+S.setGroup({ "Alice", "Rep", "None", "SeenOk" })
+local function seedFactsSR(bare, snap)
+	S.setFacts(bare, snap)
+	S.facts[bare .. "-Realm"] = S.facts[bare]
+end
+seedFactsSR("Rep", {
+	class = "WARRIOR",
+	level = 60,
+	spec = { active = "Arms", second = false },
+	professions = { { name = "Mining", rank = 200 } },
+})
+seedFactsSR("None", {
+	class = "WARRIOR",
+	level = 60,
+	spec = { active = false, second = false },
+	professions = {},
+	ilvl = 100,
+})
+seedFactsSR("SeenOk", { class = "WARRIOR", level = 60, ilvl = 100 })
 ns.ilvl.entries["Waited-Realm"] = { version = "0.3.1" }
-ns.ilvl.entries["None-Realm"] = { cur = 100, max = 100 }
+ns.ilvl.entries["SeenAnswered-Realm"] = { version = "0.3.1" }
 
-local function builtRow(name)
-	local list = rows.build({ name })
-	local item = list[1]
-	local row, _ = bindRow(name, 553, item)
-	-- bindRow in this file rebuilds a bare item; rebind the built item so the
-	-- profile/ilvl state derivation in rows.build is what the cells show.
+local function builtRow(name, preset)
+	local item = rows.build({ name })[1]
+	if preset then
+		item.profile = preset
+	end
+	local row = CreateFrame("Frame")
+	rows.buildRow(row)
 	rows.bindRow(row, item, nil, 553)
+	local _, profileState = rows.profileFor(item)
+	item.profileState = profileState
 	return row, item
 end
 
@@ -485,14 +498,14 @@ check(
 		and repRow.waitMark.shown == true
 		and repRow.noAddonMark.shown == false
 		and repRow.ilvlLine == "iLvl: not reported yet"
-		and repRow.specs.text == "Arms"
+		and repRow.specs.text == "Arms / -"
 		and repRow.profs.text == "Mine"
 )
 check(
 	"profile_missing_waiting_and_inspected_states: silent and inspected keep no-addon ilvl",
 	silentItem.ilvlState == "noaddon"
 )
-local seenRow, seenItem = builtRow("Seen-Realm")
+local seenRow, seenItem = builtRow("Seen-Realm", { specName = "Fury", source = "inspect" })
 -- Inspected AND never answered (ilvlState noaddon): the whole row reads as
 -- no-reply -- Profs dash + "no reply yet", matching the iLvl red X -- while
 -- Specs still shows the inspected active spec.
@@ -512,9 +525,7 @@ check(
 )
 -- Inspected source but the member DID answer something (ilvl waiting/ok): the
 -- profile may still arrive, so Profs stays pending "?" / "not reported yet".
-ns.profile.entries["SeenAnswered-Realm"] = { specName = "Fury", source = "inspect" }
-ns.ilvl.entries["SeenAnswered-Realm"] = { version = "0.3.1" }
-local seenAnsweredRow, seenAnsweredItem = builtRow("SeenAnswered-Realm")
+local seenAnsweredRow, seenAnsweredItem = builtRow("SeenAnswered-Realm", { specName = "Fury", source = "inspect" })
 check(
 	"profile_missing_waiting_and_inspected_states: inspected member who answered waiting keeps profs pending",
 	seenAnsweredItem.profileState == "inspected"
@@ -524,9 +535,7 @@ check(
 		and seenAnsweredRow.specLine == "Spec: Fury (inspected)"
 		and seenAnsweredRow.profsLine == "Professions: not reported yet"
 )
-ns.profile.entries["SeenOk-Realm"] = { specName = "Arms", source = "inspect" }
-ns.ilvl.entries["SeenOk-Realm"] = { cur = 100, max = 100 }
-local seenOkRow, seenOkItem = builtRow("SeenOk-Realm")
+local seenOkRow, seenOkItem = builtRow("SeenOk-Realm", { specName = "Arms", source = "inspect" })
 check(
 	"profile_missing_waiting_and_inspected_states: inspected member who answered ok keeps profs pending",
 	seenOkItem.profileState == "inspected"
@@ -546,18 +555,18 @@ check(
 -- An entry built inspect-only whose source later flips to a real reporter
 -- (secondSpec/professions supplied) must stop reading as inspected.
 local mutEntry = { specName = "Fury", source = "inspect" }
-ns.profile.entries["Mut-Realm"] = mutEntry
 local mutItem = rows.build({ "Mut-Realm" })[1]
-check(
-	"profile_missing_waiting_and_inspected_states: inspect-only entry starts inspected",
-	mutItem.profileState == "inspected"
-)
+mutItem.profile = mutEntry
+local _, mutStartState = rows.profileFor(mutItem)
+check("profile_missing_waiting_and_inspected_states: inspect-only entry starts inspected", mutStartState == "inspected")
 mutEntry.source = "profile"
 mutEntry.secondSpec = "Arms"
 mutEntry.professions = { Tailoring = 300 }
 local _, mutState = rows.profileFor(mutItem)
 check("profile_missing_waiting_and_inspected_states: reporting source never reads inspected", mutState == "ok")
-local mutRow, _ = bindRow("Mut-Realm", 553, mutItem)
+local mutRow = CreateFrame("Frame")
+rows.buildRow(mutRow)
+rows.bindRow(mutRow, mutItem, nil, 553)
 check(
 	"profile_missing_waiting_and_inspected_states: reporting entry shows dual and professions, no (inspected)",
 	mutRow.specLine == "Spec: Fury (Dual: Arms)"
@@ -566,11 +575,119 @@ check(
 		and mutRow.profsLine == "Professions: Tailoring 300"
 )
 
+-- check: missing_level_vs_missing_addon_marks
+-- Present-but-no-level reads as waiting (? mark, cause line); never-answered reads
+-- as no-addon (red mark, no-reply line). Reuses the seeded Waited/Silent members.
+do
+	local waitedItem = rows.build({ "Waited-Realm" })[1]
+	local silentItem = rows.build({ "Silent-Realm" })[1]
+	local waitedBind = CreateFrame("Frame")
+	rows.buildRow(waitedBind)
+	rows.bindRow(waitedBind, waitedItem, nil, 553)
+	local silentBind = CreateFrame("Frame")
+	rows.buildRow(silentBind)
+	rows.bindRow(silentBind, silentItem, nil, 553)
+	check(
+		"missing_level_vs_missing_addon_marks: present member waits, silent member is no-addon",
+		waitedItem.ilvlState == "waiting"
+			and waitedBind.waitMark.shown == true
+			and waitedBind.noAddonMark.shown == false
+			and waitedBind.ilvlLine == "iLvl: not reported yet"
+			and silentItem.ilvlState == "noaddon"
+			and silentBind.waitMark.shown == false
+			and silentBind.noAddonMark.shown == true
+			and silentBind.ilvlLine == "iLvl: no reply yet"
+			and (waitedBind.ilvlHint or ""):find("Sync", 1, true) == nil
+			and (silentBind.ilvlHint or ""):find("Sync", 1, true) == nil
+	)
+end
+
+-- check: default_sort_need_then_name
+-- Default sort: lowest Need counter first, name within equal counters.
+do
+	local sortList = {
+		{ name = "Zed-Realm", need = 1 },
+		{ name = "Amy-Realm", need = 2 },
+		{ name = "Bob-Realm", need = 1 },
+		{ name = "Cat-Realm", need = 0 },
+	}
+	rows.sort(sortList, rows.DEFAULT_SORT.key, rows.DEFAULT_SORT.dir)
+	check(
+		"default_sort_need_then_name: need ascending then name",
+		rows.DEFAULT_SORT.key == "need"
+			and rows.DEFAULT_SORT.dir == "asc"
+			and sortList[1].name == "Cat-Realm"
+			and sortList[2].name == "Bob-Realm"
+			and sortList[3].name == "Zed-Realm"
+			and sortList[4].name == "Amy-Realm"
+	)
+end
+
+-- check: non_host_full_width_standings
+-- A non-host opens the single-pane Standings: full-width table with Specs/Profs,
+-- no Verify or Inspector, and exactly the Need/iLvl/Name sort choices.
+do
+	local peerNs = S.fullLoad()
+	S.setGroup({ "Alice" })
+	S.lootMethod = { 2, 1, nil }
+	S.login()
+	peerNs.tool.open("standings")
+	local ppage = peerNs.standingsView.page
+	ppage.sortColDrop:GenerateMenu()
+	local sortKeys = {}
+	for _, box in ipairs(ppage.sortColDrop._menu.boxes or {}) do
+		sortKeys[#sortKeys + 1] = box.key
+	end
+	local peerRow = CreateFrame("Frame")
+	peerNs.standingsRows.buildRow(peerRow)
+	peerNs.standingsRows.bindRow(peerRow, {
+		name = "Alice-Realm",
+		need = 0,
+		ilvlState = "waiting",
+		outdated = false,
+		profile = { specName = "Fury", secondSpec = false, professions = { Mining = 10 }, source = "profile" },
+	}, nil, 860)
+	check(
+		"non_host_full_width_standings: peer single pane, three sorts, no host controls",
+		ppage.leftPane:IsShown()
+			and not ppage.rightPane:IsShown()
+			and ppage.verifyBtn ~= nil
+			and ppage.verifyBtn:IsShown() == false
+			and ppage.syncBtn == nil
+			and #sortKeys == 3
+			and sortKeys[1] == "need"
+			and sortKeys[2] == "ilvlCur"
+			and sortKeys[3] == "name"
+			and peerRow.specs.text == "Fury / -"
+			and peerRow.profs.text == "Mine"
+	)
+end
+
 -- Header tips name the new columns; Specs states Active / Dual.
 check(
 	"specs_and_profs_compact_formatting: header tips",
 	(rows.HEADER_TIPS.specs[2] or ""):find("Active / Dual", 1, true) ~= nil
 		and (rows.HEADER_TIPS.profs[1] or "") == "Professions"
 )
+
+-- Current-level sort (hoardmark-ilvl): numeric levels order, unknowns last.
+do
+	local sortList = {
+		{ name = "Low-Realm", ilvlCur = 100.5 },
+		{ name = "None-Realm", ilvlCur = nil },
+		{ name = "High-Realm", ilvlCur = 412.35 },
+	}
+	rows.sort(sortList, "ilvlCur", "desc")
+	-- check: sort_by_current_level_unknowns_last
+	check(
+		"sort_by_current_level_unknowns_last: descending ranks known levels, unknown last",
+		sortList[1].name == "High-Realm" and sortList[2].name == "Low-Realm" and sortList[3].name == "None-Realm"
+	)
+	rows.sort(sortList, "ilvlCur", "asc")
+	check(
+		"sort_by_current_level_unknowns_last: ascending still pins unknowns last",
+		sortList[1].name == "Low-Realm" and sortList[2].name == "High-Realm" and sortList[3].name == "None-Realm"
+	)
+end
 
 S.realPrint("test_standings_rows ok")

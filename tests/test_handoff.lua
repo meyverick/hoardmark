@@ -80,15 +80,16 @@ do
 	end)
 	local host = startAndSeal(world, firstClaimant)
 	local entry = host.handoff.pending()[1]
+	-- check: seal_charges_one_point_and_enqueues
 	check(
-		"seal_charges_and_enqueues_handoff: award charges IP and appends one pending entry",
+		"seal_charges_one_point_and_enqueues: award charges one Need point and appends one pending entry",
 		host.handoff.count() == 1
 			and entry.winner == "Bob-Realm"
 			and entry.tier == "N"
 			and entry.itemId == 20001
 			and entry.link == ITEM
-			and entry.charged > 0
-			and host.session.row("Bob-Realm").ip == entry.charged
+			and entry.charged == 1
+			and host.session.row("Bob-Realm").need == 1
 			and entry.drawId ~= nil
 			and actions[1] == "add"
 	)
@@ -99,9 +100,10 @@ do
 	resetTrade()
 	local world = group({ "Me", "Bob", "Cat" })
 	local host = startAndSeal(world, lastClaimant)
+	-- check: self_win_skips_handoff
 	check(
 		"self_win_skips_handoff: self award commits with no pending entry",
-		host.handoff.count() == 0 and host.session.row("Me-Realm").ip > 0
+		host.handoff.count() == 0 and host.session.row("Me-Realm").need == 1
 	)
 end
 
@@ -127,6 +129,7 @@ do
 	host.session.state.pendingHandoffs = roundTripped
 	host.session.bind(host.session.db, host.session.key)
 	local reloaded = host.handoff.pending()[1]
+	-- check: persists_across_reload
 	check(
 		"persists_across_reload: pending handoffs keep order and fields through serialize/reload",
 		profile.pendingHandoffs == roundTripped
@@ -154,9 +157,7 @@ do
 	sealOpenDraw(world)
 	host = world.as("Me")
 	check("second draw opened for the duplicate", host.draw.current ~= nil)
-	host.draw.random = function()
-		return 100
-	end -- Cat-Realm: Bob holds 33 tickets after his first charge, Cat the next 100
+	host.draw.random = firstClaimant -- Cat-Realm: Bob's counter rose to 1, Cat/Me tie at 0 and Cat sorts first
 	sealOpenDraw(world)
 	host = world.as("Me")
 	check(
@@ -207,6 +208,9 @@ do
 	host = world.as("Me")
 	check("grace window: completion just after TRADE_CLOSED still verifies", host.handoff.count() == 0)
 	-- Second award, cancelled trade: close, wait out the grace, late completion is ignored.
+	-- Bob holds the lowest counter again (seeded), so he wins the second seal too.
+	world.as("Me").session.row("Me-Realm", true).need = 5
+	world.as("Me").session.row("Bob-Realm", true).need = 0
 	host = startAndSeal(world, firstClaimant)
 	world.byName.Me.tradePartner = "Bob"
 	world.fire("Me", "TRADE_SHOW")
@@ -313,19 +317,21 @@ do
 	)
 end
 
--- Done clears local tracking only; Void refunds charged IP, refuses during an open draw,
--- and both obey the combat lock. Sequential awards to Bob drive all three checks.
+-- Done clears local tracking only; Void refunds the one charged Need point, refuses
+-- during an open draw, and both obey the combat lock. Sequential seals drive the checks:
+-- Bob wins the first (all-zero tie, name order), Cat the second (Bob now holds 1).
 do
 	resetTrade()
 	local world = group({ "Me", "Bob", "Cat" })
 	local host = startAndSeal(world, firstClaimant)
 	local first = host.handoff.pending()[1]
-	local ipBefore, logsBefore = host.session.row("Bob-Realm").ip, host.logs.count()
+	local needBefore, logsBefore = host.session.row(first.winner).need, host.logs.count()
+	-- check: manual_done_clears_only
 	check(
-		"manual_done_clears_only: Done clears the entry without touching IP or logs",
+		"manual_done_clears_only: Done clears the entry without touching the counter or logs",
 		host.handoff.done(first) == first
 			and host.handoff.count() == 0
-			and host.session.row("Bob-Realm").ip == ipBefore
+			and host.session.row(first.winner).need == needBefore
 			and host.logs.count() == logsBefore
 	)
 	host = startAndSeal(world, firstClaimant)
@@ -341,28 +347,45 @@ do
 	world.flush()
 	world.advance(1)
 	host = world.as("Me")
-	ipBefore = host.session.row("Bob-Realm").ip
+	needBefore = host.session.row(second.winner).need
 	refused, why = host.handoff.void(second)
+	-- check: void_refused_during_draw
 	check(
 		"void_refused_during_draw: standings and entry unchanged while a draw is open",
 		refused == nil
 			and why == "a draw is open"
 			and host.handoff.count() == 1
-			and host.session.row("Bob-Realm").ip == ipBefore
+			and host.session.row(second.winner).need == needBefore
 	)
 	sealOpenDraw(world)
 	host = world.as("Me")
 	local charged = second.charged
-	ipBefore = host.session.row("Bob-Realm").ip
-	check("charged amount is positive for the void check", charged > 0)
+	needBefore = host.session.row(second.winner).need
+	check("charged amount is exactly one Need point", charged == 1)
 	local voided = host.handoff.void(second)
 	local log = host.logs.newestFirst()[1]
+	-- check: void_refunds_one_need_point
 	check(
-		"void_refunds_charged_ip: entry clears and the charged IP returns with a named reason",
+		"void_refunds_one_need_point: entry clears and the one point returns with a named reason",
 		voided == second
-			and host.handoff.count() == 1
-			and host.session.row("Bob-Realm").ip == ipBefore - charged
+			and host.handoff.count() == 0
+			and host.session.row(second.winner).need == needBefore - 1
 			and log.reason == "Void handoff: Epic A"
+	)
+	world.flush()
+	world.advance(1)
+	-- check: void_marks_roll_voided
+	check(
+		"void_marks_roll_voided: the sealed roll reads voided on the host and on peers",
+		host.history.byDraw(second.drawId) ~= nil
+			and host.history.byDraw(second.drawId).voided == true
+			and world.as("Bob").history.byDraw(second.drawId).voided == true
+	)
+	-- check: second_void_does_nothing
+	local again, againWhy = host.handoff.void(second)
+	check(
+		"second_void_does_nothing: a repeat Void refunds nothing and records nothing",
+		again == nil and againWhy ~= nil and host.session.row(second.winner).need == needBefore - 1
 	)
 end
 
@@ -398,7 +421,7 @@ do
 	client.slash("handoff")
 	check(
 		"handoff slash refuses to show in combat",
-		shown == false and S.chat[#S.chat]:find("not available in combat", 1, true) ~= nil
+		shown == false and S.chat[#S.chat]:find("Locked in combat", 1, true) ~= nil
 	)
 	S.combat = false
 	local host = world.as("Me")
@@ -427,7 +450,7 @@ do
 			quality = 4,
 			winner = "Bob-Realm",
 			tier = "Need",
-			charged = 10,
+			charged = 1,
 		}))
 	end
 	local first, second = bobEntry("w1a"), bobEntry("w1b")
@@ -487,7 +510,7 @@ do
 		quality = 4,
 		winner = "Bob-Realm",
 		tier = "Need",
-		charged = 10,
+		charged = 1,
 	}))
 	world.byName.Me.tradePartner = "Bob"
 	world.byName.Me.bags = {
@@ -520,7 +543,7 @@ do
 			quality = 4,
 			winner = "Bob-Realm",
 			tier = "Need",
-			charged = 10,
+			charged = 1,
 		}))
 	end
 	local first, second = bobEntry("w1onea"), bobEntry("w1oneb")
@@ -575,7 +598,7 @@ do
 		quality = 4,
 		winner = "Bob-Realm",
 		tier = "Need",
-		charged = 42,
+		charged = 1,
 	}))
 	check("overlay auto-shows with a pending handoff", frame:IsShown() and frame.title.text == "Pending Handoffs (1)")
 	local row = frame.list:RowForIndex(1)
@@ -584,10 +607,10 @@ do
 		row ~= nil
 			and row.icon.icon.shown ~= false
 			and row.title.text == "Epic A"
-			and row.sub.text == "Bob - Need (42 IP)"
+			and row.sub.text == "Bob - Need (1 Need)"
 			and row.slotBtn.enabled == false
 	)
-	check("rowSubtitle formats winner, tier, and charge", view.rowSubtitle(entry) == "Bob - Need (42 IP)")
+	check("rowSubtitle formats winner, tier, and charge", view.rowSubtitle(entry) == "Bob - Need (1 Need)")
 
 	host.draw.current = { phase = "open" }
 	view.refresh()
@@ -659,7 +682,7 @@ do
 		quality = 4,
 		winner = "Bob-Realm",
 		tier = "Need",
-		charged = 42,
+		charged = 1,
 	}))
 	check("audit W3: pending entry auto-shows the overlay", frame:IsShown())
 	local row = frame.list:RowForIndex(1)
@@ -766,7 +789,7 @@ do
 			quality = 4,
 			winner = "Bob-Realm",
 			tier = "N",
-			charged = 10,
+			charged = 1,
 		}
 		for key, value in pairs(extra or {}) do
 			fields[key] = value
@@ -966,7 +989,7 @@ do
 			quality = 4,
 			winner = "Cat-Realm",
 			tier = "N",
-			charged = 10,
+			charged = 1,
 		}))
 		host = openLoot(world, { { source = "src1", candidates = { "Me", "Bob", "Cat" } } })
 		local played = recordSounds(host)
@@ -1083,14 +1106,16 @@ do
 		local world = group({ "Me", "Bob", "Cat" })
 		local host = sealCorpseSelfWin(world, "srcSelf")
 		local entry = host.handoff.pending()[1]
+		-- check: corpse_self_win_enqueues_and_clears
 		check(
-			"corpse_self_win_enqueues_and_clears: the corpse-origin self-win enqueues one handoff carrying origin and source",
+			"corpse_self_win_enqueues_and_clears: the corpse-origin self-win enqueues one handoff charged one point",
 			host.handoff.count() == 1
 				and entry ~= nil
 				and entry.winner == "Me-Realm"
 				and entry.origin == "loot"
 				and entry.sourceGuid == "srcSelf"
-				and host.session.row("Me-Realm").ip > 0
+				and entry.charged == 1
+				and host.session.row("Me-Realm").need == 1
 		)
 		host = openLoot(world, { { source = "srcSelf", candidates = { "Me", "Bob" } } })
 		check(
@@ -1128,14 +1153,86 @@ do
 		GiveMasterLoot(1, 1)
 		world.fire("Me", "LOOT_SLOT_CLEARED", 1)
 		host = sealCorpseSelfWin(world, "srcSelf")
+		-- check: already_bagged_self_win_skips_handoff
 		check(
 			"already_bagged_self_win_skips_handoff: the pre-seal self-bag suppresses the duplicate self handoff",
-			host.handoff.count() == 0 and host.session.row("Me-Realm").ip > 0
+			host.handoff.count() == 0 and host.session.row("Me-Realm").need == 1
 		)
 		host = sealCorpseSelfWin(world, "srcSelf")
 		check(
 			"already_bagged_self_win_skips_handoff: the bagged record is consumed once, so a later corpse self-win enqueues",
 			host.handoff.count() == 1 and host.handoff.pending()[1].sourceGuid == "srcSelf"
+		)
+	end
+
+	-- check: requeued_and_replicated_items_keep_origin
+	do
+		resetLoot()
+		local world = group({ "Me", "Bob", "Cat" })
+		local host = world.as("Me")
+		host.draw.random = lastClaimant
+		local item = assert(host.lootintake.stage(ITEM, { specs = {}, professions = {} }, "", {
+			origin = "loot",
+			sourceGuid = "srcTakeover",
+		}))
+		assert(host.queue.add(item))
+		assert(host.drawhost.startQueue())
+		world.flush()
+		world.advance(1)
+		host = world.as("Me")
+		local parsed = host.draw.fromFields(host.draw.fields())
+		local startedOrigin = parsed and parsed.origin
+		assert(host.recovery.abortDraw())
+		host = world.as("Me")
+		local front = host.queue.list()[1]
+		local replicated = host.sync.readQueue(host.sync.queueFields("nz1"))
+		local replOrigin = replicated and replicated.items[1] and replicated.items[1].origin
+		assert(host.drawhost.startQueue())
+		world.flush()
+		world.advance(1)
+		host = sealOpenDraw(world)
+		local pending = host.handoff.pending()[1]
+		check(
+			"requeued_and_replicated_items_keep_origin: START, requeue and QUEUESTATE keep origin; the takeover self-win enqueues",
+			startedOrigin == "loot"
+				and front ~= nil
+				and front.origin == "loot"
+				and front.sourceGuid == "srcTakeover"
+				and replOrigin == "loot"
+				and host.handoff.count() == 1
+				and pending ~= nil
+				and pending.origin == "loot"
+				and pending.sourceGuid == "srcTakeover"
+		)
+	end
+
+	-- Peer half of the same check: a peer whose START carried origin="loot"
+	-- requeues with that origin when the host cancels the draw.
+	do
+		resetLoot()
+		local world = group({ "Me", "Bob", "Cat" })
+		local host = world.as("Me")
+		host.draw.random = lastClaimant
+		local item = assert(host.lootintake.stage(ITEM, { specs = {}, professions = {} }, "", {
+			origin = "loot",
+			sourceGuid = "srcPeerCancel",
+		}))
+		assert(host.queue.add(item))
+		assert(host.drawhost.startQueue())
+		world.flush()
+		world.advance(1)
+		local bob = world.as("Bob")
+		local peerOrigin = bob.draw.current and bob.draw.current.origin
+		host = world.as("Me")
+		assert(host.drawhost.cancel("test cancel"))
+		world.flush()
+		world.advance(1)
+		bob = world.as("Bob")
+		local requeued = bob.queue.list()[1]
+		check(
+			"requeued_and_replicated_items_keep_origin: peer START origin survives the CANCEL requeue",
+			peerOrigin == "loot" and requeued ~= nil and requeued.origin == "loot",
+			"peerOrigin=" .. tostring(peerOrigin) .. " requeued=" .. tostring(requeued and requeued.origin)
 		)
 	end
 
@@ -1212,7 +1309,7 @@ do
 			quality = 4,
 			winner = "Bob-Realm",
 			tier = "N",
-			charged = 10,
+			charged = 1,
 		}
 		for key, value in pairs(extra or {}) do
 			fields[key] = value
@@ -1337,7 +1434,7 @@ do
 			quality = 4,
 			winner = "Me-Realm",
 			tier = "N",
-			charged = 10,
+			charged = 1,
 			origin = "loot",
 			sourceGuid = "srcSelf",
 		}))

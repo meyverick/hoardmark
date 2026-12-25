@@ -2,40 +2,42 @@
 
 # Hoardmark
 
-**Loot night without the arguments.** Hoardmark is a fair-loot keeper for your raid on World of Warcraft: Forever. It remembers who has already walked away with the good drops, gives everyone else a better shot at the next one, and settles every item in seconds with a result nobody has to take on trust.
+**Loot night without the arguments.** Hoardmark is a fair-loot keeper for your raid on World of Warcraft: Forever. It remembers who has already won the good drops, gives everyone else a better shot at the next one, and settles every item in seconds with a result nobody has to take on trust.
 
 ## Sound familiar?
 
 - The same three players win everything while everyone else watches.
-- Someone rolls Need on an upgrade they will never wear.
+- Someone rolls Need on a piece they will never wear.
 - The raid leader gets blamed for a roll that simply went badly.
 - Fairness lives in a spreadsheet that nobody updates after the second boss.
 
-Hoardmark replaces all of that with one simple idea: **the more you have won this session, the fewer tickets you hold in the next draw, but you are never shut out.**
+Hoardmark replaces all of that with one simple idea: **inside Need, the raider who has won the fewest Need items so far wins the next one.** Nobody is ever shut out — Greed and Roll stay open exactly as the item allows — but recent winners naturally step back until everyone else has caught up.
 
 ## A night with Hoardmark
 
 The boss falls and the loot appears. Your Master Looter opens the corpse and the drops worth contesting line up on their own, ready to review. They can reorder the list, tweak who may roll on each item, add anything from their bags, and press one button to start.
 
-A small, native-looking vote card slides into the corner of every screen. Each player taps one of four icons: Need, Greed, Roll, or Pass. Votes are private, so nobody can see what anyone else picked, and nobody can change their mind after seeing the room.
+Before anything rolls, Hoardmark quietly checks the whole raid: everyone is online, runs the same addons, and has answered the questions each item needs. If anything is missing, Start stays blocked with a plain reason naming who is missing and what is still unknown, and a Refresh button gathers the answers again. Nothing starts on a guess.
 
-When the timer ends or everyone has voted, the draw settles itself. Whoever wins is announced in chat, the award is written to the log, and the next item opens. A whole boss's worth of loot takes about as long as it used to take to argue over one piece.
+A live card then appears on every screen showing the item, the timer, and the whole voters table. Each player taps one of four icons: Need, Greed, Roll, or Pass. Every vote is public and appears on every card as it arrives, in rows that never move, so the room can see the roll take shape together. A cast vote is final.
 
-Nobody has to wait on a missing player. Raiders who are offline are simply left out of the draw, and if a fight breaks out mid-vote the draw pauses and starts fresh the moment combat ends. Once an item is won, a small list reminds the Master Looter who is owed what, and it ticks items off by itself when the trade completes. While the corpse is still open, the Master Looter can even hand the item straight to its winner from that same list with a single click, and it ticks off as soon as the game confirms the hand-over.
+When the timer ends, or everyone who can still vote has voted, the draw locks and seals itself. Whoever wins is announced in chat, a Need win adds exactly one point to the winner's counter, the roll is written into the shared History, and the next item opens. A whole boss's worth of loot takes about as long as it used to take to argue over one piece.
+
+Once an item is won, a small list reminds the Master Looter who is owed what, and it ticks items off by itself when the trade completes. While the corpse is still open, the Master Looter can even hand the item straight to its winner from that same list with a single click, and it ticks off as soon as the game confirms the hand-over. If a fight breaks out mid-vote, the draw pauses and starts that item fresh the moment combat ends.
 
 ## Why it feels fair
 
-- **Tickets, not luck alone.** Every player's chance in a Need draw depends on the Item Points they have spent this session. Start fresh and you hold 100 tickets; after spending 50 points you hold 50; after spending 150 you hold 25. Big winners step back naturally, and nobody ever drops to zero.
-- **Only real upgrades are worth fighting for.** Need and Greed open only to players who can actually use the item, and a dimmed button tells you exactly why it is closed.
-- **Winning costs what the win is worth.** When several players want the same item, the winner pays points scaled by how much competition there was and how big an upgrade it is over what they already own, from nothing at all up to 100. Uncontested wins and empty slots cost nothing.
-- **Greed, Roll, and Pass stay free.** Nobody is punished for taking a piece the raid does not need.
-- **A fresh start whenever you choose.** Standings survive reloads and relogs until the Master Looter starts a new session.
+- **One counter, plainly visible.** Every player holds a single Need counter: how many Need items they have won since the last reset. It starts at zero, rises by exactly one when its owner wins Need, and never decays, caps, or resets itself.
+- **Fewest wins first.** Among the Need voters, the lowest counter wins; ties are settled by a published random pick that every client can replay and verify. Greed and Roll are settled by that same replayable pick among their own voters.
+- **Only the right players can pick the gated tiers.** Need and Greed open only to the classes, specs, professions, and collections each item allows, and Need also asks whether you can use the item right now. A dimmed button tells you exactly which test you failed. Nobody is ever compared with the gear they already wear or carry.
+- **Winning costs one, and only once.** A Need win — contested or not — adds a single point at the moment the draw seals, so the next item in the queue already sees the new standings. Greed, Roll, and Pass are always free. If a hand-over has to be undone, Voiding it refunds exactly that one point.
+- **A fresh start whenever you choose.** Standings survive reloads and relogs until the Master Looter resets them in Standings, with a reason and a confirmation, a local backup taken first, and the whole raid's History cleared with them. The newest backup can be restored just as easily.
 
 ## Why you can trust it
 
-- Your vote travels privately to the Master Looter and is confirmed back to you, so you know it counted.
-- The Master Looter's addon double-checks every vote against what the game says about you: your class, level, gear, and professions.
-- Every award is sealed with an audit record that lists who took part, how many tickets each held, what the item cost, and who won. Anyone can read it afterward in the Logs tab.
+- Every vote is public while the draw runs, and the roster is frozen the moment the draw starts: a player who leaves keeps a marked row and cannot win, and a player who joins late has no vote in that draw.
+- The Master Looter's addon double-checks every declaration against what the game says about that player on their own screen: class, level, specs, professions, and whether they can use, learn, or collect the item.
+- Every sealed roll is replayable. The close record carries the final votes and the counters from before the roll, so anyone can confirm the winner, and the History tab keeps the newest hundred rolls on every client for exactly that reason.
 
 ## Made for Forever
 
@@ -45,21 +47,19 @@ Hoardmark looks like it belongs in the game. It adopts the FlareUI Heavy Bronze 
 
 **The Master Looter**
 - Opens the Hoardmark window and queues the drops worth a vote.
-- Presses Start, and the rest runs itself.
-- Adjusts a player's points if something went wrong, starts a new session when the night is done, and exports the standings to keep or share.
+- Presses Start once the gate is clear, and the rest runs itself.
+- Corrects a player's counter if something went wrong, resets the counters when the night is done, and restores the last backup when that is the better call.
 
 **Everyone else**
-- Votes on the card that appears.
-- Checks the Standings tab to see where they stand — points, tickets, specs, professions, and item level for everyone present — and the Logs tab to see what happened.
+- Votes on the live card that appears, and watches the same table everyone else sees.
+- Checks the Standings tab to see where they stand — Need counter, specs, professions, and item level for everyone present — the History tab to see how past rolls settled, and the Logs tab to see what happened.
 - Tunes the look and feel in Settings.
 
-**Players without the addon** still follow every draw through plain chat lines. They just cannot vote with the card, so get your whole raid on it for the best night.
+**Everyone in the group runs the same four addons** — Hoardmark together with its three companion libraries — because a draw is only fair when every voter is checked the same way. A player without the bundle blocks the start with a plain reason rather than quietly sitting a draw out.
 
 ## Get started
 
-1. Copy the Hoardmark folder into the game's AddOns folder, as with any other addon. Ask the raid to do the same.
-2. Make someone Master Looter and type the Hoardmark command, or click its minimap-style beacon, to open the window.
-3. Queue a drop, press Start, and watch the first draw settle.
+Install Hoardmark and its three companion addons together, make someone Master Looter, and open the window from the command or the beacon. Queue a drop, press Start, and watch the first draw settle.
 
 Step-by-step guides, every tab explained, and the full technical details live in the [documentation](wiki/Home.md). Start with [Getting Started](wiki/Getting-Started.md).
 

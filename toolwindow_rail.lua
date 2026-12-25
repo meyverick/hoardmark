@@ -53,10 +53,10 @@ end
 
 local HEADERS = {
 	config = "Item Config Editor",
-	standings = "IP Standings",
-	logs = "IP Logs",
+	standings = "Standings",
+	history = "Roll History",
+	logs = "Logs",
 	settings = "Display & Controls",
-	envelope = "Import / Export",
 }
 
 function railMod.attachHelpers(tool)
@@ -79,13 +79,6 @@ function railMod.attachHelpers(tool)
 	end
 	function tool.creationHeader()
 		return "Vote Creation - " .. (ns.draw and ns.draw.DURATION or 60) .. "s roll timer"
-	end
-	function tool.shouldCycle(focus)
-		if UIStyle.keyboardTask then
-			return false
-		end
-		-- keyboard-task: type check reading GetObjectType while another declared EditBox holds focus
-		return not (focus and focus.GetObjectType and focus:GetObjectType() == "EditBox")
 	end
 	function tool.headerFor(key)
 		return HEADERS[key] or ""

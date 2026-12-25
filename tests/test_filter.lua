@@ -22,26 +22,68 @@ local full = assert(filter.normalize({
 	recipe = { spell = 3100, skill = 250 },
 	collect = "mount",
 }))
-check("specs sorted and unique", #full.specs == 2 and full.specs[1] == "Mage:All" and full.specs[2] == "Warrior:Arms")
-check("professions sorted", full.professions[1] == "Blacksmithing" and full.professions[2] == "Mining")
-check("recipe and collect kept", full.recipe.spell == 3100 and full.recipe.skill == 250 and full.collect == "mount")
+-- check: filter_with_every_rule_valid
+check(
+	"filter_with_every_rule_valid: specs sorted and unique",
+	#full.specs == 2 and full.specs[1] == "Mage:All" and full.specs[2] == "Warrior:Arms"
+)
+check(
+	"filter_with_every_rule_valid: professions sorted",
+	full.professions[1] == "Blacksmithing" and full.professions[2] == "Mining"
+)
+check(
+	"filter_with_every_rule_valid: recipe and collect kept",
+	full.recipe.spell == 3100 and full.recipe.skill == 250 and full.collect == "mount"
+)
 
 -- Refusals name their reason.
 local bad, why = filter.normalize({ professions = { "Cooking" } })
-check("secondary profession refused", bad == nil and why:find("Cooking", 1, true) ~= nil)
-check("first aid refused", filter.normalize({ professions = { "First Aid" } }) == nil)
+-- check: secondary_profession_refused_without_recipe
+check(
+	"secondary_profession_refused_without_recipe: Cooking refused naming it",
+	bad == nil and why:find("Cooking", 1, true) ~= nil
+)
+check(
+	"secondary_profession_refused_without_recipe: Fishing refused",
+	filter.normalize({ professions = { "Fishing" } }) == nil
+)
+check(
+	"secondary_profession_refused_without_recipe: First Aid refused",
+	filter.normalize({ professions = { "First Aid" } }) == nil
+)
+check(
+	"secondary_profession_refused_without_recipe: secondary on a collect rule refused",
+	filter.normalize({ professions = { "Cooking" }, collect = "mount" }) == nil
+)
+local cooking =
+	assert(filter.normalize({ professions = { "Cooking" }, recipe = { skill = 75, profession = "Cooking" } }))
+-- check: secondary_profession_allowed_on_recipe
+check(
+	"secondary_profession_allowed_on_recipe: Cooking kept with a recipe rule",
+	cooking.professions[1] == "Cooking" and cooking.recipe.skill == 75 and cooking.recipe.profession == "Cooking"
+)
+check(
+	"an unknown profession is refused",
+	filter.normalize({ professions = { "Necromancy" }, recipe = { skill = 1 } }) == nil
+)
 bad, why = filter.normalize({ specs = { "Warrior" } })
+-- check: unknown_collect_kind_refused
 check("spec tag without a colon refused", bad == nil and why:find("Class:Spec", 1, true) ~= nil)
 bad, why = filter.normalize({ collect = "dragon" })
-check("unknown collectible kind refused", bad == nil and why:find("mount, toy, heirloom, or wear", 1, true) ~= nil)
+check("unknown_collect_kind_refused: refused with a reason", bad == nil and why:find("mount", 1, true) ~= nil)
 check("recipe without a profession refused", filter.normalize({ recipe = { spell = 1, skill = 1 } }) == nil)
 check("recipe without a skill refused", filter.normalize({ professions = { "Mining" }, recipe = { spell = 1 } }) == nil)
+check(
+	"recipe profession must be named among professions",
+	filter.normalize({ professions = { "Mining" }, recipe = { skill = 1, profession = "Cooking" } }) == nil
+)
 check("a non-table is refused", filter.normalize("x") == nil)
 check("an empty table is valid", filter.normalize({}) ~= nil)
 
 -- Every class ticked collapses to no class rule; spec keys and a missing class do not.
 local all = assert(filter.normalize({ specs = ALL }))
-check("all nine classes normalize away", #all.specs == 0 and filter.isEmpty(all))
+-- check: all_classes_normalize_away
+check("all_classes_normalize_away: nine Class:All become no class rule", #all.specs == 0 and filter.isEmpty(all))
 local eight = {}
 for index = 1, 8 do
 	eight[#eight + 1] = ALL[index]
@@ -94,5 +136,34 @@ check(
 -- Summary line.
 check("open summary", filter.summary(filter.empty()) == "Open to everyone")
 check("full summary", filter.summary(full) == "Mage, Warrior Arms | Blacksmithing, Mining | Mount")
+
+-- Legacy shapes: an old queue entry (class/profession tags plus a note) and a saved
+-- filter carrying the older usable-now marker or a stored recipe spell load intact.
+local legacyEntry =
+	{ itemId = 1234, filter = { specs = { "Mage:All" }, professions = { "Tailoring" }, note = "for clothies" } }
+local legacyFilter = assert(filter.normalize(legacyEntry.filter))
+-- check: old_queue_entry_loads
+check(
+	"old_queue_entry_loads: same classes and professions, no recipe or collect inferred",
+	legacyFilter.specs[1] == "Mage:All"
+		and legacyFilter.professions[1] == "Tailoring"
+		and legacyFilter.recipe == nil
+		and legacyFilter.collect == nil
+)
+local legacySaved = assert(filter.normalize({
+	specs = { "Warrior:All" },
+	professions = { "Mining" },
+	collect = "wear",
+	recipe = { spell = 3100, skill = 250 },
+}))
+-- check: legacy_filter_shape_loads
+check(
+	"legacy_filter_shape_loads: usable-now marker tolerated, classes intact",
+	legacySaved.specs[1] == "Warrior:All" and legacySaved.professions[1] == "Mining" and legacySaved.skill == nil
+)
+check(
+	"legacy_filter_shape_loads: stored spell tolerated",
+	legacySaved.recipe.spell == 3100 and legacySaved.recipe.skill == 250
+)
 
 S.realPrint("test_filter ok")

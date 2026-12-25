@@ -791,6 +791,8 @@ function UIStyle.CreateTextField(parent, width, opts)
 	local box = CreateFrame("EditBox", nil, parent, "BackdropTemplate") -- keyboard-task: text field
 	box:SetSize(width or 200, opts.height or 24)
 	UIStyle.Box(box, 0.90)
+	-- Spec'd field ground: palette ground #0D0A08 at 0.90, not Box's pure black.
+	box:SetBackdropColor(UIStyle.Color("ground", 0.90))
 	if box.SetFontObject then
 		box:SetFontObject(UIStyle.ROLES.body)
 	end

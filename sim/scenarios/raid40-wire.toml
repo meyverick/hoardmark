@@ -1,0 +1,833 @@
+# Forty-row roster rendering from scripted wire input: the Host client never runs a
+# real draw; addon_message steps from Host forge a real HDM2 START + ROSTER (40 rows,
+# twelve-character names, Bob's spec/profession cells unknown), a VOTE list (one leaver
+# 'x'), and a CLOSE storing a forty-voter history record on Bob. Scripted because the
+# gate's per-member fact pacing at forty full clients cannot open a real draw inside
+# the runner timeout (see notes-U5 Batch D); rendering is what these checks assert.
+#   wow-ui-sim run sim/scenarios/raid40-wire.toml --addon sim/SimShim --out <dir> --fail-on-error
+format_version = 1
+seed = 20261119
+start_epoch = 1794918600
+resolution = [1920, 1080]
+
+[group]
+kind = "raid"
+leader = "Host"
+loot_method = "master"
+master_looter = "Host"
+
+[[clients]]
+name = "Host"
+class = "WARRIOR"
+kind = "user"
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[clients]]
+name = "Bob"
+class = "MAGE"
+kind = "user"
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
+
+[[clients.items]]
+id = 19019
+name = "Thunderfury, Blessed Blade of the Windseeker"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
+
+[[steps]]
+action = "advance"
+seconds = 3.0
+
+[[steps]]
+action = "addon_message"
+client = "Host"
+prefix = "Hoardmark"
+text = "HDM2|START|s40|1/1||1:40|1|%7Ccffff8000%7CHitem:19019::::::::60:::::%7Ch[Thunderfury, Blessed Blade of the Windseeker]%7Ch%7Cr|19019||||||open|60|||||"
+channel = "RAID"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "addon_message"
+client = "Host"
+prefix = "Hoardmark"
+text = "HDM2|ROSTER|r40|1/5|1:40|1|BelhelbelXxx~3~0~1~2~-|Bob~3~0~~~|CorselbelXxx~3~0~6~7~-|DorhelulXxxx~3~0~9~10~-|DorquelnorXx~3~0~12~4~-|DorrathwynXx~3~0~14~15~-|DorseljorXxx~3~0~17~18~-|DorselselXxx~3~0~20~21~-|EthpernorXxx~3~0~23~24~-|FalwynyserXx~3~0~1"
+channel = "RAID"
+
+[[steps]]
+action = "addon_message"
+client = "Host"
+prefix = "Hoardmark"
+text = "HDM2|ROSTER|r40|2/5|~2~-|FalyserkelXx~3~0~4~5~-|GorbelcorXxx~3~0~6~7~-|HelcorrathXx~3~0~9~10~-|HelcorselXxx~3~0~12~4~-|Host~3~0~1~2~2:300|JorhelzalXxx~3~0~17~18~-|JorquelperXx~3~0~20~21~-|JorthorcorXx~3~0~23~24~-|KelethmorXxx~3~0~1~2~-|KelxororXxxx~3"
+channel = "RAID"
+
+[[steps]]
+action = "addon_message"
+client = "Host"
+prefix = "Hoardmark"
+text = "HDM2|ROSTER|r40|3/5|~0~4~5~-|NorbelselXxx~3~0~6~7~-|NorethrathXx~3~0~9~10~-|NornorcorXxx~3~0~12~4~-|OrcorcorXxxx~3~0~14~15~-|PerselzalXxx~3~0~17~18~-|RathdorlorXx~3~0~20~21~-|RathethjorXx~3~0~23~24~-|RathverfalXx~3~0~1~2~-|SelbelquelXx~3~0~4~5~-|Selo"
+channel = "RAID"
+
+[[steps]]
+action = "addon_message"
+client = "Host"
+prefix = "Hoardmark"
+text = "HDM2|ROSTER|r40|4/5|rlorXxxx~3~0~6~7~-|SelselmorXxx~3~0~9~10~-|ThorgorperXx~3~0~12~4~-|UlbelcorXxxx~3~0~14~15~-|UlgorlorXxxx~3~0~17~18~-|UlselbelXxxx~3~0~20~21~-|VerrathnorXx~3~0~23~24~-|WynlorthorXx~3~0~1~2~-|YserkelorXxx~3~0~4~5~-|YserrathselX~3~0~"
+channel = "RAID"
+
+[[steps]]
+action = "addon_message"
+client = "Host"
+prefix = "Hoardmark"
+text = "HDM2|ROSTER|r40|5/5|6~7~-|ZalkelkelXxx~3~0~9~10~-"
+channel = "RAID"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+# Leaf geometry: voterrows cell widths at the 560-wide card (name takes the rest).
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simassertsize HoardmarkVoteCard.content.voters.row1.nameText 126"
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simassertsize HoardmarkVoteCard.content.voters.row1.voteText 48"
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simassertsize HoardmarkVoteCard.content.voters.row1.availText 56"
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simassertsize HoardmarkVoteCard.content.voters.row1.needText 40"
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simassertsize HoardmarkVoteCard.content.voters.row1.specsText 100"
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simassertsize HoardmarkVoteCard.content.voters.row1.profsText 88"
+
+# Bob's own row: spec and professions unknown on the wire -> '?' cells.
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simasserttext HoardmarkVoteCard.content.voters.row2.specsText ?"
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simasserttext HoardmarkVoteCard.content.voters.row2.profsText ?"
+
+# Scripted vote list: BelhelbelXxx Need, CorselbelXxx Roll, ZalkelkelXxx leaver 'x'.
+[[steps]]
+action = "addon_message"
+client = "Host"
+prefix = "Hoardmark"
+text = "HDM2|VOTE|1:40|1|1|n-r------------------------------------x"
+channel = "RAID"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simasserttext HoardmarkVoteCard.content.voters.row1.voteText Need"
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simasserttext HoardmarkVoteCard.content.voters.row3.voteText Roll"
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "live-card-table-column-geometry"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = false
+backdrops = ["black", "white"]
+
+# Scroll to the last row: the leaver row stays in place reading Leaver.
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "advance"
+seconds = 1.5
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "live-card-leaver-unavailable-rows"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = false
+backdrops = ["black", "white"]
+
+# Grip-grow to all rows: card height clamps to 60% of the 1080 screen (624) and
+# the table still scrolls to the last row.
+[[steps]]
+action = "drag"
+client = "Bob"
+path = "HoardmarkVoteCard.content.grip"
+dx = 0.0
+dy = -2000.0
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkVoteCard.content.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "advance"
+seconds = 1.5
+
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/simassertsize HoardmarkVoteCard 560 624"
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "live-card-forty-rows-scroll"
+frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = false
+backdrops = ["black", "white"]
+
+[[steps]]
+action = "addon_message"
+client = "Host"
+prefix = "Hoardmark"
+text = "HDM2|CLOSE|c40|1/5|1:40|BelhelbelXxx|N|1~1~1794918600~0~1~1~0~1|BelhelbelXxx~3~0~1~2~-~n~|Bob~3~0~~~~-~|CorselbelXxx~3~0~6~7~-~r~|DorhelulXxxx~3~0~9~10~-~-~|DorquelnorXx~3~0~12~4~-~-~|DorrathwynXx~3~0~14~15~-~-~|DorseljorXxx~3~0~17~18~-~-~|DorselselX"
+channel = "RAID"
+
+[[steps]]
+action = "addon_message"
+client = "Host"
+prefix = "Hoardmark"
+text = "HDM2|CLOSE|c40|2/5|xx~3~0~20~21~-~-~|EthpernorXxx~3~0~23~24~-~-~|FalwynyserXx~3~0~1~2~-~-~|FalyserkelXx~3~0~4~5~-~-~|GorbelcorXxx~3~0~6~7~-~-~|HelcorrathXx~3~0~9~10~-~-~|HelcorselXxx~3~0~12~4~-~-~|Host~3~0~1~2~2:300~-~|JorhelzalXxx~3~0~17~18~-~-~|Jor"
+channel = "RAID"
+
+[[steps]]
+action = "addon_message"
+client = "Host"
+prefix = "Hoardmark"
+text = "HDM2|CLOSE|c40|3/5|quelperXx~3~0~20~21~-~-~|JorthorcorXx~3~0~23~24~-~-~|KelethmorXxx~3~0~1~2~-~-~|KelxororXxxx~3~0~4~5~-~-~|NorbelselXxx~3~0~6~7~-~-~|NorethrathXx~3~0~9~10~-~-~|NornorcorXxx~3~0~12~4~-~-~|OrcorcorXxxx~3~0~14~15~-~-~|PerselzalXxx~3~0~1"
+channel = "RAID"
+
+[[steps]]
+action = "addon_message"
+client = "Host"
+prefix = "Hoardmark"
+text = "HDM2|CLOSE|c40|4/5|7~18~-~-~|RathdorlorXx~3~0~20~21~-~-~|RathethjorXx~3~0~23~24~-~-~|RathverfalXx~3~0~1~2~-~-~|SelbelquelXx~3~0~4~5~-~-~|SelorlorXxxx~3~0~6~7~-~-~|SelselmorXxx~3~0~9~10~-~-~|ThorgorperXx~3~0~12~4~-~-~|UlbelcorXxxx~3~0~14~15~-~-~|Ulgor"
+channel = "RAID"
+
+[[steps]]
+action = "addon_message"
+client = "Host"
+prefix = "Hoardmark"
+text = "HDM2|CLOSE|c40|5/5|lorXxxx~3~0~17~18~-~-~|UlselbelXxxx~3~0~20~21~-~-~|VerrathnorXx~3~0~23~24~-~-~|WynlorthorXx~3~0~1~2~-~-~|YserkelorXxx~3~0~4~5~-~-~|YserrathselX~3~0~6~7~-~-~|ZalkelkelXxx~3~0~9~10~-~x~L"
+channel = "RAID"
+
+[[steps]]
+action = "advance"
+seconds = 1.0
+
+# History at minimum size: the stored forty-voter record scrolls in the detail pane.
+[[steps]]
+action = "slash"
+client = "Bob"
+text = "/hoardmark"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "drag"
+client = "Bob"
+path = "HoardmarkTool.resize"
+dx = -2000.0
+dy = 2000.0
+
+[[steps]]
+action = "click"
+client = "Bob"
+path = "HoardmarkTool.body.leftBox.nav.history"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "click"
+client = "Bob"
+path = "HoardmarkTool.history.list.row1"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkTool.history.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkTool.history.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkTool.history.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkTool.history.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkTool.history.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkTool.history.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkTool.history.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkTool.history.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkTool.history.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkTool.history.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkTool.history.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkTool.history.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkTool.history.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkTool.history.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkTool.history.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkTool.history.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkTool.history.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkTool.history.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkTool.history.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "wheel"
+client = "Bob"
+path = "HoardmarkTool.history.voters.scrollBox"
+delta = -40
+
+[[steps]]
+action = "advance"
+seconds = 1.5
+
+[[steps]]
+action = "snapshot"
+client = "Bob"
+name = "history-detail-forty-rows-scroll"
+frame = "HoardmarkTool.history"
+zoom = 2
+annotate = false
+backdrops = ["black", "white"]
+
+[lint]
+allow_file = "lint-allow.toml"

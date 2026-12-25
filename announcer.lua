@@ -103,9 +103,10 @@ function announcer.openLine(link, duration)
 	return "Roll open for " .. tostring(link or "") .. ": Need, Greed or Roll in " .. tostring(duration or 60) .. "s"
 end
 
--- Award chat line: names winner, item, winning tier and charge (or free).
+-- Award chat line: names winner, item, winning tier and its one Need point (or free).
 function announcer.awardLine(winner, link, tierName, charged)
-	local charge = (type(charged) == "number" and charged > 0) and (math.floor(charged) .. " IP") or "free"
+	local points = type(charged) == "number" and math.floor(charged) or 0
+	local charge = points == 1 and "1 Need point" or (points > 1 and (points .. " Need points") or "free")
 	return tostring(winner or "")
 		.. " wins "
 		.. tostring(link or "")

@@ -1,4 +1,4 @@
--- test_session.lua -- IP-only session ledger: charge, epochs, merge adoption, keying, persistence, logs.
+-- test_session.lua -- Need-counter ledger: charge, epochs, merge adoption, keying, persistence, logs.
 local S = assert(loadfile("tests/stub.lua"))()
 
 local function check(label, ok)
@@ -25,17 +25,41 @@ check("priority removed", session.priority == nil)
 -- New player default, sessionStart stamp on first row, and charge rules.
 check("sessionStart starts at 0 before first row", session.sessionStart() == 0)
 local row = session.row("Alice-Realm", true)
-check("new player starts at 0 IP only", row.ip == 0 and row.ep == nil)
+-- check: new_player_starts_at_zero
+check("new_player_starts_at_zero: first-seen player starts at 0", row.need == 0 and row.ip == nil and row.ep == nil)
 check("first row stamps sessionStart", session.sessionStart() == serverTime)
 
-local _, seq1, _, charged = session.charge("Alice-Realm", ns.TIER.NEED, 40)
-check("need charges price", charged == 40 and row.ip == 40 and seq1 == 1 and row.seq == 1)
-_, _, _, charged = session.charge("Alice-Realm", ns.TIER.NEED, 0)
-check("free need charges zero", charged == 0 and row.ip == 40 and session.seq() == 2)
-_, _, _, charged = session.charge("Alice-Realm", ns.TIER.GREED, 50)
-check("greed charges zero", charged == 0 and row.ip == 40 and session.seq() == 3)
-_, _, _, charged = session.charge("Alice-Realm", ns.TIER.ROLL, 99)
-check("roll charges zero", charged == 0 and row.ip == 40 and session.seq() == 4)
+-- check: need_win_charges_one_point
+local _, seq1, _, charged = session.charge("Alice-Realm", ns.TIER.NEED)
+check(
+	"need_win_charges_one_point: a Need win charges exactly one",
+	charged == 1 and row.need == 1 and seq1 == 1 and row.seq == 1
+)
+_, _, _, charged = session.charge("Alice-Realm", ns.TIER.NEED)
+check("second Need win charges one more", charged == 1 and row.need == 2 and session.seq() == 2)
+-- check: greed_win_charges_nothing
+_, _, _, charged = session.charge("Alice-Realm", ns.TIER.GREED)
+check("greed_win_charges_nothing", charged == 0 and row.need == 2 and session.seq() == 3)
+-- check: roll_win_charges_nothing
+_, _, _, charged = session.charge("Alice-Realm", ns.TIER.ROLL)
+check("roll_win_charges_nothing", charged == 0 and row.need == 2 and session.seq() == 4)
+
+-- An uncontested Need win still charges one, and queued draws judge by the counter
+-- already raised by every earlier seal in the chain.
+session.state.rows = {}
+session.state.epoch, session.state.seq = 0, 0
+session.charge("Solo-Realm", ns.TIER.NEED)
+-- check: uncontested_need_win_charges_one
+check("uncontested_need_win_charges_one: the only Need voter still pays one", session.row("Solo-Realm").need == 1)
+local seenBeforeSecond = session.row("Solo-Realm").need
+session.charge("Solo-Realm", ns.TIER.NEED)
+local seenBeforeThird = session.row("Solo-Realm").need
+session.charge("Solo-Realm", ns.TIER.NEED)
+-- check: queued_draws_see_updated_counter
+check(
+	"queued_draws_see_updated_counter: later draws see each earlier charge",
+	seenBeforeSecond == 1 and seenBeforeThird == 2 and session.row("Solo-Realm").need == 3
+)
 
 -- Epoch rules.
 session.state.epoch, session.state.seq, session.highestVerified = 2, 5, 2
@@ -52,57 +76,60 @@ session.state.epoch, session.state.seq = 7, 10
 check("stale validate dropped", session.applyValidate(7, 10, "Alice-Realm", 1) == "stale")
 check("older epoch dropped", session.applyValidate(6, 99, "Alice-Realm", 1) == "stale")
 check("next validate applies", session.applyValidate(7, 11, "Alice-Realm", 40) == "applied")
-check("values from the message", session.row("Alice-Realm").ip == 40 and session.row("Alice-Realm").seq == 11)
+check("values from the message", session.row("Alice-Realm").need == 40 and session.row("Alice-Realm").seq == 11)
 check("duplicate dropped, no double charge", session.applyValidate(7, 11, "Alice-Realm", 80) == "stale")
-check("ip unchanged by duplicate", session.row("Alice-Realm").ip == 40)
+check("counter unchanged by duplicate", session.row("Alice-Realm").need == 40)
 check("sequence gap flagged", session.applyValidate(7, 15, "Alice-Realm", 50) == "gap")
 
--- Merge adoption: stamping, absent rows kept, importEpoch clearing vs takeover preservation.
+-- Merge adoption: stamping and absent rows kept under every snapshot kind.
 session.state.rows = {
-	["Alice-Realm"] = { ip = 0, seq = 3 },
-	["Absent-Realm"] = { ip = 20, seq = 3 },
+	["Alice-Realm"] = { need = 0, seq = 3 },
+	["Absent-Realm"] = { need = 20, seq = 3 },
 }
-session.state.epoch, session.state.seq, session.state.importEpoch, session.state.partial = 7, 15, 0, false
+session.state.epoch, session.state.seq, session.state.partial = 7, 15, false
 local snap = {
 	epoch = 7,
 	seq = 20,
-	importEpoch = 0,
 	partial = true,
 	sessionStart = 1700001234,
-	rows = { { name = "Alice-Realm", ip = 50 }, { name = "Bob-Realm", ip = 0 } },
+	rows = { { name = "Alice-Realm", need = 50 }, { name = "Bob-Realm", need = 0 } },
 }
 check("snapshot applies", session.adopt(snap) == "applied")
 check(
 	"adopted rows stamped with snapshot.seq",
 	session.row("Alice-Realm").seq == 20 and session.row("Bob-Realm").seq == 20
 )
-check("adopted values and sessionStart", session.row("Alice-Realm").ip == 50 and session.sessionStart() == 1700001234)
+check("adopted values and sessionStart", session.row("Alice-Realm").need == 50 and session.sessionStart() == 1700001234)
+-- check: absent_members_survive_merge
 check(
-	"absent member survives merge untouched",
-	session.row("Absent-Realm").ip == 20 and session.row("Absent-Realm").seq == 3
+	"absent_members_survive_merge: absent member survives merge untouched",
+	session.row("Absent-Realm").need == 20 and session.row("Absent-Realm").seq == 3
 )
 check("plain adoption is not partial", session.isPartial() == false)
-check("stale snapshot ignored", session.adopt(snap) == "stale" and session.seq() == 20)
+-- check: stale_replica_ignored
+check("stale_replica_ignored: stale snapshot ignored", session.adopt(snap) == "stale" and session.seq() == 20)
 
 -- Takeover or recovery epoch bump preserves absent rows.
-local takeover = { epoch = 8, seq = 0, importEpoch = 0, partial = true, rows = { { name = "Alice-Realm", ip = 50 } } }
+local takeover = { epoch = 8, seq = 0, partial = true, rows = { { name = "Alice-Realm", need = 50 } } }
 check("takeover applies", session.adopt(takeover, { recovery = true }) == "applied")
 check("takeover preserves absent rows", session.row("Absent-Realm") ~= nil)
 check("recovery from a replica marks partial", session.isPartial() == true)
 session.clearPartial()
 
--- importEpoch advance clears non-present rows.
-local import = { epoch = 9, seq = 1, importEpoch = 9, partial = true, rows = { { name = "Alice-Realm", ip = 0 } } }
-check("import snapshot applies", session.adopt(import) == "applied")
-check("import clears absent rows", session.row("Absent-Realm") == nil and session.row("Bob-Realm") == nil)
-check("importEpoch baseline moves", session.state.importEpoch == 9 and session.isPartial())
+-- A later present-subset snapshot still never clears absent rows.
+local later = { epoch = 9, seq = 1, partial = true, rows = { { name = "Alice-Realm", need = 0 } } }
+check("later snapshot applies", session.adopt(later) == "applied")
+check(
+	"later snapshot keeps absent rows and stays non-partial",
+	session.row("Absent-Realm") ~= nil and session.row("Bob-Realm") ~= nil and not session.isPartial()
+)
 
--- Snapshot is a sorted present subset with IP-only rows.
-session.state.rows = { ["Zed-Realm"] = { ip = 10, seq = 1 }, ["Amy-Realm"] = { ip = 20, seq = 1 } }
+-- Snapshot is a sorted present subset with Need-only rows.
+session.state.rows = { ["Zed-Realm"] = { need = 10, seq = 1 }, ["Amy-Realm"] = { need = 20, seq = 1 } }
 local out = session.snapshot({ ["Zed-Realm"] = true, ["Amy-Realm"] = true, ["Ghost-Realm"] = true })
 check(
 	"snapshot sorted by name, unknown names skipped, no ep",
-	#out.rows == 2 and out.rows[1].name == "Amy-Realm" and out.rows[1].ip == 20 and out.rows[1].ep == nil
+	#out.rows == 2 and out.rows[1].name == "Amy-Realm" and out.rows[1].need == 20 and out.rows[1].ep == nil
 )
 check("snapshot carries scope marker", out.partial == true)
 
@@ -110,7 +137,7 @@ check("snapshot carries scope marker", out.partial == true)
 local db = {}
 S.guild, S.faction = "Night Watch", "Alliance"
 session.loadSaved(db)
-session.row("Alice-Realm", true).ip = 65
+session.row("Alice-Realm", true).need = 65
 local guildKey = session.key
 S.faction = "Horde"
 session.loadSaved(db)
@@ -118,15 +145,18 @@ check("faction keeps profiles apart", session.key ~= guildKey and session.row("A
 S.guild, S.faction = nil, "Alliance"
 _G.HoardmarkChar = {} -- a guildless character with no remembered key binds its local profile at once
 session.loadSaved(db)
-check("guildless host gets a named local profile", session.key:find("^local:") ~= nil)
-check("local profile is fresh", session.row("Alice-Realm") == nil)
+-- check: guildless_host_keeps_local_profile
+check(
+	"guildless_host_keeps_local_profile: named local profile binds fresh",
+	session.key:find("^local:") ~= nil and session.row("Alice-Realm") == nil
+)
 S.guild = "Night Watch"
 session.loadSaved(db)
-check("guild profile restores unchanged", session.row("Alice-Realm").ip == 65)
+check("guild profile restores unchanged", session.row("Alice-Realm").need == 65)
 
--- Persistence: in-memory writes mutate the saved table; a reload restores IP and sessionStart.
-session.charge("Alice-Realm", ns.TIER.NEED, 25)
-check("write-through to the saved table", db.profiles[session.key].rows["Alice-Realm"].ip == 90)
+-- Persistence: in-memory writes mutate the saved table; a reload restores counters and sessionStart.
+session.charge("Alice-Realm", ns.TIER.NEED)
+check("write-through to the saved table", db.profiles[session.key].rows["Alice-Realm"].need == 66)
 local reloaded = {}
 for k, v in pairs(db) do
 	reloaded[k] = v
@@ -134,12 +164,32 @@ end
 S.fullLoad()
 local fresh = _G.Hoardmark
 fresh.session.loadSaved(reloaded)
+-- check: counters_persist_across_reload
 check(
-	"reload restores rows, seq and sessionStart",
-	fresh.session.row("Alice-Realm").ip == 90
+	"counters_persist_across_reload: reload restores rows, seq and sessionStart",
+	fresh.session.row("Alice-Realm").need == 66
 		and fresh.session.seq() == 1
 		and fresh.session.sessionStart() == serverTime
 )
+
+-- Pre-change saved balances are ignored without error: an old {ip=...} row loads at 0.
+do
+	local legacyDb = { profiles = {} }
+	local key = "guild:Legacy-Realm-Alliance"
+	legacyDb.profiles[key] = {
+		epoch = 4,
+		seq = 9,
+		rows = { ["Old-Realm"] = { ip = 77, seq = 3 } },
+	}
+	local legacyNs = S.fullLoad()
+	legacyNs.session.bind(legacyDb, key)
+	local legacyRow = legacyNs.session.row("Old-Realm")
+	-- check: pre_change_balances_ignored
+	check(
+		"pre_change_balances_ignored: old balances load as a zero counter without error",
+		legacyRow ~= nil and legacyRow.need == 0 and legacyRow.ip == nil
+	)
+end
 
 -- Log ordering, idempotency, window, joiner slice, pages.
 ns = S.fullLoad()
@@ -152,9 +202,9 @@ local function entry(epoch, seq, category)
 		category = category or "award",
 		actor = "Me-Realm",
 		target = "Alice-Realm",
-		delta = "+10 IP",
+		delta = "+10 Need",
 		reason = "r",
-		ipAfter = 10,
+		needAfter = 10,
 	}
 end
 check("insert", logs.append(entry(1, 2)))
@@ -174,13 +224,6 @@ check(
 )
 check("page holds 10 newest", #logs.page(1) == 10 and logs.page(1)[10].seq == 260)
 check("page 2 steps back", logs.page(2)[10].seq == 250)
-check(
-	"archive history stays outside live order",
-	(function()
-		logs.setHistory({ entry(1, 1) })
-		return #logs.history() == 1 and logs.count() == 200
-	end)()
-)
 
 -- Wire round trip for a log entry.
 local original = entry(4, 1, "adjust")
@@ -193,7 +236,7 @@ end
 local back = logs.fromFields(fields)
 check(
 	"log entry round trips",
-	back.reason == "pipe | here" and back.epoch == 4 and back.ipAfter == 10 and back.epAfter == nil
+	back.reason == "pipe | here" and back.epoch == 4 and back.needAfter == 10 and back.epAfter == nil
 )
 check("malformed entry rejected", logs.fromFields({ "x" }) == nil)
 
@@ -214,6 +257,45 @@ check(
 )
 ns.msgHandlers.LOGENTRY("Me-Realm", logs.toFields(entry(5, 2)))
 check("late LOGENTRY dedups against the atomic insert", logs.count() == 2)
+
+do
+	local pns = S.fullLoad()
+	local persistDb = {}
+	pns.session.bind(persistDb, "guild:Session-Realm-Alliance")
+	local applied = pns.session.adopt({
+		epoch = 5,
+		seq = 7,
+		partial = true,
+		rows = { { name = "Alice-Realm", need = 41 } },
+	})
+	local rns = S.fullLoad()
+	rns.session.bind(persistDb, "guild:Session-Realm-Alliance")
+	-- check: newer_snapshot_applies_and_persists
+	check(
+		"newer_snapshot_applies_and_persists: epoch and seq survive reload",
+		applied == "applied"
+			and rns.session.epoch() == 5
+			and rns.session.seq() == 7
+			and rns.session.row("Alice-Realm").need == 41
+	)
+end
+
+do
+	local hns = S.fullLoad()
+	local rows = hns.session.state.rows
+	rows["Old-Realm"] = { need = 300, seq = 2 }
+	rows["Fresh-Realm"] = { need = 300, seq = 12 }
+	local replayed = hns.session.applyHistoricalOp("SESSION", 10)
+	-- check: historical_ops_skip_current_rows
+	check(
+		"historical_ops_skip_current_rows: only rows older than the op are touched",
+		replayed == 1
+			and rows["Old-Realm"].need == 0
+			and rows["Old-Realm"].seq == 10
+			and rows["Fresh-Realm"].need == 300
+			and rows["Fresh-Realm"].seq == 12
+	)
+end
 
 print = S.realPrint
 io.write("test_session ok\n")

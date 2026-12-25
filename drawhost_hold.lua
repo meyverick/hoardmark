@@ -1,5 +1,5 @@
 -- drawhost_hold.lua -- held declarations for the Master Looter's draw host:
--- handshake/roster/owned-level holds plus the bounded one-shot re-inspect
+-- handshake/roster holds plus the bounded one-shot re-inspect
 -- hold. Loaded immediately before drawhost.lua in Hoardmark.toc; drawhost.lua
 -- adds the draw lifecycle (start/accept/lock/cancel) onto this same
 -- ns.drawhost table, so every host.* name resolves exactly as before.
@@ -9,8 +9,12 @@ local ns = _G.Hoardmark
 local host = ns.drawhost or {}
 ns.drawhost = host
 
--- Declarations that arrive before the voter's HELLO or while roster class is unreadable.
+-- Declarations that arrive before the voter's HELLO (reconnect grace) or while a
+-- fact the tier needs is still unknown. Both holds keep until lock or lapse:
+-- a presence hold lapsing accepts the roster member's declaration once, a
+-- fact/class hold is re-judged on every flush until the draw locks.
 host.HOLD_WINDOW = 2.5
+host.forceAccept = {} -- voter -> drawId whose presence hold lapsed; consumed by accept
 -- Bounded one-shot re-inspect window for a declaration whose claimed spec
 -- contradicts a cached host inspect reading. Cleared at lock like every hold.
 host.REINSPECT_HOLD = 4.0
@@ -62,9 +66,10 @@ function host.flushHeld()
 		else
 			local keepUntilLock = held.roster or held.lockHold
 			local expired = not keepUntilLock and now - held.at >= host.HOLD_WINDOW
-			if expired then
-				heldDeclares[voter] = nil
-			elseif keepUntilLock or ns.draw.respondents[voter] then
+			if expired or keepUntilLock or ns.draw.respondents[voter] then
+				if expired then
+					host.forceAccept[voter] = held.drawId
+				end
 				due[#due + 1] = voter
 			end
 		end
@@ -73,7 +78,7 @@ function host.flushHeld()
 		local held = heldDeclares[voter]
 		if held then
 			heldDeclares[voter] = nil
-			host.accept(voter, held.tier, held.drawId, held.facts)
+			host.accept(voter, held.tier, held.drawId)
 		end
 	end
 end
@@ -93,39 +98,13 @@ function host.dependsOnSpec(filter)
 	return false
 end
 
--- A reported active spec that contradicts a fresh cached inspect reading
--- makes that reading stale: drop it (claim-driven, cooldown-limited) and
--- queue a fresh inspect at once.
-function host.invalidateIfContradicts(voter, claimed)
-	local insp = ns.inspect
-	if not insp or claimed == nil then
-		return
-	end
-	if type(insp.claimInvalidate) ~= "function" or type(insp.enqueue) ~= "function" then
-		return
-	end
-	if type(insp.freshActiveSpec) ~= "function" then
-		return
-	end
-	local inspected, fresh = insp.freshActiveSpec(voter)
-	if fresh ~= true then
-		return
-	end
-	local elig = ns.eligibility
-	if elig and type(elig.specContradicts) == "function" and elig.specContradicts(claimed, inspected) then
-		if insp.claimInvalidate(voter) then
-			insp.enqueue(voter)
-		end
-	end
-end
-
 -- One bounded re-inspect hold entry, deadline stamped at creation.
-function host.reinspectHoldEntry(tier, drawId, factSet)
+function host.reinspectHoldEntry(tier, drawId, snapshot)
 	local heldAt = ns.now()
 	return {
 		tier = tier,
 		drawId = drawId,
-		facts = factSet,
+		snapshot = snapshot,
 		at = heldAt,
 		reinspect = true,
 		deadline = heldAt + host.REINSPECT_HOLD,
@@ -134,7 +113,8 @@ end
 
 -- Anti-spoof closure: a re-inspect queued by an invalidation for this voter
 -- (never a plain background sweep) with no fresh reading yet must not be
--- bypassed by evaluating the declaration unverified.
+-- bypassed by evaluating the declaration unverified. The effective snapshot
+-- is the library snapshot the host holds for the voter.
 function host.shouldHoldReinspect(d, voter, tier, effectiveFacts)
 	local insp = ns.inspect
 	if tier == "X" or tier == "R" or not insp then
@@ -143,7 +123,11 @@ function host.shouldHoldReinspect(d, voter, tier, effectiveFacts)
 	if type(d.reinspected) == "table" and d.reinspected[voter] then
 		return false
 	end
-	if not effectiveFacts or effectiveFacts.specName == nil then
+	local claimedActive = type(effectiveFacts) == "table"
+			and type(effectiveFacts.spec) == "table"
+			and effectiveFacts.spec.active
+		or nil
+	if claimedActive == nil then
 		return false
 	end
 	if not host.dependsOnSpec(d.filter) then

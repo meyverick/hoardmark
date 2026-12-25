@@ -9,12 +9,12 @@
 # in events.json), so their declarations are checked against fresh inspect data.
 # Draw 0 (unverified fallback): a Warrior:Fury draw where Bob's honest Greed DECLARE is forged
 # the tick after START, before the host's first inspect of Bob lands - accepted, and his CLOSE
-# row carries the unverified flag (events.json). Draw 2 (Warrior:Arms): Bob forges a Need
-# DECLARE claiming active Arms through an addon_message step; the host inspect cache holds Fury,
-# so the host rejects it naming the spec contradiction (ACK in events.json, rejection line in
-# Bob's chat). Draw 3 (Mining only): Bob's skill lines
-# load late (skills_loaded_after), so his professions stay unknown past the host 5s tick - the
-# host sends exactly one REQFACTS, then SKILL_LINES_CHANGED resolves his facts and Need opens.
+# row carries the unverified flag (events.json). Draw 2 (Warrior:Arms): Bob forges a tier-only
+# Need DECLARE through an addon_message step (HDM2 carries no spec claim); the host judges it
+# from Bob's held facts (active Fury) and rejects it (ACK in events.json, rejection line in
+# Bob's chat). Draw 3 (Mining only): Bob's skill lines load late (skills_loaded_after), so his
+# professions stay unknown to the host at first - his Need declare is held waiting for facts,
+# then SKILL_LINES_CHANGED resolves his facts and Need opens.
 format_version = 1
 seed = 20261214
 start_epoch = 1794918600
@@ -33,7 +33,7 @@ master_looter = "Host"
 name = "Host"
 class = "WARRIOR"
 kind = "user"
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
 spec = "Fury"
 second_spec = "Protection"
 
@@ -48,7 +48,7 @@ tooltip = ["Binds when picked up", "One-Hand Sword"]
 name = "Bob"
 class = "WARRIOR"
 kind = "user"
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
 spec = "Fury"
 second_spec = "Protection"
 professions = [{ name = "Mining", skill = 200, max = 300 }]
@@ -65,7 +65,7 @@ tooltip = ["Binds when picked up", "One-Hand Sword"]
 name = "Cat"
 class = "WARRIOR"
 kind = "user"
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
 spec = "Protection"
 second_spec = "Arms"
 unusable_items = [19019]
@@ -132,6 +132,14 @@ action = "click"
 client = "Host"
 path = "HoardmarkTool.create.tags.specDrop"
 
+
+[[steps]]
+action = "advance"
+seconds = 1.8
+
+[[steps]]
+action = "advance"
+seconds = 9.0
 [[steps]]
 action = "click"
 client = "Host"
@@ -141,7 +149,7 @@ path = "HoardmarkTool.create.validate"
 action = "addon_message"
 client = "Bob"
 prefix = "Hoardmark"
-text = "HDM1|DECLARE|1:1|G|WARRIOR|Fury|60|?|?|?|1|-|?|Protection"
+text = "HDM2|DECLARE|1:1|G"
 channel = "WHISPER"
 target = "Host"
 
@@ -232,7 +240,9 @@ action = "click"
 client = "Host"
 path = "HoardmarkTool.create.tags.specDrop"
 
-# The item check cycles None, Mount, Toy, Heirloom, Wearable now.
+# The item check cycles None, Mount, Toy, Heirloom (wear is no longer offered by the cycle;
+# the wear conjunction is covered headless in test_eligibility). Four clicks return to None,
+# so Cat's Need above closes on unusable as well as spec.
 [[steps]]
 action = "click"
 client = "Host"
@@ -261,6 +271,14 @@ frame = "HoardmarkTool.create.rightPane"
 zoom = 2
 annotate = true
 
+
+[[steps]]
+action = "advance"
+seconds = 1.8
+
+[[steps]]
+action = "advance"
+seconds = 9.0
 [[steps]]
 action = "click"
 client = "Host"
@@ -412,6 +430,14 @@ frame = "HoardmarkTool.create.rightPane"
 zoom = 2
 annotate = true
 
+
+[[steps]]
+action = "advance"
+seconds = 1.8
+
+[[steps]]
+action = "advance"
+seconds = 9.0
 [[steps]]
 action = "click"
 client = "Host"
@@ -421,12 +447,13 @@ path = "HoardmarkTool.create.validate"
 action = "advance"
 seconds = 1.0
 
-# Forged from Bob's client: tier N, claimed active Arms, every other field Bob's honest facts.
+# Forged from Bob's client: tier N on a Warrior:Arms draw (HDM2 DECLARE carries only the
+# tier; the host judges it against Bob's held facts - active Fury - and rejects it).
 [[steps]]
 action = "addon_message"
 client = "Bob"
 prefix = "Hoardmark"
-text = "HDM1|DECLARE|1:3|N|WARRIOR|Arms|60|?|?|?|1|-|?|Protection"
+text = "HDM2|DECLARE|1:3|N"
 channel = "WHISPER"
 target = "Host"
 
@@ -512,11 +539,6 @@ path = "HoardmarkTool.create.tags.specs.Warrior"
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.create.tags.collectBtn"
-
-[[steps]]
-action = "click"
-client = "Host"
 path = "HoardmarkTool.create.tags.professions.Mining"
 
 [[steps]]
@@ -531,6 +553,24 @@ frame = "HoardmarkTool.create.rightPane"
 zoom = 2
 annotate = true
 
+
+[[steps]]
+action = "advance"
+seconds = 2.2
+
+[[steps]]
+action = "advance"
+seconds = 9.0
+# Refresh re-registers the ambient fact watches; the professions facts for Bob/Cat
+# republish after the between-draw prune, then the gate clears.
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.create.refreshBtn"
+
+[[steps]]
+action = "advance"
+seconds = 30.0
 [[steps]]
 action = "click"
 client = "Host"

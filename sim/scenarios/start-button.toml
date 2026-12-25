@@ -1,5 +1,7 @@
 # Validate & Roll label fit: the primary button across roll counts 0, 1, 9 and 12. Each
-# /simloot call is a fresh corpse staging one more distinct drop into the roll list.
+# /simloot call is a fresh corpse staging one more drop into the roll list (the same real
+# item restaged: fake ids never answer the usable gate question in sim, and the gate
+# dedups pending facts by item id, keeping the lock line to one blocker).
 #   wow-ui-sim run sim/scenarios/start-button.toml --addon sim/SimShim --out <dir> --fail-on-error
 format_version = 1
 seed = 20261116
@@ -16,7 +18,7 @@ master_looter = "Host"
 name = "Host"
 class = "WARRIOR"
 kind = "user"
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
 
 [[clients.items]]
 id = 19019
@@ -161,6 +163,12 @@ client = "Host"
 name = "primary-states-stable"
 frame = "HoardmarkTool.create.rightPane"
 zoom = 2
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simremembersize HoardmarkTool.create.validate"
+
 [[steps]]
 action = "slash"
 client = "Host"
@@ -195,11 +203,39 @@ frame = "HoardmarkTool.create.rightPane"
 zoom = 2
 
 [[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertsamesize HoardmarkTool.create.validate"
+
+[[steps]]
+action = "hover"
+client = "Host"
+path = "HoardmarkTool.create.validate"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertsamesize HoardmarkTool.create.validate"
+
+[[steps]]
 action = "snapshot"
 client = "Host"
 name = "validate-enabled-primary"
 frame = "HoardmarkTool.create.rightPane"
 zoom = 2
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "create-and-config-buttons-2x"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = false
+
 [[steps]]
 action = "slash"
 client = "Host"
@@ -212,7 +248,7 @@ seconds = 0.3
 [[steps]]
 action = "slash"
 client = "Host"
-text = "/simloot 17001"
+text = "/simloot 19019"
 
 [[steps]]
 action = "advance"
@@ -221,7 +257,7 @@ seconds = 0.3
 [[steps]]
 action = "slash"
 client = "Host"
-text = "/simloot 17002"
+text = "/simloot 19019"
 
 [[steps]]
 action = "advance"
@@ -230,7 +266,7 @@ seconds = 0.3
 [[steps]]
 action = "slash"
 client = "Host"
-text = "/simloot 17003"
+text = "/simloot 19019"
 
 [[steps]]
 action = "advance"
@@ -239,7 +275,7 @@ seconds = 0.3
 [[steps]]
 action = "slash"
 client = "Host"
-text = "/simloot 17004"
+text = "/simloot 19019"
 
 [[steps]]
 action = "advance"
@@ -248,7 +284,7 @@ seconds = 0.3
 [[steps]]
 action = "slash"
 client = "Host"
-text = "/simloot 17005"
+text = "/simloot 19019"
 
 [[steps]]
 action = "advance"
@@ -257,7 +293,7 @@ seconds = 0.3
 [[steps]]
 action = "slash"
 client = "Host"
-text = "/simloot 17006"
+text = "/simloot 19019"
 
 [[steps]]
 action = "advance"
@@ -266,11 +302,18 @@ seconds = 0.3
 [[steps]]
 action = "slash"
 client = "Host"
-text = "/simloot 17007"
+text = "/simloot 19019"
 
 [[steps]]
 action = "advance"
 seconds = 0.3
+
+# Settle the gate facts before the count captures: they assert label fit at each
+# count, not the transient pending-reason list (ellipsized by design at 9 items;
+# the lock's two-line bound is covered by gate-blocked).
+[[steps]]
+action = "advance"
+seconds = 12.0
 
 [[steps]]
 action = "snapshot"
@@ -284,7 +327,7 @@ backdrops = ["black", "white"]
 [[steps]]
 action = "slash"
 client = "Host"
-text = "/simloot 17008"
+text = "/simloot 19019"
 
 [[steps]]
 action = "advance"
@@ -293,7 +336,7 @@ seconds = 0.3
 [[steps]]
 action = "slash"
 client = "Host"
-text = "/simloot 17009"
+text = "/simloot 19019"
 
 [[steps]]
 action = "advance"
@@ -302,11 +345,15 @@ seconds = 0.3
 [[steps]]
 action = "slash"
 client = "Host"
-text = "/simloot 17010"
+text = "/simloot 19019"
 
 [[steps]]
 action = "advance"
 seconds = 0.3
+
+[[steps]]
+action = "advance"
+seconds = 12.0
 
 [[steps]]
 action = "snapshot"
@@ -359,6 +406,14 @@ text = "/simloot 19019"
 action = "advance"
 seconds = 0.3
 
+
+[[steps]]
+action = "advance"
+seconds = 2.7
+
+[[steps]]
+action = "advance"
+seconds = 9.0
 [[steps]]
 action = "click"
 client = "Host"

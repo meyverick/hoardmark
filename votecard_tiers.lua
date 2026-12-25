@@ -1,4 +1,4 @@
--- votecard_tiers.lua -- the strip's four tier icons: a pure art resolver plus the button builder and
+-- votecard_tiers.lua -- the live card's four header tier icons: a pure art resolver plus the button builder and
 -- painter. Greed, Roll and Pass wear distinct native loot-roll icons at one shared size; Need wears
 -- the Darkmoon ticket masked to a disc inside the beacon ring. Names, rules and the failed tests
 -- live in tooltips, never on the icons.
@@ -37,16 +37,16 @@ function tiers.art(key)
 	return { atlas = ART[key], highlight = hasAtlas(highlight) and highlight or HIGHLIGHT_FALLBACK }
 end
 
--- Tooltips open below the strip, or above it when the strip rests in the lower half.
-function tiers.tipPlacement(strip)
-	local _, cy = strip:GetCenter()
-	local scale = strip:GetEffectiveScale()
+-- Tooltips open below the card, or above it when the card rests in the lower half.
+function tiers.tipPlacement(cardFrame)
+	local _, cy = cardFrame:GetCenter()
+	local scale = cardFrame:GetEffectiveScale()
 	local screen = UIParent:GetHeight() * UIParent:GetEffectiveScale()
 	local secret = _G.issecretvalue and _G.issecretvalue(cy)
 	if cy and not secret and cy * scale < screen / 2 then
-		return { frame = strip, point = "BOTTOM", relativePoint = "TOP", y = 10 }
+		return { frame = cardFrame, point = "BOTTOM", relativePoint = "TOP", y = 10 }
 	end
-	return { frame = strip, point = "TOP", relativePoint = "BOTTOM", y = -10 }
+	return { frame = cardFrame, point = "TOP", relativePoint = "BOTTOM", y = -10 }
 end
 
 -- One 28 unit icon button with its art, additive highlight, checkmark, tooltip and press feedback.

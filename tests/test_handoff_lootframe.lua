@@ -164,7 +164,7 @@ do
 	host = sealCorpseSelfWin(world, "srcSelf")
 	check(
 		"lootframe_self_loot_before_seal_skips_handoff: pre-seal lootframe self-loot suppresses the self handoff",
-		host.handoff.count() == 0 and host.session.row("Me-Realm").ip > 0
+		host.handoff.count() == 0 and host.session.row("Me-Realm").need > 0
 	)
 	host = sealCorpseSelfWin(world, "srcSelf")
 	check(

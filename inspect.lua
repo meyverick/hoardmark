@@ -1,9 +1,13 @@
 -- inspect.lua -- polite out-of-combat host NotifyInspect cache of group members'
--- active Forever talent specs, used to cross-check reported active specs at seal
--- time. Paced, bounded (3 attempts per member per draw cycle), yields to combat,
--- a dead player, the user's own inspect windows and any external NotifyInspect
--- caller, and fails closed on sealed GUIDs. Missing data always falls back to the
--- peer's reported spec in eligibility.hostAllows; nothing here ever rejects alone.
+-- active Forever talent specs, used to cross-check library-reported active specs
+-- (facts.lua invalidates stale readings from the spec watch). Paced, bounded
+-- (3 attempts per member per draw cycle), yields to combat, a dead player, the
+-- user's own inspect windows and any external NotifyInspect caller, and fails
+-- closed on sealed GUIDs. Missing data always falls back to the member's
+-- library-reported spec in eligibility.hostAllows; nothing here rejects alone.
+-- The trait-config reader below is this module's own (moved from the deleted
+-- eligibility_facts.lua in task 3.1): the library publishes a member's own
+-- specs, never an inspect target's talent config.
 
 local ns = _G.Hoardmark
 
@@ -33,6 +37,121 @@ local function safe(call, ...)
 	end
 	return pcall(call, ...)
 end
+
+local function readableNumber(value)
+	local read = ns.readable(value)
+	return type(read) == "number" and read or nil
+end
+
+-- Classic 3-tree spec for one trait config: the display name of the tree with the most
+-- points spent, every tied tree joined with "/", `false` for a readable 0/0/0 config
+-- (known unspecialized), or nil when the config cannot be read yet. Reusable by the
+-- host inspect cache, which reads the inspect config (-1) through this same helper.
+local function readTraitSpec(configID)
+	local traits = _G.C_Traits
+	if type(traits) ~= "table" or readableNumber(configID) == nil then
+		return nil
+	end
+	if configID ~= -1 then
+		local info = _G.C_SpecializationInfo
+		if type(info) == "table" and type(info.IsInitialized) == "function" then
+			local ok, initialized = safe(info.IsInitialized)
+			if not ok or ns.readable(initialized) == false then
+				return nil
+			end
+		end
+	end
+	local cfgOk, cfg = safe(traits.GetConfigInfo, configID)
+	cfg = cfgOk and ns.readable(cfg) or nil
+	if type(cfg) ~= "table" then
+		return nil
+	end
+	local treeIDs = ns.readable(cfg.treeIDs)
+	if type(treeIDs) ~= "table" or readableNumber(treeIDs[1]) == nil then
+		return nil
+	end
+	local displaysOk, displays = safe(traits.GetGroupDisplayInfoByTreeID, treeIDs[1])
+	displays = displaysOk and ns.readable(displays) or nil
+	if type(displays) ~= "table" or #displays == 0 then
+		return nil
+	end
+	local groups = {}
+	for _, display in ipairs(displays) do
+		display = type(display) == "table" and ns.readable(display) or nil
+		local name = display and ns.readable(display.displayName) or nil
+		local groupID = display and readableNumber(display.groupID) or nil
+		local order = display and readableNumber(display.orderIndex) or nil
+		if type(name) == "string" and name ~= "" and groupID ~= nil then
+			groups[#groups + 1] = { name = name, groupID = groupID, order = order or #groups + 1 }
+		end
+	end
+	if #groups == 0 then
+		return nil
+	end
+	table.sort(groups, function(a, b)
+		return a.order < b.order
+	end)
+	local groupIDs = {}
+	for _, group in ipairs(groups) do
+		groupIDs[#groupIDs + 1] = group.groupID
+	end
+	local currencyOk, currency = safe(traits.GetGroupCurrencyInfo, configID, groupIDs)
+	currency = currencyOk and ns.readable(currency) or nil
+	if type(currency) ~= "table" then
+		return nil
+	end
+	local spentByGroup = {}
+	for _, rawEntry in ipairs(currency) do
+		local entry = ns.readable(rawEntry)
+		if type(entry) ~= "table" then
+			return nil
+		end
+		local groupID = readableNumber(entry.traitNodeGroupID)
+		if groupID == nil then
+			return nil
+		end
+		local infos = ns.readable(entry.currencyInfos)
+		if type(infos) ~= "table" then
+			return nil
+		end
+		local rawFirst = infos[1]
+		if rawFirst == nil then
+			spentByGroup[groupID] = 0
+		else
+			local first = ns.readable(rawFirst)
+			if type(first) ~= "table" then
+				return nil
+			end
+			local spent = readableNumber(first.spent)
+			if spent == nil then
+				return nil
+			end
+			spentByGroup[groupID] = spent
+		end
+	end
+	local maxSpent = 0
+	for _, group in ipairs(groups) do
+		-- Forever omits 0-point trees from GetGroupCurrencyInfo; a group absent above
+		-- (or returned only with empty currencyInfos, recorded as 0) has 0 spent.
+		local spent = spentByGroup[group.groupID] or 0
+		group.spent = spent
+		maxSpent = math.max(maxSpent, spent)
+	end
+	if maxSpent <= 0 then
+		return false
+	end
+	local tied = {}
+	for _, group in ipairs(groups) do
+		if group.spent == maxSpent then
+			tied[#tied + 1] = group.name
+		end
+	end
+	return table.concat(tied, "/")
+end
+
+-- Exposed for consumption tests of the inspect-target reader (task 3.1 keeps
+-- the trait-spec cases the library does not cover).
+inspect.readTraitSpec = readTraitSpec
 
 local function inCombat()
 	local ok, value = safe(_G.InCombatLockdown)
@@ -195,7 +314,7 @@ end
 
 -- Claim-driven invalidation (untrusted peer reports and specialization
 -- events): at most once per name per INVALIDATE_COOLDOWN seconds, so a member
--- spamming contradicting PROFILE/FACTS cannot force endless re-inspects or
+-- spamming contradicting spec reports cannot force endless re-inspects or
 -- keep resetting their MAX_ATTEMPTS budget. The trusted reactive DECLARE path
 -- in drawhost calls inspect.invalidate directly and is NOT rate-limited.
 function inspect.claimInvalidate(name)
@@ -272,10 +391,7 @@ local function onInspectReady(guid)
 			configID = value
 		end
 	end
-	local spec = nil
-	if ns.eligibilityFacts and ns.eligibilityFacts.readTraitSpec then
-		spec = ns.eligibilityFacts.readTraitSpec(configID)
-	end
+	local spec = readTraitSpec(configID)
 	pending = nil
 	if spec == nil then
 		safeClear()
@@ -286,9 +402,6 @@ local function onInspectReady(guid)
 	attempts[name] = nil
 	invalidated[name] = nil
 	safeClear()
-	if ns.profile and ns.profile.recordFromInspect then
-		ns.profile.recordFromInspect(name, spec)
-	end
 	if ns.drawhost and ns.drawhost.flushHeld then
 		ns.drawhost.flushHeld()
 	end

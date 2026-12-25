@@ -327,7 +327,6 @@ UnitFactionGroup = function()
 	return S.faction or "Alliance"
 end
 
--- This client's overall item level; tests drive it through S.avgIlvl (0 mimics
 -- an uncached item record, which the engine must not broadcast).
 GetAverageItemLevel = function()
 	return S.avgIlvl or 0, S.avgEquipped or 0
@@ -392,7 +391,8 @@ C_ChatInfo = {
 local newFrame = assert(loadfile("tests/stub_frames.lua"))()
 local applyTemplate = (assert(loadfile("tests/stub_ui.lua"))())(S, newFrame);
 (assert(loadfile("tests/stub_codec.lua"))())(S);
-(assert(loadfile("tests/stub_items.lua"))())(S)
+(assert(loadfile("tests/stub_items.lua"))())(S);
+(assert(loadfile("tests/stub_facts.lua"))())(S)
 
 CreateFrame = function(kind, name, parent, template)
 	local frame = newFrame(kind)
@@ -553,10 +553,17 @@ end
 SlashCmdList = {}
 
 function S.setGroup(names, realms)
+	local before = {}
+	for _, name in pairs(S.members) do
+		before[name] = true
+	end
 	S.members = { player = "Me" }
 	S.realms = realms or {}
 	for index, name in ipairs(names or {}) do
 		S.members["party" .. index] = name
+	end
+	if S._onRosterChanged then
+		S._onRosterChanged(before)
 	end
 end
 

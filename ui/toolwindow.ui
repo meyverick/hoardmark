@@ -12,6 +12,7 @@
       <Button id="navConfig" text="Config" width="152" height="28" template="button" />
       <FontString id="grpLedger" text="Ledger" font-size="11" text-align="left" width="152" height="18" />
       <Button id="navStandings" text="Standings" width="152" height="28" template="button" />
+      <Button id="navHistory" text="History" width="152" height="28" template="button" />
       <Button id="navLogs" text="Logs" width="152" height="28" template="button" />
       <FontString id="grpSystem" text="System" font-size="11" text-align="left" width="152" height="18" />
       <Button id="navSettings" text="Settings" width="152" height="28" template="button" />
@@ -53,8 +54,10 @@
         <FontString id="profLabel" text="Professions" font-size="11" text-align="left" width="532" height="16" />
         <Frame id="profChips" width="532" height="84" template="plain" />
         <Frame id="noteField" width="532" height="24" template="plain" />
+        <FontString id="gateReason" text="No answer yet: Bob (recipe, Flask of Power), Cat." font-size="11" text-align="right" width="532" height="28" />
         <Frame id="actionRow" width="532" height="24" layout="row" justify="end" gap="6">
           <Button id="btnStop" text="Stop" width="64" height="22" template="button" />
+          <Button id="btnRefresh" text="Refresh" width="84" height="22" template="button" />
           <Button id="btnValidate" text="Validate &amp; Roll (3)" width="200" height="22" template="button" />
         </Frame>
       </Frame>

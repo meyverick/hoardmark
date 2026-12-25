@@ -9,12 +9,12 @@ end
 
 ns.ADDON = "Hoardmark"
 ns.PREFIX = "Hoardmark"
-ns.PROTOCOL = "HDM1"
+ns.PROTOCOL = "HDM2"
 ns.MAX_MESSAGE_BYTES = 255
 ns.DEFAULT_DURATION = 60
 ns.TIER = { NEED = "N", GREED = "G", ROLL = "R" }
 ns.RESULT_SUCCESS = 0
-ns.WHISPER_KINDS = { FACTS = true, DECLARE = true, ACK = true }
+ns.WHISPER_KINDS = { DECLARE = true, ACK = true }
 
 -- Events that exist on every Forever build. A wrong name here would abort file load.
 ns.EVENTS = {
@@ -52,6 +52,8 @@ ns.OPTIONAL_EVENTS = {
 	"TRADE_ACCEPT_UPDATE",
 	"TRADE_CLOSED",
 	"UI_INFO_MESSAGE",
+	"PARTY_MEMBER_ENABLE",
+	"PARTY_MEMBER_DISABLE",
 }
 
 function ns.now()
@@ -92,10 +94,16 @@ local function savedDatabase()
 	return _G.HoardmarkDB
 end
 
--- Inbound addon traffic: group channels, plus WHISPER strictly for FACTS, DECLARE and ACK from
+-- Inbound addon traffic: group channels, plus WHISPER strictly for DECLARE and ACK from
 -- resolved group members. Every other channel, prefix, sender or whispered kind is dropped.
+-- Traffic under an older protocol tag (HDM2) is dropped before presence is recorded,
+-- so an old client never proves presence or a version and the start gate names its
+-- member as "Missing addon" until it runs the current protocol.
 function ns.onAddonMessage(prefix, text, channel, sender)
 	if prefix ~= ns.PREFIX then
+		return
+	end
+	if type(text) == "string" and text:match("^([^|]*)") ~= ns.PROTOCOL then
 		return
 	end
 	local isGroup = channel == "PARTY" or channel == "RAID" or channel == "INSTANCE_CHAT"
@@ -153,7 +161,7 @@ ns.frame = frame
 _G.SLASH_HOARDMARK1 = "/hoardmark"
 ns.commands = {}
 local COMBAT_SAFE = { hide = true, resume = true, stop = true, handoff = true }
-local PASS_COMBAT = { start = true, validate = true, reroll = true, dismiss = true }
+local PASS_COMBAT = { start = true }
 local function parseSlash(input)
 	local text = (input or ""):match("^%s*(.-)%s*$")
 	local verb, rest = text:match("^(%S*)%s*(.-)%s*$")
@@ -163,7 +171,7 @@ local function handleSlash(input)
 	local verb, rest = parseSlash(input)
 	local locked = not COMBAT_SAFE[verb] and ns.UIStyle and ns.UIStyle.Locked and ns.UIStyle.Locked()
 	if locked and not PASS_COMBAT[verb] then
-		ns.print("not available in combat")
+		ns.print("Locked in combat")
 		return
 	end
 	local command = ns.commands[verb]

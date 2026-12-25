@@ -23,7 +23,7 @@ name = "Host"
 class = "WARRIOR"
 kind = "user"
 controller = true
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
 
 [[clients.items]]
 id = 19019

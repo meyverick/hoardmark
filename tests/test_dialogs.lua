@@ -28,84 +28,31 @@ check(
 	"confirm disabled while empty",
 	ns.tool.active == "standings" and sc.wrap:IsShown() and insp.confirm.enabled == false
 )
-check("amount seeded from Step", sc.amountValue == 100 and insp.amount.valueText:GetText() == "100")
+check("amount seeded from Step", sc.amountValue == 1 and insp.amount.valueText:GetText() == "1")
 insp.preset1:Click()
 check("preset fills the reason", insp.reason:GetText() == "Correction" and insp.confirm.enabled == true)
 insp.amount.inc:Click()
-check("steppers change the amount", sc.amountValue == 110)
+check("steppers change the amount", sc.amountValue == 10)
 insp.confirm:Click()
 check(
 	"confirm applies inline without leaving standings",
-	ns.tool.active == "standings" and not sc.wrap:IsShown() and ns.session.row("Alice-Realm").ip == 110
+	ns.tool.active == "standings" and not sc.wrap:IsShown() and ns.session.row("Alice-Realm").need == 10
 )
-ns.standingsInspector.arm({ kind = "session" })
-check("new session hides the amount", insp.amount.shown == false)
+ns.standingsInspector.arm({ kind = "reset" })
+check("reset confirmation hides the amount", insp.amount.shown == false)
 insp.reason:SetText(string.rep("x", 81))
 insp.reason.scripts.OnTextChanged(insp.reason, true)
 check("over-long reason keeps confirm off", insp.confirm.enabled == false)
 insp.reason:SetText("Correction")
 insp.reason.scripts.OnTextChanged(insp.reason, true)
 insp.confirm:Click()
-check("new session applied", ns.session.row("Alice-Realm").ip == 0)
+check("reset applied", ns.session.row("Alice-Realm").need == 0)
 ns.draw.open({ id = "1:1", epoch = 1, link = "x", filter = ns.filter.empty(), host = true })
-check("open draw refuses arming confirmation", ns.standingsInspector.arm({ kind = "session" }) == false)
+check("open draw refuses arming confirmation", ns.standingsInspector.arm({ kind = "reset" }) == false)
 ns.draw.clear()
-
--- Import/export window: export, copy, select all, import round trip.
-ns.session.row("Alice-Realm", true).ip = 777
-local io_ = ns.iowindow
-io_.open("export")
-local exported = io_.fieldText()
-check(
-	"export fills the field",
-	exported:sub(1, 5) == "LVR1:" and io_.window.count.text:find("characters", 1, true) ~= nil
-)
-io_.window.archive:Click()
-check("archive choice", io_.kind == "A" and io_.window.archive.enabled == false)
-io_.copy()
-check(
-	"copy reports",
-	io_.window.feedback.text == "Selected. Press Ctrl+C to copy."
-		or io_.window.feedback.text == "Copied to the clipboard."
-)
-_G.CopyToClipboard = function() end
-io_.copy()
-check("copy uses the clipboard when available", io_.window.feedback.text == "Copied to the clipboard.")
-_G.CopyToClipboard = function()
-	error("ADDON_ACTION_FORBIDDEN")
+if ns.tool.window then
+	ns.tool.window:Hide()
 end
-local ok = pcall(io_.copy)
-check(
-	"forbidden clipboard falls back without throwing",
-	ok and io_.window.feedback.text == "Selected. Press Ctrl+C to copy."
-)
-_G.CopyToClipboard = nil
-io_.copy()
-check("missing clipboard falls back to select-all", io_.window.feedback.text == "Selected. Press Ctrl+C to copy.")
-io_.selectAll()
-io_.open("import")
-io_.setFieldText("junk")
-io_.onPaste()
-check(
-	"bad paste reports and keeps import off",
-	io_.window.feedback.text:find("Cannot import", 1, true) and io_.window.apply.enabled == false
-)
-io_.setFieldText(exported)
-io_.onPaste()
-check("good paste enables import", io_.window.apply.enabled == true)
-check(
-	"import applies and offers an export",
-	io_.apply() == true and io_.mode == "export" and io_.window.feedback.text:find("Imported", 1, true) ~= nil
-)
-check(
-	"failed import names the cause",
-	(function()
-		io_.open("import")
-		io_.setFieldText("LVR1:zz")
-		return io_.apply() == false and io_.window.feedback.text:find("Cannot import", 1, true) ~= nil
-	end)()
-)
-ns.tool.window:Hide()
 
 -- Minimap button: orbits Minimap rim, glow swell, click opens tool, hover tooltip, rim drag + reset, Addon Compartment.
 local map = ns.minimapButton
@@ -211,7 +158,7 @@ ns.recovery.state = "waiting"
 check("waiting prompt", prompt.message():find("Asking", 1, true) ~= nil)
 ns.recovery.state = "ready"
 ns.session.state.partial = true
-check("partial warning", prompt.message():find("partial", 1, true) ~= nil)
+check("partial warning", prompt.message() == "Recovered from a partial copy: members who are not here may be missing.")
 S.trial = true
 check("trial degrade message", prompt.message():find("Trial", 1, true) ~= nil)
 S.trial = false

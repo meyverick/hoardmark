@@ -15,13 +15,13 @@ master_looter = "Host"
 name = "Host"
 class = "WARRIOR"
 kind = "user"
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
 
 [[clients]]
 name = "Bob"
 class = "MAGE"
 kind = "user"
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
 
 [[steps]]
 action = "advance"
@@ -63,9 +63,31 @@ action = "advance"
 seconds = 0.25
 
 [[steps]]
+action = "slash"
+client = "Host"
+text = "/simasserttext HoardmarkTool.settings.attribution https://foreverdb.net"
+
+[[steps]]
 action = "snapshot"
 client = "Host"
 name = "attribution-settings-focused"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "text-field-dark-bronze-2x"
+frame = "HoardmarkTool.settings"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "note-fields-match"
+frame = "HoardmarkTool.settings"
+zoom = 2
+annotate = false
+backdrops = ["black", "white"]
 
 # Gamepad path: PAD2 clears field focus without any protected call.
 [[steps]]

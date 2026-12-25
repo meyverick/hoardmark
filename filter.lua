@@ -1,12 +1,14 @@
 -- filter.lua -- the item filter: a plain table of up to four rules that decides which players can use a
--- looted item. specs are `Class:Spec` keys (`Class:All` for a whole class), professions are primary
--- profession names, recipe narrows the profession rule (`{ spell, skill }`), and collect names a
--- collectible kind. An empty filter means usable by everyone. Pure: no game calls.
+-- looted item. specs are `Class:Spec` keys (`Class:All` for a whole class), professions are profession
+-- names (secondary professions only together with a recipe rule), recipe narrows the profession rule
+-- (`{ skill, profession?, spell? }`; the spell is legacy/generated-data baggage and never proves
+-- knowledge -- the queued item's id is asked instead), and collect names a mount, toy, or heirloom
+-- collectible. An empty filter means the item is unrestricted. Pure: no game calls.
 
 local ns = _G.Hoardmark
 
 local filter = {
-	KINDS = { mount = true, toy = true, heirloom = true, wear = true },
+	KINDS = { mount = true, toy = true, heirloom = true },
 	-- The nine Forever classes as they appear in `Class:Spec` keys.
 	CLASS_NAMES = { "Warrior", "Paladin", "Hunter", "Rogue", "Priest", "Shaman", "Mage", "Warlock", "Druid" },
 }
@@ -63,46 +65,75 @@ function filter.normalize(raw)
 	if coversEveryClass(specs) then
 		specs = {}
 	end
+	-- The recipe shape parses first: whether a secondary profession is allowed depends on its
+	-- presence. `spell` stays tolerated for legacy saved filters and generated data (0 = absent
+	-- on the wire) but is never required and never proves the recipe is known.
+	local recipeOut
+	if raw.recipe ~= nil then
+		local recipe = raw.recipe
+		if type(recipe) ~= "table" then
+			return nil, "recipe rule needs a skill"
+		end
+		local spell = tonumber(recipe.spell)
+		local skill = tonumber(recipe.skill)
+		if not (skill and skill >= 0 and skill == math.floor(skill)) then
+			return nil, "recipe rule needs a skill"
+		end
+		if spell ~= nil and not (spell >= 1 and spell == math.floor(spell)) then
+			return nil, "recipe rule needs a spell and a skill"
+		end
+		local profession = recipe.profession
+		if
+			profession ~= nil
+			and (type(profession) ~= "string" or not ns.ALL_PROFESSION_SET or not ns.ALL_PROFESSION_SET[profession])
+		then
+			return nil, tostring(profession) .. " is not a profession"
+		end
+		recipeOut = { skill = skill, spell = spell, profession = profession }
+	end
 	local professions = cleanList(raw.professions)
 	for _, name in ipairs(professions) do
-		if not ns.PROFESSION_SET[name] then
-			return nil, name .. " is not a primary profession"
+		-- Primary professions are accepted on every rule; secondaries only with a recipe rule.
+		local secondary = ns.SECONDARY_PROFESSION_SET and ns.SECONDARY_PROFESSION_SET[name]
+		if not ns.PROFESSION_SET[name] and not secondary then
+			return nil, name .. " is not a profession"
+		end
+		if secondary and not recipeOut then
+			return nil, name .. " is a secondary profession and needs a recipe rule"
 		end
 	end
 	local out = { specs = specs, professions = professions }
-	if raw.recipe ~= nil then
-		local recipe = raw.recipe
-		local spell = type(recipe) == "table" and tonumber(recipe.spell)
-		local skill = type(recipe) == "table" and tonumber(recipe.skill)
-		if
-			not (
-				spell
-				and skill
-				and spell >= 1
-				and skill >= 0
-				and spell == math.floor(spell)
-				and skill == math.floor(skill)
-			)
-		then
-			return nil, "recipe rule needs a spell and a skill"
-		end
+	if recipeOut then
 		if #professions == 0 then
 			return nil, "recipe rule needs a profession"
 		end
-		out.recipe = { spell = spell, skill = skill }
+		if recipeOut.profession then
+			local listed = false
+			for _, name in ipairs(professions) do
+				if name == recipeOut.profession then
+					listed = true
+				end
+			end
+			if not listed then
+				return nil, "recipe rule profession " .. recipeOut.profession .. " is not listed"
+			end
+		end
+		out.recipe = recipeOut
 	end
-	if raw.collect ~= nil then
+	-- The legacy "wear" usable-now marker is tolerated so older saved filters keep loading,
+	-- then stripped: usable-now is a tier rule now, not a filter rule.
+	if raw.collect ~= nil and raw.collect ~= "wear" then
 		if not filter.KINDS[raw.collect] then
-			return nil, "item check must be mount, toy, heirloom, or wear"
+			return nil, "item check must be mount, toy, heirloom"
 		end
 		out.collect = raw.collect
 	end
 	return out
 end
 
--- True when the filter has no rule: the item is usable by everyone.
+-- True when the filter has no rule: the item is unrestricted (see eligibility).
 function filter.isEmpty(f)
-	return f == nil or (#(f.specs or {}) == 0 and #(f.professions or {}) == 0 and f.collect == nil)
+	return f == nil or (#(f.specs or {}) == 0 and #(f.professions or {}) == 0 and f.collect == nil and f.recipe == nil)
 end
 
 local function sameList(a, b)
@@ -121,7 +152,13 @@ function filter.equal(a, b)
 	a, b = a or filter.empty(), b or filter.empty()
 	local ra, rb = a.recipe, b.recipe
 	local sameRecipe = (ra == nil and rb == nil)
-		or (ra ~= nil and rb ~= nil and ra.spell == rb.spell and ra.skill == rb.skill)
+		or (
+			ra ~= nil
+			and rb ~= nil
+			and ra.spell == rb.spell
+			and ra.skill == rb.skill
+			and ra.profession == rb.profession
+		)
 	return sameList(a.specs or {}, b.specs or {})
 		and sameList(a.professions or {}, b.professions or {})
 		and sameRecipe
@@ -132,25 +169,26 @@ function filter.copy(f)
 	f = f or filter.empty()
 	local out = { specs = cleanList(f.specs), professions = cleanList(f.professions), collect = f.collect }
 	if f.recipe then
-		out.recipe = { spell = f.recipe.spell, skill = f.recipe.skill }
+		out.recipe = { spell = f.recipe.spell, skill = f.recipe.skill, profession = f.recipe.profession }
 	end
 	return out
 end
 
--- "spell:skill" for the wire and archives, "" for none.
+-- "spell:skill" for the wire and archives (spell 0 = none stored), "" for none.
 function filter.encodeRecipe(recipe)
 	if not recipe then
 		return ""
 	end
-	return recipe.spell .. ":" .. recipe.skill
+	return (recipe.spell or 0) .. ":" .. recipe.skill
 end
 
 function filter.decodeRecipe(text)
 	local spell, skill = tostring(text or ""):match("^(%d+):(%d+)$")
-	if not spell then
+	if not skill then
 		return nil
 	end
-	return { spell = tonumber(spell), skill = tonumber(skill) }
+	spell = tonumber(spell)
+	return { spell = spell > 0 and spell or nil, skill = tonumber(skill) }
 end
 
 local function split(text)

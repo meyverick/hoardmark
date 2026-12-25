@@ -18,7 +18,14 @@ name = "Host"
 class = "WARRIOR"
 kind = "user"
 controller = true
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
+
+[[clients.items]]
+id = 12361
+name = "Citrine"
+quality = "uncommon"
+icon = "Interface\\Icons\\INV_Misc_Gem_Opal_01"
+tooltip = ["Gem"]
 
 [[clients.items]]
 id = 19019
@@ -41,6 +48,14 @@ name = "Sulfuras, Hand of Ragnaros"
 quality = "legendary"
 icon = "Interface\\Icons\\INV_Sword_39"
 tooltip = ["Binds when picked up", "Two-Hand Mace"]
+
+
+[[clients.items]]
+id = 999001
+name = "Eternally Excoriating Edge of the Abyssal Consort Eternal"
+quality = "legendary"
+icon = "Interface\\Icons\\INV_Sword_39"
+tooltip = ["Binds when picked up", "One-Hand Sword"]
 
 [[steps]]
 action = "slash"
@@ -73,6 +88,48 @@ frame = "HoardmarkTool"
 annotate = true
 
 [[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings-inspector-need-2x"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.standings.inspector.needUp"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings-inspector-need-armed-2x"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PAD2"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings-inspector-need-restored-2x"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = false
+
+[[steps]]
 action = "click"
 client = "Host"
 path = "HoardmarkTool.body.leftBox.nav.create"
@@ -94,7 +151,7 @@ zoom = 2
 [[steps]]
 action = "slash"
 client = "Host"
-text = "/simloot 19019 18803 17182"
+text = "/simloot 19019 18803 17182 999001"
 
 [[steps]]
 action = "advance"
@@ -106,6 +163,21 @@ client = "Host"
 name = "create-roll-list-2x"
 frame = "HoardmarkTool.create.leftPane"
 zoom = 2
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "item-name-truncates-cleanly"
+frame = "HoardmarkTool.create.queueList.row4"
+zoom = 4
+annotate = false
+
+# Let the gate facts settle so the lock line is clear: this capture asserts the
+# minimum-size layout, not the transient multi-item pending reason (the lock's
+# two-line bound and tooltip are covered by gate-blocked).
+[[steps]]
+action = "advance"
+seconds = 12.0
 
 [[steps]]
 action = "snapshot"
@@ -186,6 +258,32 @@ client = "Host"
 name = "min-settings"
 frame = "HoardmarkTool"
 annotate = true
+
+[[steps]]
+action = "click"
+client = "Host"
+path = "HoardmarkTool.body.leftBox.nav.create"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 12361"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "toolwindow-item-names-2x"
+frame = "HoardmarkTool.create.queueList"
+zoom = 2
+annotate = false
 
 [lint]
 allow_file = "lint-allow.toml"

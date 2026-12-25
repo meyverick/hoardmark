@@ -257,4 +257,19 @@ S.clearTraits()
 
 _G.C_SpecializationInfo, _G.GetSpecializationInfoForClassID = nil, nil
 
+-- check: spec_chips_follow_client
+-- When the client lists no specs for a class, that class shows no spec chips
+-- (the dropdown stays hidden) and its class chip still works.
+do
+	withSpecStubs(nil, nil)
+	local host = CreateFrame("Frame", nil, UIParent)
+	local ed = ns.tagpanel.create(host, 445, { rows = 3 })
+	check("spec_chips_follow_client: no spec list hides the dropdown", ed.specDrop:IsShown() == false)
+	ed.specs.chips[1]:Click()
+	check(
+		"spec_chips_follow_client: the class chip still toggles the class rule",
+		ed:GetFilter().specs[1] == "Warrior:All" and ed.specDrop:IsShown() == false
+	)
+end
+
 S.realPrint("test_tagpanel_specs ok")

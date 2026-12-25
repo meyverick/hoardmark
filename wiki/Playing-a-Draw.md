@@ -1,66 +1,85 @@
 **[Home](Home)** / **Player Guides** / **Playing a Draw**
 
-Walkthrough of the Hoardmark tool window, peripheral vote overlay, post-seal audit trail, slash commands, and controller flow.
+Who may vote what on each draw, how the Master Looter's item filters are resolved, and what happens from staging to seal. For the rule engine and file layout behind this page, see [Internals](Internals).
 
 ## Contents
 
-* [The tool window (`HoardmarkTool`)](#the-tool-window-hoardmarktool)
-* [The vote overlay (`HoardmarkVoteCard`)](#the-vote-overlay-hoardmarkvotecard)
+* [Who may vote what](#who-may-vote-what)
+* [Item filters: three layers](#item-filters-three-layers)
+* [The curated database and its collector](#the-curated-database-and-its-collector)
+* [During a draw](#during-a-draw)
 * [After the seal](#after-the-seal)
-* [Commands & Controller](#commands--controller)
 
-## The tool window (`HoardmarkTool`)
+## Who may vote what
 
-A FlareUI **Heavy Bronze** Left-Nav 3-Column shell (`1100x540u` minimum, resizes upward only; left `164px` `RingIcon` nav rail, bare middle workspace over tiled stone with dark bronze split panes, bottom-right `PanelResizeButtonTemplate`, `UIPanelCloseButtonNoScripts`, `PadNav` spatial navigation). Hosts see five nav items (`Loot`: `Create`, `Config`; `Ledger`: `Standings`, `Logs`; `System`: `Settings`), everyone else sees three (`Standings`, `Logs`, `Settings`), plus an inline `Envelope` sub-page inside the same frame.
+Every draw offers four choices: **Need**, **Greed**, **Roll**, and **Pass**. Roll and Pass are always open to every roster member. Need and Greed are gated by the item's filter, judged on your own client's facts (your class, level, specs, professions, and the game's answers about the item). A disabled Need or Greed button names the test you failed. A cast vote is final.
 
-Opening loot as Master Looter now does the staging for you: item drops at or above the group loot threshold are deduplicated per corpse (re-opening the same corpse never adds or re-prompts duplicates), their filters resolve from your saved override else the shipped default, they join the roll queue, and the tool window opens straight to `Create` out of combat for verification. A drop whose item data has not loaded yet waits and joins as soon as it arrives — nothing is ever queued blind. Loot opened while a draw is running is buffered untouched and, once the running chain finishes, moves into the roll queue and re-opens `Create` the same way. Offline raiders never block a start and never cancel a draw: they simply drop out of the voting count, and quorum recounts over the raiders still online. If combat interrupts an open draw, the draw pauses (`Draw paused for combat; will restart at 60s when combat clears`), the item returns to the front of the queue, and the roll restarts automatically at a fresh 60 seconds once everyone is out of combat — `/hoardmark stop` is the escape hatch that cancels that auto-restart.
+Usable-now is the game's own answer to "can this character use this item right now" — class, proficiency, race, and level included. It is required for **Need** on gear, class tokens, collectibles, and unrestricted items, and it is **never** required for Greed. There is no upgrade check of any kind: a weaker item you can use can always be Needed, whatever you are wearing.
 
-| Tab | For | What it does |
-| --- | --- | --- |
-| Create (host) | Staging | One reorderable **Roll List** (`WowScrollBoxList`, position number, rarity icon, quality-coloured name) with a hover/focus-revealed bronze `x` remove per row, mouse drag or **Up**/**Down** reorder, bag drag-drop onto the list, an **Add** picker (open loot including below-threshold items, plus bags), and **Clear**; the right pane edits the selected row live (header card with `Default`/`Customized` badge, the item filter editor with 3x3 icon-backed class and profession bronze plates with `3px` gold active left bars, one control row with the `WowStyle2DropdownTemplate` spec dropdown plus Item and Recipe checks, a collectible choice, a recipe switch for recipe items, and a 42-char dark bronze note field) above the primary **Validate & Roll (N)** button (plus **Stop** while waiting on combat); the selected row keeps the horizontal bronze selection gradient plus its `3px` gold left bar, and pointer hover and `PadNav` focus share the instant rounded gold hover pill with the `2px` gold focus ring |
-| Config (host) | Templates | Searchable split item list (24-unit search box filtering saved, active, and catalog items by name or Item ID — saved first; unknown numeric IDs load on demand, Shift-clicked chat links and bag drops select too; `WowScrollBoxList` with instant gold hover pills and persistent horizontal bronze selection chrome) + saved template editor (`Save`, `Forget`) |
-| Standings | Everyone | Resizable split table (`Raider`, `Specs`, `Profs`, `iLvl`, `IP`, `Tickets`, plus session start) + right-hand Master Looter Inspector with its `Raider Profile` detail block (1-pane wide table for peers) |
-| Logs | Everyone | Responsive `WowScrollBoxList` (`200` sealed entries, `PAD3` filter cycling, Live / Archive toggle) |
-| Settings | Everyone | `HUD Scale` (`70%..150%`), `TV Safe Margin`, `Reset Positions`, and `ForeverDB` attribution inside dark bronze section cards |
+### Gear and class tokens
 
-## The vote overlay (`HoardmarkVoteCard`)
+* **Need:** your class is listed by the filter (including any class restriction the item itself carries), you can use the item now, and — where the filter lists specs — your **active** spec is listed.
+* **Greed:** your class is listed and — where the filter lists specs — your active **or** second spec is listed. Being able to use it now does not matter: a level 43 Druid can Greed a level 60 leather item she cannot Need yet.
 
-A compact FlareUI dark chamfered bronze overlay (`#0D0A08 @ 0.95` + `thick_border.tga`, `416x114u`, no title bar and no close control, `TOPRIGHT`): a `56px` rarity-bordered item icon socket beside a dark bronze name box holding the item name (centred when there is no Master Looter note and above the quoted note when there is), a two-by-two grid of `28`-unit tier icons (**Need** Darkmoon ticket in a gold ring and **Greed** coin over **Roll** dice and **Pass** red circle), a countdown bar with seconds spanning the bottom (shifting red inside `10s`), and an integrated right **Tickets** column showing your own current Need tickets in display text over a gold `Tickets` label (no item carries a cost before seal). Drag the overlay body to place it; `PadNav` provides spatial gamepad navigation.
+Example: `[Ironweave Boots]` carries a Priest/Mage/Warlock restriction, so a Druid or a Warrior can vote only Roll or Pass on it, a Mage can vote Need when she can wear them now, and Greed regardless of level. `[Corrupted Helm of the Warden]` behaves the same against a Warrior, for a Hunter.
 
-Declarations travel privately by addon whisper to the Master Looter (falling back once to the group channel after `5s` if no `ACK` arrives), so no other player sees votes while the draw is open. Once the host acknowledges (`ACK`), tiers lock: the chosen icon shows a checkmark and the rest dim, and the name inset's second line reads "You voted <tier>"; Need and Greed sit dimmed when you fail the item filter, with the failed test in their tooltip; Roll and Pass are always open. Clicking or pressing `PAD1` casts the vote. Chat announce lines (opening line with no cost, plus `wins`, `No award for`, `cancelled ... re-queued`) and `CLOSE` records form the audit trail.
+### Recipes
 
-While a Need or Greed check (or your owned-gear read for Need) is unanswered, the tier is dimmed with a "checking" tooltip and does not animate; it opens or closes immediately when the answer arrives and sends fresh `FACTS` to the host. Declaring on a pending tier is refused with the checking text. The host holds a declaration it cannot place in the roster yet, and holds a Need declaration on an equipment item while the voter's owned gear level is unknown, accepting it once a `FACTS` reply supplies the level or dropping it at lock if none arrives; an unknown winner level at seal is priced as an equal item and is never free. An all-declared draw waits for a `3`-second settle window from start before locking early, so replies in flight join the voting pool and a reloaded host never seals alone.
+Recipes are judged by the queued item itself, never by a stored spell.
+
+* **Need:** you hold the recipe's profession, your skill in it reaches the learn skill, your character level reaches the item's required level, and you have not learned the recipe yet.
+* **Greed:** you hold the profession and have not learned it yet. Skill and level do not matter, so a Blacksmith with skill 100 can Greed a recipe that needs skill 250 but cannot Need it.
+
+Cooking, First Aid, and Fishing are accepted for recipes under exactly these conditions, like any primary profession. A cook with enough Cooking skill can Need a Cooking recipe; nobody can Need or Greed a recipe they already know.
+
+### Mounts, toys, and heirlooms
+
+* **Need:** you do not already own the collectible, and you can use the item now. A level 30 player cannot Need a mount that requires level 40, but can Greed it.
+* **Greed:** you do not already own it. Usable-now never matters.
+
+### Crafting materials
+
+* **Need and Greed:** you hold a profession that uses the material. Secondary professions never open materials — meat and cloth stay open to the primary professions that need them, not to every cook.
+
+### Specs: no spec yet versus unreadable
+
+A player below the level where a spec can be chosen has **no spec yet**, and qualifies for spec-narrowed items on class alone, for both Need and Greed. A spec that simply **cannot be read yet** is not the same thing: Need and Greed stay in the "checking" state until it can be read, they never open on class alone by accident. While any check is unanswered the button shows the checking text; your client keeps re-reading locally (on item, skill-line, and talent events, and on a short capped interval) until the answer arrives, the draw ends, or you vote — even if the vote card is hidden.
+
+### Unrestricted items
+
+An item with no restriction at all — no class, profession, recipe, or collectible rule — may be Needed by players who can use it now, and anyone may Roll or Pass. Greed is closed with a reason pointing to Roll. Ticking every class in the editor is the same as clearing the class rule.
+
+## Item filters: three layers
+
+When the Master Looter stages an item, its filter resolves **once** from the first matching layer, used whole — layers are never merged — and then stays frozen with the queued vote for the whole draw, including for a player who joins mid-draw:
+
+1. **Saved override** — the filter the Master Looter saved for that item in the editor (on that Looter's client).
+2. **Curated database** — our hand-maintained `data/curated.lua` shipped with the addon (see below).
+3. **Generated default** — shipped data generated from game facts: the classes that can use the armor or weapon type, narrowed by the item's own class restriction when it lists one, the professions that use a material, each recipe's profession and learn skill (secondary professions included for recipes), and collectible kinds.
+
+If no layer matches, the filter is empty and the item is unrestricted as above. Generated defaults **never list specs** — specs come only from a saved override or the curated database — so an item with only a generated default is open to any spec of a listed class. Saving or forgetting an override never alters the shipped generated data.
+
+The generated defaults include per-item class restrictions (Uncommon quality and above) taken from [ForeverDB](https://foreverdb.net): for example `[Ironweave Boots]` 22311 lists Priest, Mage, Warlock. Where an item's own class list and its armor-type list share no class, the item's own list is used. Displaying ForeverDB-derived data carries the attribution link above.
+
+## The curated database and its collector
+
+`modules/Hoardmark/data/curated.lua` is a hand-maintained table of item filters, one entry per item id in ascending order, shaped exactly like a saved template (`specs`, `professions`, an optional `recipe`, an optional `collect`, and a `note`). It sits between saved overrides and generated defaults, so it can carry what game data cannot give — above all, which specs an item suits. The filters generator never writes it.
+
+Because a saved override lives only on the Master Looter's client, a maintainer script collects them: `modules/scripts/collect-hoardmark-filters.rs` reads the `HoardmarkDB` saved-variables file without executing it, copies only the saved item filters into `data/curated.lua`, and reports any entry that differs from the curated entry already there instead of overwriting it. Running it twice over the same saved file changes nothing on the second run. A Master Looter who wants a filter curated can contribute by sending their saved-variables file to the maintainer.
+
+## During a draw
+
+The roster is frozen when the draw starts: the Master Looter broadcasts the item, then the voters table once, and every roster client sees the same rows in the same order for the whole draw. Your declaration itself is a private whisper to the Master Looter carrying only the draw and your tier; the host judges it against the facts it holds. If it is refused, the refusal comes back privately with its reason and your vote is still free to cast again; an accepted vote is final and is confirmed by the public update instead. Votes are public while the draw runs: the host re-broadcasts the whole vote list (at most once a second) as votes arrive, every roster card shows each vote within that window, and rows never move when votes land. Your own Need and Greed availability is judged by the rules above on your client's facts; while a check is unanswered the tier stays disabled with the checking text, and Roll and Pass remain open.
+
+A member who disconnects keeps their row (marked unavailable) and is waited for until the timer; a member who leaves keeps a void row and cannot win; a player who joins after the start has no row and no vote. A roster member who reconnects while voting is still open receives the card with the votes cast so far; after the lock, no live card appears. The draw locks at the timer, or early once everyone who can still vote has voted (with a short settle window) — unavailable members are always waited out to the timer.
+
+**The screens a draw uses.** On the Master Looter's Create screen, **Refresh** sits beside **Validate & Roll** and re-runs the start-gate checks without starting a roll; the gate reason above the buttons wraps to two lines, with every blocking member and cause in its tooltip. Raiders see the live vote card: a `56x56` rarity-bordered item socket, the bracket-less quality-coloured item name with the Master Looter's quoted note beneath it (replaced by `You voted <Tier>` once you declare), one row of four tier buttons (Need ticket-in-ring, Greed coin, Roll dice, Pass cross), a countdown capsule with seconds and bar, and the frozen voters table — Name, Vote, Available, Need counter, Specs, and Profs, one row per member present at the start, in an order that never moves. Unknown spec or profession cells read `?`; a leaver's vote cell reads `Leaver`. While the roster is still arriving, the header, tiers, and timer stay usable over a `Loading voters...` line instead of a partial table. The footer holds a **Voters** collapse plate (header, tiers, and timer stay usable with the table hidden), a **Rows** slider (choices `3, 5, 8, 12, 20, 40`, clamped to 60% of screen height and remembered between draws), and a mouse grip for the same resize; drag the card body to move it, and it reopens where you left it. Hover or focus any voters row for the full spec line, professions with ranks, and `Need counter: N`.
+
+**Controller steps.** Step into the card and walk the tier row with D-pad — Need, Greed, Roll, Pass — then `PAD1` to vote; a dimmed tier stays focusable so its tooltip (or `PAD1`) names the test you failed. Keep stepping to reach the **Voters** plate, then the table rows (D-pad scrolls the table), then **Rows**: grab it with `PAD1`, step the visible-row count, and release with `PAD2`. `PAD2` or `Escape` releases controller focus without hiding the card, and glyph hints appear only in Gamepad UI. With a mouse: click a tier icon, drag the grip or use the slider, and drag the body to reposition. In combat the card dims and locks tiers, grip, slider, and drag; plain lifecycle closing still works.
 
 ## After the seal
 
-| State | Everyone sees |
-| --- | --- |
-| Winner present | Result line (`<winner> wins <tier>`) and the chat announce with the charge; the strip hides as the next draw opens |
-| Nobody voted | Result line (`No votes.`) and the `No award` chat line; the strip hides as the next draw opens |
-| Draw cancelled | Strip hides at once; the cancel chat line names the cause and the item re-queues at head; the ML restarts via `Validate & Roll` once all clear |
-| Interrupted by combat | Strip hides; the chat line reads `Draw paused for combat; will restart at 60s when combat clears`, the item waits at the head of the queue, and the roll auto-restarts at a fresh 60 seconds when combat clears (unless `Stop` cancelled the auto-restart) |
-
-Every award to another raider also lands on the Master Looter's **ML Handoff** overlay (compact dark chamfered bronze card, `/hoardmark handoff` to toggle): one row per delivery still owed — item, winner, tier, and IP charged. The row's main button adapts to how the item can be delivered right now. While the corpse loot window is still open it reads **Assign**: one press hands the item straight from the corpse to its winner, with no second confirmation, and the row clears only once the game confirms the item actually left the corpse — a failed give, such as full bags, simply stays owed. When the corpse is closed and you are trading with the winner, the button reads **Slot** and places the item from your bags into the open trade instead. If neither path is available the button sits dimmed and its tooltip says why — for example that the winner cannot receive this item from the open corpse, or that you should open corpse loot or trade with the winner first. **Done** (you handed it over by hand) and **Void** (removes the entry and refunds the charge; unavailable while a draw is open) sit beside it. Completed trades confirm matching deliveries automatically; cancelled trades change nothing. The overlay appears whenever deliveries are pending — and re-appears by itself when you reopen a corpse that holds owed items — hides itself when the list empties, and fades in combat, where its buttons lock until the fight ends.
-
-Each non-host client automatically replays every `CLOSE` audit record (winner from published tickets and winning ticket, Need price from counts and owned level, and Need ticket counts against its own complete standings). When anything differs, it prints one local notice (`audit mismatch on <item>: ...`) naming the discrepancy; the host's published result still applies and play is never blocked.
-
-## Delivering the item (Master Looter)
-
-Winning the roll is only half the job: seal-time IP charges immediately, so standings are always current for the next draw, and Hoardmark then tracks the physical hand-off. Every award won by someone else adds one pending delivery (`[Item] -> Winner`, cheapest charged IP included) to a persisted list that survives `/reload`. The fastest delivery needs no trading at all: while the corpse loot window is open and the winner is eligible to receive from it, the row's **Assign** button hands the item straight from the corpse to the winner in one press, with no confirmation prompt. The row does not clear on the press itself — it clears only when the game confirms the item left the corpse, so a failed give, such as the winner's bags being full, just stays pending and you can try again. Occasionally the Master Looter assigns a raider's corpse drop to themselves instead; that never cancels the winner's row, which stays owed so the item can still be traded to them afterwards. With the corpse closed, delivery falls back to trading as before: trade with the winner and place the item in a tradable trade slot — when the client confirms the trade completed, the matching pending delivery clears itself automatically (identical items clear in award order, and cancelled trades clear nothing). While trading with a winner who has a pending delivery, `Slot` places the matching item from your bags into the trade for you. Winning an item yourself is quieter: an item you won straight off a corpse you have not looted yet still gets a row until you take it — **Assign** it to yourself, or simply loot it through the normal loot window — while a win on an item already in your bags, or on a manually staged item, needs nothing and adds no row. Two manual escape hatches cover anything unusual, both out of combat: `Done` clears the tracking entry when you have handed the item over outside a verified trade (standings untouched), and `Void` removes the entry and refunds the winner's charged IP as a reasoned adjustment (refused while a draw is open). `/hoardmark handoff` toggles the handoff overlay; in combat it can still hide, never show, and the row buttons stay locked until the fight ends.
-
-## Commands & Controller
-
-| Command | Does |
-| --- | --- |
-| `/hoardmark` / `/hoardmark open` | Open the tool window |
-| `/hoardmark start` | Start the next queued draw, the slash twin of **Validate & Roll** (locked with a named reason unless the roll list is non-empty and every online member is out of combat — offline members are excluded, never blockers; the button reads in the disabled colour until an item is queued and the all-clear gate passes) |
-| `/hoardmark stop` | Cancel combat auto-resume: the waiting queue drops to stopped and nothing restarts automatically when combat clears |
-| `/hoardmark handoff` | Toggle the ML Handoff overlay listing deliveries still owed (hides freely in combat; will not open during combat) |
-| `/hoardmark handoff` | Toggle the handoff overlay (pending deliveries); in combat it hides but never shows |
-| `/hoardmark show`, `/hoardmark hide` | Show or tuck away every window |
-| `/hoardmark resume <reason>` | Master Looter: resume a stuck combat freeze after `30s` |
-
-Step into `HoardmarkVoteCard` to activate `PadNav` (top-left glyph hints show in Gamepad UI), walk the two-by-two tier grid via D-pad, press `PAD1` to vote (on a disabled or pending tier it prints why), and press `PAD2` / `Escape` to release focus while the overlay stays on screen for mouse voting. Combat cancels the open draw and hides the overlay with the close cue; the item re-queues at the head in the waiting-for-combat state and auto-restarts at a fresh 60 seconds once all clear, unless the ML stopped the auto-resume (`/hoardmark stop`).
+Sealing happens at the lock — there is no separate validate, re-roll, or dismiss step. The winning tier is the best tier with votes: Need first, then Greed, then Roll. Among Need voters the lowest Need counter wins, ties broken by the published replayable random pick; Greed and Roll use that same pick among their tier's voters. A Need win adds exactly one point to the winner's counter at the seal — including an uncontested win — and Greed, Roll, and Pass add nothing. The close record carries the final voters table and the draw numbers, so every client can replay the published result, and the sealed roll is recorded in History on every client with each voter's pre-roll counter and the line saying why the winner won. On the card itself, the name box's second line switches to `<winner> wins <Tier>` (or `No votes.`) before the card hides; the same roll then sits in the History tab, where D-pad walks the roll list on the left and the right pane shows the frozen voters table and result line.
 
 ---
 

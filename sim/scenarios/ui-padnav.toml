@@ -1,4 +1,5 @@
-# FlareUI PadNav gamepad navigation across HoardmarkTool (Standings confirm PAD2, Logs PAD3 filter)
+# FlareUI PadNav gamepad navigation across HoardmarkTool (Standings Verify, row tooltip,
+# confirm PAD2, Logs PAD3 filter)
 # and HoardmarkVoteCard (step-in, disabled tier focus + PAD1 reason, PAD2 release without hiding).
 #   wow-ui-sim run sim/scenarios/ui-padnav.toml --addon sim/SimShim --out <dir> --fail-on-error
 format_version = 1
@@ -17,7 +18,7 @@ name = "Host"
 class = "WARRIOR"
 kind = "user"
 controller = true
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
 
 [[clients.items]]
 id = 19019
@@ -31,7 +32,7 @@ name = "Bob"
 class = "MAGE"
 kind = "user"
 controller = true
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
 
 [[clients.items]]
 id = 19019
@@ -62,14 +63,19 @@ annotate = true
 # Gamepad half of standings-padnav-and-mkb-dormancy: initial focus sits on Verify with
 # the gold ring and the top-left glyph hints bar (absent in the MKB standings-ilvl run).
 [[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertfocused HoardmarkTool.standings.verifyBtn"
+
+[[steps]]
 action = "snapshot"
 client = "Host"
 name = "standings-padnav-and-mkb-dormancy"
 frame = "HoardmarkTool"
 zoom = 2
 
-# PadNav controls: right from Verify lands on Sync; PAD1 pulls (REQILVL + REQPROFILE
-# in events.json). Down from Sync lands on the Specs header with its explanation tip.
+# PadNav controls: right from Verify lands on the sort column dropdown; PAD1 opens
+# its menu. Down from the toolbar lands on the Specs header with its explanation tip.
 
 [[steps]]
 action = "snapshot"
@@ -82,10 +88,45 @@ client = "Host"
 name = "padnav-reaches-all-actions"
 frame = "HoardmarkTool"
 zoom = 2
+# Verify alone by controller: PAD1 activates it with the gold ring, no mouse step.
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PAD1"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings-verify-padnav"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = false
+
 [[steps]]
 action = "pad"
 client = "Host"
 button = "PADDRIGHT"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertfocused HoardmarkTool.standings.sortColDrop"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "probe-walk-sort"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = true
 
 [[steps]]
 action = "pad"
@@ -113,17 +154,207 @@ action = "advance"
 seconds = 0.3
 
 [[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertfocused HoardmarkTool.standings.colHitspecs"
+
+[[steps]]
 action = "snapshot"
 client = "Host"
 name = "standings-padnav-header-tip"
 frame = "HoardmarkTool"
 zoom = 2
 
+# Walk onward by pad: RIGHT from the Specs header lands on the first row, then each
+# further RIGHT reaches the Profs, iLvl, and Need headers with their tips.
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDRIGHT"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings-header-tips-row1-padnav"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertfocused HoardmarkTool.standings.list.row1"
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDRIGHT"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertfocused HoardmarkTool.standings.colHitprofs"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings-header-tips-profs-padnav"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDRIGHT"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertfocused HoardmarkTool.standings.colHitilvl"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings-header-tips-ilvl-padnav"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDRIGHT"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertfocused HoardmarkTool.standings.colHitneed"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings-header-tips-need-padnav"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = false
+
+# Back to the Specs header, then down into the rows (DOWN from the Need header
+# would land in the inspector instead).
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDLEFT"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDLEFT"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDLEFT"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertfocused HoardmarkTool.standings.colHitspecs"
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDDOWN"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertfocused HoardmarkTool.standings.list.row1"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "probe-ilvl-1"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "standings-ilvl-tooltip-padnav"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = false
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDDOWN"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "probe-ilvl-2"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertfocused HoardmarkTool.standings.list.row2"
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDDOWN"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
 # Arm Standings inline confirm and cancel cleanly via PAD2 without closing HoardmarkTool.
 [[steps]]
 action = "click"
 client = "Host"
-path = "HoardmarkTool.standings.inspector.ipUp"
+path = "HoardmarkTool.standings.inspector.needUp"
 
 [[steps]]
 action = "advance"
@@ -171,6 +402,304 @@ name = "padnav-tool-logs-filtered"
 frame = "HoardmarkTool"
 annotate = true
 
+# Page walk (RT cycles visible tool pages in tab order): Logs, Settings, Create,
+# Config — annotated probes pin where focus lands so asserts can follow.
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADRTRIGGER"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertfocused HoardmarkTool.logs.filterBtn"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "probe-walk-logs"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PAD3"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "probe-walk-logs-filter"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADRTRIGGER"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertfocused HoardmarkTool.settings.scaleRow.control.holder"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "probe-walk-settings"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDDOWN"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertfocused HoardmarkTool.settings.marginRow.control.holder"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "probe-walk-settings-down"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADRTRIGGER"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "probe-walk-create"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDDOWN"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertfocused HoardmarkTool.create.gateHit"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "probe-walk-create-down"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDDOWN"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertfocused HoardmarkTool.create.refreshBtn"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "probe-walk-create-down2"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDRIGHT"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "probe-walk-create-right"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simloot 19019"
+
+[[steps]]
+action = "advance"
+seconds = 12.0
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDLEFT"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertfocused HoardmarkTool.create.validate"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "probe-walk-create-left"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDRIGHT"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "probe-walk-create-right2"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADRTRIGGER"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "probe-walk-config"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDDOWN"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "probe-walk-config-down"
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDDOWN"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "probe-walk-config-down2"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDRIGHT"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "probe-walk-config-right"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = true
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDLEFT"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertfocused HoardmarkTool.config.itemList.row12"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "probe-walk-config-left"
+frame = "HoardmarkTool"
+zoom = 2
+annotate = true
+
 # Start Warrior-only draw so Bob (Mage) has disabled Need/Greed tiers to inspect on PadNav.
 [[steps]]
 action = "slash"
@@ -191,6 +720,14 @@ path = "HoardmarkTool.create.tags.specs.Warrior"
 action = "advance"
 seconds = 0.3
 
+
+[[steps]]
+action = "advance"
+seconds = 2.7
+
+[[steps]]
+action = "advance"
+seconds = 9.0
 [[steps]]
 action = "click"
 client = "Host"
@@ -251,6 +788,39 @@ action = "snapshot"
 client = "Bob"
 name = "padnav-votecard-released"
 frame = "HoardmarkVoteCard"
+zoom = 2
+annotate = true
+
+# Recovery overlay walk last: an open recovery session gates draw start, so this
+# must not precede the draw above. PADDDOWN steps in and lands on Recover.
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simrecovery"
+
+[[steps]]
+action = "advance"
+seconds = 0.5
+
+[[steps]]
+action = "pad"
+client = "Host"
+button = "PADDDOWN"
+
+[[steps]]
+action = "advance"
+seconds = 0.25
+
+[[steps]]
+action = "slash"
+client = "Host"
+text = "/simassertfocused HoardmarkRecovery.recover"
+
+[[steps]]
+action = "snapshot"
+client = "Host"
+name = "probe-walk-recovery"
+frame = "HoardmarkRecovery"
 zoom = 2
 annotate = true
 

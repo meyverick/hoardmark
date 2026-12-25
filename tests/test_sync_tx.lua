@@ -21,7 +21,7 @@ check("group channel", S.sent[1].channel == "PARTY" and S.sent[1].target == nil)
 -- Targeted message sends as WHISPER through the same pacer.
 tx.reset()
 S.sent = {}
-tx.enqueue(tx.LANE_VOTE, "HDM1|DECLARE|1:1|N", "Alice-Realm")
+tx.enqueue(tx.LANE_VOTE, "HDM2|DECLARE|1:1|N", "Alice-Realm")
 check(
 	"targeted item sends as WHISPER",
 	#S.sent == 1 and S.sent[1].channel == "WHISPER" and S.sent[1].target == "Alice-Realm"
@@ -151,18 +151,22 @@ S.sendResult = function(_, channel, target)
 	end
 	return 0
 end
-tx.enqueue(tx.LANE_VOTE, "HDM1|DECLARE|1:1|N", "Offline-Realm", function(res)
+tx.enqueue(tx.LANE_VOTE, "HDM2|DECLARE|1:1|N", "Offline-Realm", function(res)
 	droppedResults[#droppedResults + 1] = res
 	-- Synchronous fallback inside onDrop must enqueue and send without re-entrancy failure.
-	tx.enqueue(tx.LANE_VOTE, "HDM1|DECLARE|1:1|N")
+	tx.enqueue(tx.LANE_VOTE, "HDM2|DECLARE|1:1|N")
 end)
-tx.enqueue(tx.LANE_VOTE, "HDM1|ACK|1:1|1|N", "Broken-Realm", function(res)
+tx.enqueue(tx.LANE_VOTE, "HDM2|ACK|1:1|Needs Mining", "Broken-Realm", function(res)
 	droppedResults[#droppedResults + 1] = res
 end)
-tx.enqueue(tx.LANE_CONTROL, "HDM1|CLOSE|n|1/1|x")
-tx.enqueue(tx.LANE_LOGS, "HDM1|STATEFULL|n|1/1|y")
+tx.enqueue(tx.LANE_CONTROL, "HDM2|CLOSE|n|1/1|x")
+tx.enqueue(tx.LANE_LOGS, "HDM2|STATEFULL|n|1/1|y")
 S.sendResult = 0
-check("permanent errors never block pacer", not tx.isBlocked() and tx.pending() == 0)
+-- check: permanent_whisper_failure_drains_queue
+check(
+	"permanent_whisper_failure_drains_queue: permanent errors never block pacer",
+	not tx.isBlocked() and tx.pending() == 0
+)
 check(
 	"onDrop fired for TargetOffline and GeneralError",
 	#droppedResults == 2
@@ -173,9 +177,9 @@ check(
 	"fallback and subsequent control/log lanes drained immediately",
 	#S.sent == 3
 		and S.sent[1].channel == "PARTY"
-		and S.sent[1].text == "HDM1|DECLARE|1:1|N"
-		and S.sent[2].text == "HDM1|CLOSE|n|1/1|x"
-		and S.sent[3].text == "HDM1|STATEFULL|n|1/1|y"
+		and S.sent[1].text == "HDM2|DECLARE|1:1|N"
+		and S.sent[2].text == "HDM2|CLOSE|n|1/1|x"
+		and S.sent[3].text == "HDM2|STATEFULL|n|1/1|y"
 )
 
 -- Reassembly convergence for a 40-member IP-only roster payload.

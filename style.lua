@@ -387,6 +387,54 @@ function UIStyle.Text(parent, role, justify)
 	return fs
 end
 
+-- The longest byte prefix of `text` within `maxBytes` that never ends inside a
+-- multi-byte UTF-8 character: an ellipsis after a half character renders garbage,
+-- so every clip loop cuts through this helper instead of raw bytes. A cut at the
+-- very end of the string is checked the same way: an incomplete final sequence
+-- (trailing lead byte or missing continuations) is dropped, never returned.
+---@param text string
+---@param maxBytes number
+---@return string
+function UIStyle.Utf8Prefix(text, maxBytes)
+	if type(text) ~= "string" then
+		return ""
+	end
+	local n = math.min(math.max(0, math.floor(maxBytes or 0)), #text)
+	while n > 0 do
+		local lastByte = text:byte(n)
+		if lastByte < 0x80 then
+			break
+		end
+		-- Walk back over continuation bytes to the lead byte of the last character.
+		local leadPos = n
+		while leadPos > 0 do
+			local byte = text:byte(leadPos)
+			if byte < 0x80 or byte > 0xBF then
+				break
+			end
+			leadPos = leadPos - 1
+		end
+		if leadPos == 0 then
+			n = 0
+			break
+		end
+		local lead = text:byte(leadPos)
+		local expected = nil
+		if lead >= 0xC0 and lead <= 0xDF then
+			expected = 2
+		elseif lead >= 0xE0 and lead <= 0xEF then
+			expected = 3
+		elseif lead >= 0xF0 and lead <= 0xF7 then
+			expected = 4
+		end
+		if expected and leadPos + expected - 1 <= n then
+			break
+		end
+		n = leadPos - 1
+	end
+	return text:sub(1, n)
+end
+
 local MIN_TEXT_SCALE = 0.7
 ---@param fs table
 ---@param width number

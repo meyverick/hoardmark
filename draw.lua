@@ -1,5 +1,9 @@
 -- draw.lua -- the shared draw record every client holds: one open draw at a time, its tally,
 -- host-side voter facts, audit record, handshake respondents, countdown and START/STATE wire layout.
+-- The frozen roster (d.roster, voters.lua rows) is built by the host at draw open and sent
+-- once after START; peers hold nil there while the roster is still loading and never apply
+-- a roster they have no row in. d.voteRevision is the last applied VOTE revision (-1 peer
+-- initial, 0 host initial before the first broadcast).
 
 local ns = _G.Hoardmark
 
@@ -58,12 +62,45 @@ function draw.open(fields)
 		record = fields.record,
 		order = 0,
 		host = fields.host == true,
+		roster = nil,
+		voteRevision = fields.host == true and 0 or -1,
+		votePending = false,
+		voteLastAt = -1000,
 		suppressed = {},
 	}
 	ns.activeDrawId = fields.id
-	-- Fact retries begin with the draw itself, never waiting on the vote card.
-	if ns.filterRetry and ns.filterRetry.begin then
-		ns.filterRetry.begin(draw.current)
+	-- Host draws freeze the roster now, from the one builder (drawseal.buildVoterRows)
+	-- over the current group members; row cells never change after this moment.
+	if draw.current.host and ns.drawseal and ns.drawseal.buildVoterRows and ns.voters and ns.roster then
+		local members = {}
+		local seen = {}
+		local me = ns.playerName and ns.playerName()
+		if me then
+			members[#members + 1] = { name = me }
+			seen[me] = true
+		end
+		for _, member in ipairs(ns.roster()) do
+			-- A raid token list already includes the local player (raid1 is
+			-- self), so self must not be frozen twice: one row per member.
+			local isMe = me and ns.sameCharacter and ns.sameCharacter(member.name, me)
+			if not isMe and not seen[member.name] then
+				members[#members + 1] = { name = member.name }
+				seen[member.name] = true
+			end
+		end
+		local ok, rows = pcall(ns.drawseal.buildVoterRows, draw.current, members)
+		if ok and type(rows) == "table" then
+			draw.current.roster = ns.voters.sortRows(rows)
+		end
+	end
+	-- Local fact re-reads begin with the draw itself, never waiting on the vote card.
+	if ns.eligibility and ns.eligibility.recheckBegin then
+		ns.eligibility.recheckBegin(draw.current)
+	end
+	-- Item questions for this draw: the start gate owns them (host window and
+	-- head one-shots; a peer asks only itself, for this draw alone).
+	if ns.gate and ns.gate.ensureDrawQuestions then
+		ns.gate.ensureDrawQuestions(draw.current)
 	end
 	return draw.current
 end
@@ -124,7 +161,8 @@ end
 draw.connected = connected
 
 -- Handshake respondents still in the group and online (leavers and offline members pruned
--- from the count). Unknown names count as absent.
+-- from the count). Unknown names count as absent. Kept deliberately: it is also the
+-- roster-less fallback list for allDeclared/checkRoster below.
 function draw.respondentNames()
 	local names = {}
 	for name in pairs(draw.respondents) do
@@ -136,22 +174,29 @@ function draw.respondentNames()
 	return names
 end
 
--- Group members without the addon: listed as non-voters, never counted toward quorum.
-function draw.nonVoters()
-	local out = {}
-	for _, member in ipairs(ns.roster()) do
-		if not draw.respondents[member.name] then
-			out[#out + 1] = member.name
-		end
-	end
-	return out
-end
-
--- Quorum recounts over current respondents, so a leaver never blocks the lock.
+-- Early-lock test over the frozen roster: every member who can still vote has
+-- voted. Leavers are skipped (their vote is void and they can never vote again);
+-- an unavailable (disconnected) member with no vote still blocks the early lock
+-- and is waited for until the timer. Draws without a roster (manually built
+-- records) fall back to the respondent tally. Kept deliberately: draw.open's
+-- roster freeze is guarded (pcall over buildVoterRows), so a host draw whose
+-- freeze failed stays roster-less, and this fallback keeps its early-lock
+-- semantics defined (timer lock still applies) instead of never locking early.
 function draw.allDeclared()
 	local current = draw.current
 	if not current then
 		return false
+	end
+	if current.roster ~= nil then
+		if #current.roster == 0 then
+			return false
+		end
+		for _, row in ipairs(current.roster) do
+			if row.flag ~= "leaver" and row.vote == nil then
+				return false
+			end
+		end
+		return true
 	end
 	local names = draw.respondentNames()
 	if #names == 0 then
@@ -165,12 +210,41 @@ function draw.allDeclared()
 	return true
 end
 
--- Drop declarations and facts from voters who left the group or went offline. Offline
--- respondents prune exactly like leavers, so quorum recounts over whoever remains online.
+-- Refresh roster flags after a roster change: a member who left keeps the row
+-- reading Leaver with the vote void, a disconnected member keeps the row reading
+-- Unavailable until they reconnect, and neither loses their tally or facts.
+-- Returns true when any flag changed (the host rebroadcasts the vote list then).
+-- Draws without a roster keep the old prune behaviour for their tally/facts.
 function draw.pruneLeavers()
 	local current = draw.current
 	if not current then
-		return
+		return false
+	end
+	local changed = false
+	for name in pairs(draw.respondents) do
+		if not ns.isGroupMember(name) then
+			draw.respondents[name] = nil
+		end
+	end
+	if current.roster ~= nil then
+		for _, row in ipairs(current.roster) do
+			local before = row.flag
+			if not ns.isGroupMember(row.name) then
+				if ns.voters then
+					ns.voters.markLeaver(current.roster, row.name)
+				end
+			elseif not connected(row.name) then
+				if ns.voters then
+					ns.voters.markUnavailable(current.roster, row.name)
+				end
+			elseif ns.voters then
+				ns.voters.markAvailable(current.roster, row.name)
+			end
+			if row.flag ~= before then
+				changed = true
+			end
+		end
+		return changed
 	end
 	local function gone(voter)
 		return not ns.isGroupMember(voter) or not connected(voter)
@@ -178,6 +252,7 @@ function draw.pruneLeavers()
 	for voter in pairs(current.tally) do
 		if gone(voter) then
 			current.tally[voter] = nil
+			changed = true
 		end
 	end
 	for voter in pairs(current.facts or {}) do
@@ -185,69 +260,45 @@ function draw.pruneLeavers()
 			current.facts[voter] = nil
 		end
 	end
-	for name in pairs(draw.respondents) do
-		if gone(name) then
-			draw.respondents[name] = nil
-		end
-	end
+	return changed
 end
 
 function draw.setFrozen(value)
 	draw.frozen = value == true
 end
 
--- Encode one audit row: voter~tier~tickets~owned~flags
+-- Encode one tally row for a locked STATE snapshot: voter~tier~need~flags (u = unverified).
+-- CLOSE rows travel in the voters.lua codec instead (drawseal.encodeRows).
 function draw.encodeRow(row)
-	local ownedField = "?"
-	if row.owned == false then
-		ownedField = "-"
-	elseif type(row.owned) == "number" then
-		ownedField = tostring(math.floor(row.owned))
-	end
 	local flags = row.unverified and "u" or ""
-	return ns.escapeField(row.voter)
-		.. "~"
-		.. row.tier
-		.. "~"
-		.. tostring(row.tickets or 0)
-		.. "~"
-		.. ownedField
-		.. "~"
-		.. flags
+	return ns.escapeField(row.voter) .. "~" .. (row.tier or "") .. "~" .. tostring(row.need or 0) .. "~" .. flags
 end
 
 function draw.decodeRow(text, order)
-	local voter, tier, tickets, ownedText, flags = text:match("^(.-)~(%a)~(%d+)~([%d%?%-]+)~([^~]*)$")
+	local voter, tier, need, flags = text:match("^(.-)~(%a?)~(%d+)~([^~]*)$")
 	if not voter or voter == "" then
 		return nil
 	end
-	local owned
-	if ownedText == "-" then
-		owned = false
-	elseif ownedText ~= "?" then
-		owned = tonumber(ownedText)
-	end
 	return {
 		voter = ns.unescapeField(voter),
-		tier = tier,
-		tickets = tonumber(tickets) or 0,
-		owned = owned,
+		tier = tier ~= "" and tier or nil,
+		need = tonumber(need) or 0,
 		unverified = flags:find("u", 1, true) ~= nil,
 		order = order or 0,
 	}
 end
 
+-- The published draw number, tied pool size, and per-tier vote counts: u~tiedN~need~greed~roll.
 local function encodeRecord(rec)
 	if type(rec) ~= "table" then
 		return ""
 	end
 	return table.concat({
 		rec.u or 0,
-		rec.S or 0,
-		rec.eligible or 0,
-		rec.claimants or 0,
-		rec.price or 0,
-		rec.itemLevel or 0,
+		rec.tiedN or rec.S or 0,
+		rec.need or 0,
+		rec.greed or 0,
+		rec.roll or 0,
 	}, "~")
 end
 
@@ -255,17 +306,16 @@ local function decodeRecord(text)
 	if type(text) ~= "string" or text == "" then
 		return nil
 	end
-	local u, S, eligible, claimants, price, itemLevel = text:match("^(%d+)~(%d+)~(%d+)~(%d+)~(%d+)~(%d+)$")
+	local u, tiedN, need, greed, roll = text:match("^(%d+)~(%d+)~(%d+)~(%d+)~(%d+)$")
 	if not u then
 		return nil
 	end
 	return {
 		u = tonumber(u),
-		S = tonumber(S),
-		eligible = tonumber(eligible),
-		claimants = tonumber(claimants),
-		price = tonumber(price),
-		itemLevel = tonumber(itemLevel),
+		tiedN = tonumber(tiedN),
+		need = tonumber(need),
+		greed = tonumber(greed),
+		roll = tonumber(roll),
 	}
 end
 
@@ -292,6 +342,10 @@ function draw.fields(replyNonce)
 		d.winnerTier or "",
 		d.phase ~= "open" and encodeRecord(d.record) or "",
 	}
+	-- Field 17 is always the drop origin (internal token, empty when none), so
+	-- a peer that takes over keeps corpse-origin handoff semantics. Tally
+	-- rows (non-open phases) follow it from field 18.
+	fields[#fields + 1] = ns.escapeField(d.origin or "")
 	if d.phase ~= "open" then
 		for _, row in ipairs(draw.tallyRows()) do
 			fields[#fields + 1] = draw.encodeRow(row)
@@ -309,6 +363,10 @@ local function split(text)
 end
 
 function draw.fromFields(fields)
+	-- Field 17 is the origin; fewer fields is a truncated wire, refused whole.
+	if type(fields) ~= "table" or #fields < 17 then
+		return nil
+	end
 	local epoch = tonumber(fields[3])
 	if not epoch or (fields[2] or "") == "" then
 		return nil
@@ -328,9 +386,13 @@ function draw.fromFields(fields)
 		record = decodeRecord(fields[16]),
 		rows = {},
 	}
+	-- Field 17 is always the escaped drop origin (empty when none); tally
+	-- rows follow from field 18 on non-open phases.
+	local origin = ns.unescapeField(fields[17] or "")
+	parsed.origin = origin ~= "" and origin or nil
 	if parsed.phase ~= "open" then
-		for index = 17, #fields do
-			local row = draw.decodeRow(fields[index], index - 16)
+		for index = 18, #fields do
+			local row = draw.decodeRow(fields[index], index - 17)
 			if row then
 				parsed.rows[#parsed.rows + 1] = row
 			end
@@ -368,12 +430,9 @@ ticker:SetScript("OnUpdate", function(_, elapsed)
 	if ns.peerstate then
 		ns.peerstate.tick()
 	end
-	-- Fact retries run even while the vote strip stays hidden.
-	if ns.filterRetry then
-		ns.filterRetry.step(elapsed)
-	end
-	if ns.profile and ns.profile.tick then
-		ns.profile.tick(elapsed)
+	-- Local fact re-reads run even while the vote card stays hidden.
+	if ns.eligibility and ns.eligibility.recheckStep then
+		ns.eligibility.recheckStep(elapsed)
 	end
 	if ns.inspect then
 		ns.inspect.tick(elapsed)

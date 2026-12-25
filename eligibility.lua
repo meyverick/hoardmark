@@ -1,9 +1,20 @@
--- eligibility.lua -- which tiers a player may press. Roll and Pass are always open. Need and Greed
--- share one item filter: a player passes when any present rule passes (class and spec, held
--- profession with the optional recipe narrowing, a collectible not yet owned, or gear the client says
--- the player can use now). An empty filter means usable by everyone: Need open, Greed off.
--- Pure over a facts table; the host rebuilds a facts table from reported wire facts plus live
--- roster class/level and re-runs the exact same evaluator.
+-- eligibility.lua -- which tiers a player may press, from one pure evaluation (design D4).
+-- `evaluateFacts(filter, snapshot, answers)` is the single rule engine: the snapshot is
+-- the LibCharacterFacts:Get shape `{ class, level, spec={active,second}, professions=
+-- {{name,rank}} }` (fields nil when unknown; spec.active==false is a known no-spec, an
+-- unreadable spec nil). Answers are the library's item questions, true/false/nil
+-- (nil = unanswered, never false): canuse true=usable now; recipe true=already
+-- learned; mount/toy/heirloom true=already collected; requiredLevel the item's
+-- required level or nil. Returns `{ need={state,reason}, greed={...} }`, state
+-- open/closed/checking; it serves the client's buttons and the host's re-check
+-- through ns.facts snapshots (facts.lua), never wire-reported facts.
+-- Rules: any present rule passing opens the tier. Spec keys need active (Need) or
+-- either spec (Greed); known no-spec passes on class alone, unreadable stays checking.
+-- Usable-now is required for Need on gear/tokens/collectibles/unrestricted, never
+-- Greed, combined with the class/active-spec rule on Need. Recipes: profession held +
+-- unlearned, plus skill and level for Need. Materials: profession held. Empty filter:
+-- Need follows usable-now, Greed closed naming Roll. Roll/Pass ungated; no upgrade
+-- check. Legacy collect="wear" reads as usable-now.
 
 local ns = _G.Hoardmark
 
@@ -13,9 +24,6 @@ ns.eligibility = elig
 local function normalizeClass(text)
 	return type(text) == "string" and (text:lower():gsub("[%s_]", "")) or nil
 end
-
--- One spec token for comparison: case-folded, trimmed, and "feral" unified with
--- Forever's "Feral Combat" tree name so saved Druid:Feral keys keep matching.
 local function normalizeSpecToken(text)
 	if type(text) ~= "string" then
 		return nil
@@ -28,10 +36,8 @@ local function normalizeSpecToken(text)
 end
 
 -- True when every token of a claimed possibly "/"-joined tied spec appears in the
--- inspected tied spec (order-free). Used only for the host inspect anti-spoof:
--- an honest tied claim ("Arms/Fury") must match the inspected tie, while any
--- claimed token outside the inspected set contradicts. specMatches keeps its
--- single filter-key semantics for classRule, where required is never tied.
+-- inspected tied spec (order-free); host inspect anti-spoof only. specMatches keeps
+-- single filter-key semantics for the class rule, where required is never tied.
 local function claimWithinInspect(claimed, inspected)
 	local inside = {}
 	for token in (inspected .. "/"):gmatch("(.-)/") do
@@ -46,8 +52,6 @@ local function claimWithinInspect(claimed, inspected)
 	end
 	return found
 end
-
--- True when a possibly "/"-joined tied spec value contains the required spec.
 local function specMatches(required, held)
 	if type(held) ~= "string" then
 		return false
@@ -62,9 +66,6 @@ local function specMatches(required, held)
 end
 
 -- True when a claimed active spec definitely contradicts an inspected one:
--- the exact inverse of claimWithinInspect, plus the known-none cases (a
--- claimed string contradicts inspected none; a claimed none contradicts any
--- inspected string). Unknown claimed (nil) never contradicts.
 function elig.specContradicts(claimed, inspected)
 	if claimed == nil then
 		return false
@@ -77,8 +78,6 @@ function elig.specContradicts(claimed, inspected)
 	end
 	return not claimWithinInspect(claimed, inspected)
 end
-
--- Class token of a unit ("WARRIOR"), nil when unknown or sealed.
 function elig.classToken(unit)
 	if not _G.UnitClass then
 		return nil
@@ -86,8 +85,6 @@ function elig.classToken(unit)
 	local _, token = UnitClass(unit)
 	return ns.readable(token)
 end
-
--- Character level of a unit (> 0), nil when unknown or sealed.
 function elig.unitLevel(unit)
 	if type(_G.UnitLevel) ~= "function" then
 		return nil
@@ -99,8 +96,6 @@ function elig.unitLevel(unit)
 	end
 	return nil
 end
-
--- The tagged classes as one line: "Warrior, Paladin" or "Warrior:Arms".
 local function classList(specs)
 	local names = {}
 	for _, key in ipairs(specs) do
@@ -108,188 +103,263 @@ local function classList(specs)
 	end
 	return table.concat(names, ", ")
 end
-
--- pass, reason, unanswerable. Need (needNow) accepts only the active spec and is
--- pending only while the active spec is unknown (nil; false is known-unspecialized).
--- Greed also accepts the Dual Spec second spec and is pending while either the active
--- spec did not pass and is unknown, or the second spec is unknown.
-local function classRule(filter, facts, _itemId, needNow)
-	local mine = normalizeClass(facts.classToken)
-	local unanswerable = false
-	for _, key in ipairs(filter.specs) do
-		local class, spec = key:match("^([^:]+):(.+)$")
-		if mine and class and normalizeClass(class) == mine then
-			if spec == "All" then
-				return true
+local function tri(value)
+	if value == true or value == false then
+		return value
+	end
+	return nil
+end
+local function profRanks(professions)
+	if type(professions) ~= "table" then
+		return nil
+	end
+	local ranks = {}
+	if professions[1] ~= nil then
+		for _, entry in ipairs(professions) do
+			if type(entry) == "table" and type(entry.name) == "string" then
+				ranks[entry.name] = tonumber(entry.rank) or 0
 			end
-			if specMatches(spec, facts.specName) then
-				return true
+		end
+	else
+		for name, rank in pairs(professions) do
+			if type(name) == "string" then
+				ranks[name] = tonumber(rank) or 0
+			end
+		end
+	end
+	return ranks
+end
+local function internalFromSnapshot(snapshot, answers)
+	snapshot = type(snapshot) == "table" and snapshot or {}
+	answers = answers or snapshot.answers or {}
+	local spec = type(snapshot.spec) == "table" and snapshot.spec or {}
+	return {
+		classToken = snapshot.classToken or snapshot.class,
+		level = type(snapshot.level) == "number" and snapshot.level or nil,
+		active = spec.active,
+		second = spec.second,
+		professions = profRanks(snapshot.professions),
+		answers = {
+			canuse = tri(answers.canuse),
+			recipe = tri(answers.recipe),
+			mount = tri(answers.mount),
+			toy = tri(answers.toy),
+			heirloom = tri(answers.heirloom),
+			requiredLevel = type(answers.requiredLevel) == "number" and answers.requiredLevel or nil,
+		},
+	}
+end
+
+local function classOutcome(internal, specs, needNow)
+	local mine = normalizeClass(internal.classToken)
+	if not mine then
+		return "pending", "Could not check your class"
+	end
+	local pending = false
+	for _, key in ipairs(specs) do
+		local class, spec = key:match("^([^:]+):(.+)$")
+		if class and normalizeClass(class) == mine then
+			if spec == "All" or internal.active == false then
+				-- A known no-spec passes spec keys on class alone, both tiers.
+				return "pass"
+			end
+			if specMatches(spec, internal.active) then
+				return "pass"
 			end
 			if needNow then
-				if facts.specName == nil then
-					unanswerable = true
+				if internal.active == nil then
+					pending = true
 				end
 			else
-				if specMatches(spec, facts.secondSpec) then
-					return true
+				if specMatches(spec, internal.second) then
+					return "pass"
 				end
-				if facts.specName == nil or facts.secondSpec == nil then
-					unanswerable = true
-				end
-			end
-		end
-	end
-	if not mine then
-		return false, "Could not check your class", true
-	end
-	if unanswerable then
-		return false, "Could not check your spec", true
-	end
-	return false, "Needs " .. classList(filter.specs)
-end
-
--- Need on a recipe also needs the character's level to reach the item's required level.
-local function levelRule(facts, itemId)
-	local level = facts.level
-	local required = facts.requiredLevel and facts.requiredLevel(itemId)
-	if type(level) ~= "number" or type(required) ~= "number" then
-		return false, "Could not check your level", true
-	end
-	if level < required then
-		return false, "Needs level " .. required
-	end
-	return true
-end
-
--- Need judges a recipe now: the profession skill and the character level must both be reached.
--- Greed judges the expected learner: holding the profession is enough. Both need the recipe unlearned.
-local function professionRule(filter, facts, itemId, needNow)
-	if facts.professions == nil then
-		return false, "Could not check your professions", true
-	end
-	local recipe, held = filter.recipe, facts.professions
-	local holds, learned, answered, open = false, false, true, false
-	for _, name in ipairs(filter.professions) do
-		local rank = held[name]
-		if rank then
-			holds = true
-			if not recipe then
-				return true
-			end
-			if not needNow or rank >= recipe.skill then
-				local known = facts.knowsSpell and facts.knowsSpell(recipe.spell)
-				if known == false then
-					open = true
-				elseif known == nil then
-					answered = false
-				else
-					learned = true
+				if internal.active == nil or internal.second == nil then
+					pending = true
 				end
 			end
 		end
 	end
-	if not holds then
-		return false, "Needs " .. table.concat(filter.professions, ", ")
+	if pending then
+		return "pending", "Could not check your spec"
 	end
-	if open then
-		if needNow then
-			return levelRule(facts, itemId)
-		end
-		return true
-	end
-	if not answered then
-		return false, "Could not check your recipes", true
-	end
-	if learned then
-		return false, "Already learned"
-	end
-	return false, "Needs " .. filter.professions[1] .. " skill " .. recipe.skill
+	return "fail", "Needs " .. classList(specs)
 end
-
-local function wearRule(facts, itemId)
-	local usable = facts.canUse and facts.canUse(itemId)
+local function canUseOutcome(internal)
+	local usable = internal.answers.canuse
 	if usable == nil then
-		return false, "Could not check whether you can use this", true
+		return "pending", "Could not check whether you can use this"
 	end
 	if usable then
-		return true
+		return "pass"
 	end
-	return false, "Cannot use this item yet"
+	local required, level = internal.answers.requiredLevel, internal.level
+	if type(required) == "number" and type(level) == "number" and level < required then
+		return "fail", "Needs level " .. required
+	end
+	return "fail", "Cannot use this item yet"
 end
-
--- The gear rule. With class/spec keys present, Need needs BOTH wear and the
--- class/active-spec rule; a definite failure of either fails the combination with
--- that reason, and otherwise either pending answer keeps it pending. In every
--- other shape (no class keys) it is the plain wear rule. Greed never reaches the
--- combined branch: the rules table leaves wear off Greed when specs are present.
-local function gearRule(filter, facts, itemId, needNow)
-	if not (needNow and #filter.specs > 0) then
-		return wearRule(facts, itemId)
+local function classNeedOutcome(internal, specs)
+	local classState, classWhy = classOutcome(internal, specs, true)
+	if classState == "pass" then
+		return canUseOutcome(internal)
 	end
-	local wearPass, wearWhy, wearPending = wearRule(facts, itemId)
-	if wearPass then
-		return classRule(filter, facts, itemId, true)
+	if classState == "fail" then
+		return "fail", classWhy
 	end
-	if not wearPending then
-		return false, wearWhy, false
+	local wearState, wearWhy = canUseOutcome(internal)
+	if wearState == "fail" then
+		return "fail", wearWhy
 	end
-	local classPass, classWhy, classPending = classRule(filter, facts, itemId, true)
-	if not classPass and not classPending then
-		return false, classWhy, false
-	end
-	return false, wearWhy, true
+	return "pending", classWhy
 end
+local function professionOutcome(internal, filter, needNow)
+	local held = internal.professions
+	if held == nil then
+		return "pending", "Could not check your professions"
+	end
+	if not filter.recipe then
+		for _, name in ipairs(filter.professions) do
+			if held[name] ~= nil then
+				return "pass"
+			end
+		end
+		return "fail", "Needs " .. table.concat(filter.professions, ", ")
+	end
+	local recipe = filter.recipe
+	local candidates = recipe.profession and { recipe.profession } or filter.professions
+	local pendingWhy, failWhy, anyHeld = nil, nil, false
+	for _, name in ipairs(candidates) do
+		local rank = held[name]
+		if rank ~= nil then
+			anyHeld = true
 
-local function collectRule(filter, facts, itemId, needNow)
-	if filter.collect == "wear" then
-		return gearRule(filter, facts, itemId, needNow)
-	end
-	local owned = facts.owns and facts.owns(filter.collect, itemId)
-	if owned == nil then
-		return false, "Could not check your collection", true
-	end
-	if owned then
-		return false, "Already collected"
-	end
-	return true
-end
-
--- { pass, unrestricted, failed = { { rule, why, unanswerable } }, pending }
-function elig.evaluate(filter, facts, itemId, tier)
-	if ns.filter.isEmpty(filter) then
-		return { pass = true, unrestricted = true, failed = {} }
-	end
-	local result = { pass = false, unrestricted = false, failed = {} }
-	local wear = filter.collect == "wear"
-	local needNow = tier ~= "G"
-	-- On Need with wear+specs the class rule folds into the combined gear rule, so
-	-- the standalone class rule stays off; on Greed wear folds out and class stands.
-	local rules = {
-		{ "class", #filter.specs > 0 and not (wear and needNow), classRule },
-		{ "profession", #filter.professions > 0, professionRule },
-		{ "collect", filter.collect ~= nil and not (wear and not needNow and #filter.specs > 0), collectRule },
-	}
-	for _, rule in ipairs(rules) do
-		if rule[2] then
-			local pass, why, unanswerable = rule[3](filter, facts, itemId, needNow)
-			if pass then
-				result.pass = true
+			local learned = internal.answers.recipe
+			if learned == nil then
+				pendingWhy = pendingWhy or "Could not check your recipes"
+			elseif learned then
+				failWhy = failWhy or "Already learned"
+			elseif not needNow then
+				return "pass"
+			elseif rank < recipe.skill then
+				failWhy = failWhy or ("Needs " .. name .. " skill " .. recipe.skill)
 			else
-				result.failed[#result.failed + 1] = { rule = rule[1], why = why, unanswerable = unanswerable == true }
+				local level, required = internal.level, internal.answers.requiredLevel
+				if type(level) ~= "number" or type(required) ~= "number" then
+					pendingWhy = pendingWhy or "Could not check your level"
+				elseif level < required then
+					failWhy = failWhy or ("Needs level " .. required)
+				else
+					return "pass"
+				end
 			end
 		end
 	end
-	if result.pass then
-		result.failed = {}
+	if not anyHeld then
+		return "fail", "Needs " .. table.concat(filter.professions, ", ")
 	end
-	for _, entry in ipairs(result.failed) do
-		if entry.unanswerable then
-			result.pending = true
-		end
+	if pendingWhy then
+		return "pending", pendingWhy
 	end
-	return result
+	return "fail", failWhy or ("Needs " .. candidates[1] .. " skill " .. recipe.skill)
+end
+local function collectOutcome(internal, filter, needNow)
+	local kind = filter.collect
+	if kind == "wear" then
+		-- Legacy tolerance: the old usable-now rule on both tiers.
+		return canUseOutcome(internal)
+	end
+	local owned = internal.answers[kind]
+	if owned == nil then
+		return "pending", "Could not check your collection"
+	end
+	if owned then
+		return "fail", "Already collected"
+	end
+	if needNow then
+		return canUseOutcome(internal)
+	end
+	return "pass"
 end
 
+-- One tier over the internal input: { state, reason, failed = {{rule, why, unanswerable}} }.
+local function evaluateTier(filter, internal, needNow)
+	if ns.filter.isEmpty(filter) then
+		if not needNow then
+			local why = "No restriction on this item: use Roll"
+			return {
+				state = "fail",
+				reason = why,
+				failed = { { rule = "unrestricted", why = why, unanswerable = false } },
+			}
+		end
+		local state, why = canUseOutcome(internal)
+		local failed = {}
+		if state ~= "pass" then
+			failed[1] = { rule = "usable", why = why, unanswerable = state == "pending" }
+		end
+		return { state = state, reason = why, failed = failed }
+	end
+	local failed, pending = {}, false
+	local function record(rule, state, why)
+		if state == "pass" then
+			return true
+		end
+		failed[#failed + 1] = { rule = rule, why = why, unanswerable = state == "pending" }
+		if state == "pending" then
+			pending = true
+		end
+		return false
+	end
+	local passed = false
+	if #(filter.specs or {}) > 0 then
+		local state, why
+		if needNow then
+			state, why = classNeedOutcome(internal, filter.specs)
+		else
+			state, why = classOutcome(internal, filter.specs, false)
+		end
+		passed = record("class", state, why) or passed
+	end
+	if #(filter.professions or {}) > 0 then
+		local state, why = professionOutcome(internal, filter, needNow)
+		passed = record("profession", state, why) or passed
+	end
+	-- Legacy wear with class keys folds into the class rule (Need combines usable-now
+	-- there, Greed reads class alone), so the collect rule stands only without specs.
+	local legacyFold = filter.collect == "wear" and #(filter.specs or {}) > 0
+	if filter.collect ~= nil and not legacyFold then
+		local state, why = collectOutcome(internal, filter, needNow)
+		passed = record("collect", state, why) or passed
+	end
+	if passed then
+		return { state = "pass", failed = {} }
+	end
+	local reasons = {}
+	for _, entry in ipairs(failed) do
+		reasons[#reasons + 1] = entry.why
+	end
+	return { state = pending and "pending" or "fail", reason = table.concat(reasons, "; "), failed = failed }
+end
+
+-- The one evaluation: snapshot + answers -> Need/Greed states.
+-- Returns { need = { state = "open"|"closed"|"checking", reason = string|nil },
+--           greed = { ... } }.
+function elig.evaluateFacts(filter, snapshot, answers)
+	local internal = internalFromSnapshot(snapshot, answers)
+	local need = evaluateTier(filter, internal, true)
+	local greed = evaluateTier(filter, internal, false)
+	local function view(result)
+		if result.state == "pass" then
+			return { state = "open" }
+		end
+		if result.state == "pending" then
+			return { state = "checking", reason = result.reason }
+		end
+		return { state = "closed", reason = result.reason }
+	end
+	return { need = view(need), greed = view(greed) }
+end
 local function reasonText(failed)
 	local lines = {}
 	for _, entry in ipairs(failed) do
@@ -297,101 +367,34 @@ local function reasonText(failed)
 	end
 	return table.concat(lines, "; ")
 end
-
--- The tier map, the reasons for a disabled tier, the Need result, and which tiers are still pending.
--- An unreadable owned gear level (`facts.ownedUnknown`) keeps Need pending so it reads "checking".
-function elig.tiers(filter, facts, itemId, ended)
-	facts = facts or {}
-	local need = elig.evaluate(filter, facts, itemId, "N")
-	local greed = elig.evaluate(filter, facts, itemId, "G")
+function elig.tiers(filter, snapshot, answers, ended)
+	local internal = internalFromSnapshot(snapshot, answers)
+	local need = evaluateTier(filter, internal, true)
+	local greed = evaluateTier(filter, internal, false)
 	local tiers, reasons, pending = { X = true, R = true }, {}, {}
-	if need.unrestricted then
-		tiers.N, tiers.G = true, false
-		reasons.G = "No restriction on this item: use Roll"
-	else
-		tiers.N, tiers.G = need.pass, greed.pass
-		pending.N, pending.G = need.pending == true, greed.pending == true
-		if not need.pass then
-			reasons.N = (pending.N and not ended) and elig.CHECKING or reasonText(need.failed)
-		end
-		if not greed.pass then
-			reasons.G = (pending.G and not ended) and elig.CHECKING or reasonText(greed.failed)
-		end
+	tiers.N, tiers.G = need.state == "pass", greed.state == "pass"
+	pending.N, pending.G = need.state == "pending", greed.state == "pending"
+	if tiers.N ~= true then
+		reasons.N = (pending.N and not ended) and elig.CHECKING or reasonText(need.failed)
 	end
-	if tiers.N and facts.ownedUnknown then
-		tiers.N = false
-		pending.N = true
-		reasons.N = (not ended) and elig.CHECKING or "Could not check your owned gear"
+	if tiers.G ~= true then
+		reasons.G = (pending.G and not ended) and elig.CHECKING or reasonText(greed.failed)
 	end
-	return tiers, reasons, need, pending
-end
-
-local function rebuildReported(reported, rosterClass, rosterLevel, inspectedSpec, hasInspect)
-	reported = type(reported) == "table" and reported or {}
-	local specName = reported.specName
-	if specName == nil and hasInspect then
-		specName = inspectedSpec
-	end
-	return {
-		classToken = rosterClass or reported.classToken,
-		specName = specName,
-		secondSpec = reported.secondSpec,
-		level = rosterLevel or reported.level,
-		professions = reported.professions,
-		knowsSpell = function()
-			return reported.knowsRecipe
-		end,
-		owns = function()
-			return reported.ownsCollectible
-		end,
-		canUse = function()
-			return reported.canUse
-		end,
-		requiredLevel = function(id)
-			return ns.eligibilityFacts and ns.eligibilityFacts.requiredLevel and ns.eligibilityFacts.requiredLevel(id)
-		end,
+	local needView = {
+		pass = need.state == "pass",
+		unrestricted = ns.filter.isEmpty(filter),
+		failed = need.failed,
+		pending = pending.N or nil,
 	}
+	return tiers, reasons, needView, pending
 end
-
-local function rosterCheck(voter, reported)
-	local token = ns.senderToken(voter)
+local function rosterFacts(voter)
+	local token = ns.senderToken and ns.senderToken(voter) or nil
 	local rosterClass = token and elig.classToken(token) or nil
 	local rosterLevel = token and elig.unitLevel(token) or nil
-	if type(reported) == "table" then
-		if
-			rosterClass
-			and reported.classToken
-			and normalizeClass(rosterClass) ~= normalizeClass(reported.classToken)
-		then
-			return nil, nil, "reported class contradicts roster"
-		end
-		if rosterLevel and type(reported.level) == "number" and rosterLevel ~= reported.level then
-			return nil, nil, "reported level contradicts roster"
-		end
-	end
-	-- Fresh host inspect of the active spec: a definite claim (a real spec, or a
-	-- known-none `false`) that the inspected tree does not contain contradicts.
-	-- Every claimed token must appear in the inspected tokens, so an honest tied
-	-- claim matches its inspected tie in any order; inspect `false` (0/0/0)
-	-- contradicts only a claimed real spec, never a claimed none.
-	local inspectedSpec, hasInspect = nil, false
-	local insp = ns.inspect
-	if insp and insp.freshActiveSpec then
-		local spec, fresh = insp.freshActiveSpec(voter)
-		if fresh then
-			inspectedSpec, hasInspect = spec, true
-		end
-	end
-	if hasInspect and type(reported) == "table" then
-		if elig.specContradicts(reported.specName, inspectedSpec) then
-			return nil, nil, "reported spec contradicts inspect"
-		end
-	end
-	return rosterClass, rosterLevel, nil, inspectedSpec, hasInspect
+	return rosterClass, rosterLevel
 end
 
--- True when the filter names at least one concrete spec, so an accepted pass may
--- have depended on the active spec and stays unverified without fresh inspect.
 local function dependsOnActiveSpec(filter)
 	for _, key in ipairs(filter.specs or {}) do
 		local spec = key:match("^[^:]+:(.+)$")
@@ -407,62 +410,313 @@ local function needsRosterClass(filter)
 		return false
 	end
 	-- The class/spec rule decides both tiers (standalone, or folded into the Need
-	-- gear rule), so it needs the roster class whenever no other rule can rescue:
-	-- no professions, and either no collect rule or the gear (wear) rule itself.
+	-- usable-now combination), so it needs the roster class whenever no other rule
+	-- can rescue: no professions, and either no collect rule or the legacy wear rule.
 	return #filter.professions == 0 and (filter.collect == nil or filter.collect == "wear")
 end
 
--- Host re-check of a declaration against reported facts and live roster.
--- Returns: allowed (bool), reasonOrHold (string|nil), unverified (bool).
--- Rejects only on definite failure or roster contradiction; unknown non-roster facts accept
--- and mark unverified; unreadable roster class on a class-requiring filter returns false, "hold".
-function elig.hostAllows(filter, voter, tier, reportedFacts, itemId)
+-- True when the tier's only failed rule is the class/spec rule, the snapshot's
+-- class matches a filter key's class, and its known specs match none of that
+-- class's concrete specs. A wrong class altogether, any second failed rule
+-- (profession, collectible), a usable-now failure on a matching spec, or an
+-- unknown spec never qualify: the draw host may spend its one bounded
+-- re-inspect only on this shape (a spec swap the held facts have not caught up
+-- with), never on class/profession failures.
+local function specOnlyFailure(filter, tier, snapshot, answers)
+	if not dependsOnActiveSpec(filter) then
+		return false
+	end
+	local internal = internalFromSnapshot(snapshot, answers)
+	local mine = normalizeClass(internal.classToken)
+	if not mine then
+		return false
+	end
+	local result = evaluateTier(filter, internal, tier == "N")
+	if result.state ~= "fail" or #result.failed ~= 1 or result.failed[1].rule ~= "class" then
+		return false
+	end
+	local classMatches, specMatchesAny = false, false
+	for _, key in ipairs(filter.specs or {}) do
+		local class, spec = key:match("^([^:]+):(.+)$")
+		if class and normalizeClass(class) == mine then
+			classMatches = true
+			if
+				spec == "All"
+				or internal.active == false
+				or (tier == "N" and specMatches(spec, internal.active))
+				or (tier ~= "N" and (specMatches(spec, internal.active) or specMatches(spec, internal.second)))
+			then
+				specMatchesAny = true
+			end
+		end
+	end
+	return classMatches and not specMatchesAny
+end
+
+-- Host re-check of a declaration against the member facts the host holds from
+-- the library (ns.facts.snapshot/answersFor) plus live roster and any fresh
+-- inspect reading. Returns: allowed (bool), reasonOrHold (string|nil),
+-- unverified (bool), specOnly (bool|nil, definite failures only). Only a tier the host's own check leaves OPEN is allowed:
+-- a tier whose needed fact is still unknown ("checking") returns false, "hold"
+-- (the host holds the declaration until the fact lands, the tier definitely
+-- closes, or the draw locks); definite failure or contradiction rejects with
+-- the failed test named. Unverified stays for an OPEN tier judged without a
+-- fresh inspect reading on a spec-dependent filter.
+function elig.hostAllows(filter, voter, tier, snapshot, answers)
 	if tier == "X" or tier == "R" then
 		return true, nil, false
 	end
 	if tier ~= "N" and tier ~= "G" then
 		return false, "unavailable tier", false
 	end
-	local rosterClass, rosterLevel, contradiction, inspectedSpec, hasInspect = rosterCheck(voter, reportedFacts)
-	if contradiction then
-		return false, contradiction, false
+	snapshot = type(snapshot) == "table" and snapshot or {}
+	local rosterClass, rosterLevel = rosterFacts(voter)
+	if rosterClass and snapshot.class and normalizeClass(rosterClass) ~= normalizeClass(snapshot.class) then
+		return false, "reported class contradicts roster", false
+	end
+	if rosterLevel and type(snapshot.level) == "number" and rosterLevel ~= snapshot.level then
+		return false, "reported level contradicts roster", false
+	end
+	-- Roster readings fill a missing snapshot class/level (mirroring the fresh
+	-- inspect fill below): a readable roster fact never leaves the snapshot
+	-- pending on the very fact the roster already answered.
+	if
+		(snapshot.class == nil and snapshot.classToken == nil and rosterClass)
+		or (snapshot.level == nil and rosterLevel)
+	then
+		local filled = {}
+		for field, value in pairs(snapshot) do
+			filled[field] = value
+		end
+		if filled.class == nil and filled.classToken == nil then
+			filled.class = rosterClass
+		end
+		if filled.level == nil then
+			filled.level = rosterLevel
+		end
+		snapshot = filled
+	end
+	-- Fresh host inspect of the active spec: a definite claim (a real spec, or a
+	-- known-none `false`) that the inspected tree does not contain contradicts.
+	local inspectedSpec, hasInspect = nil, false
+	local insp = ns.inspect
+	if insp and insp.freshActiveSpec then
+		local spec, fresh = insp.freshActiveSpec(voter)
+		if fresh then
+			inspectedSpec, hasInspect = spec, true
+		end
+	end
+	local claimedActive = type(snapshot.spec) == "table" and snapshot.spec.active or nil
+	if hasInspect and claimedActive ~= nil and elig.specContradicts(claimedActive, inspectedSpec) then
+		return false, "reported spec contradicts inspect", false
+	end
+	if hasInspect and claimedActive == nil and inspectedSpec ~= nil then
+		-- A fresh inspect reading supplies an unreadable reported spec.
+		local filled = {}
+		for field, value in pairs(snapshot) do
+			filled[field] = value
+		end
+		local spec = { active = inspectedSpec }
+		if type(snapshot.spec) == "table" and snapshot.spec.second ~= nil then
+			spec.second = snapshot.spec.second
+		end
+		filled.spec = spec
+		snapshot = filled
 	end
 	if ns.filter.isEmpty(filter) then
 		if tier == "G" then
 			return false, "Greed is not available on an unrestricted item", false
 		end
-		return true, nil, false
-	end
-	if needsRosterClass(filter) and not rosterClass then
+	elseif needsRosterClass(filter) and not rosterClass then
 		return false, "hold", false
 	end
-	local rebuilt = rebuildReported(reportedFacts, rosterClass, rosterLevel, inspectedSpec, hasInspect)
-	local result = elig.evaluate(filter, rebuilt, itemId, tier)
-	if result.pass then
-		return true, nil, not hasInspect and dependsOnActiveSpec(filter)
+	local view = elig.evaluateFacts(filter, snapshot, answers)[tier == "N" and "need" or "greed"]
+	if view.state == "open" then
+		return true, nil, (not hasInspect and dependsOnActiveSpec(filter)) or false
 	end
-	if result.pending then
-		return true, nil, true
+	if view.state == "checking" then
+		return false, "hold", false
 	end
-	return false, reasonText(result.failed), false
+	return false, view.reason, false, specOnlyFailure(filter, tier, snapshot, answers)
 end
 
--- True when a respondent's latest reported facts definitely leave Need open (unknowns excluded).
-function elig.hostEligibleNeed(filter, voter, reportedFacts, itemId)
-	if type(reportedFacts) ~= "table" then
+-- Local re-read duty (moved from filter_retry.lua): while a draw is open and a check
+-- is unanswered, re-read locally on item/skill/talent events and a capped interval
+-- from the draw ticker, card hidden or not, repainting via onRecheckChange. Reads go
+-- through ns.facts (the library snapshot and stored answers for the local player);
+-- an unanswered item question is re-asked through the gate. Stops on answer,
+-- declaration, or draw end -- never polling indefinitely.
+
+local recheckState = { key = nil, wait = 0, interval = 0.25, signature = "", pending = false }
+elig.RECHECK_FIRST, elig.RECHECK_GROWTH, elig.RECHECK_CAP = 0.25, 1.5, 1.0
+
+local function recheckFactText(value)
+	if value == false then
+		return "-"
+	elseif type(value) == "string" then
+		return value
+	end
+	return "?"
+end
+
+local function recheckProfessionsText(professions)
+	local map = ns.facts and ns.facts.professionsMap(professions) or nil
+	if type(map) ~= "table" then
+		return "?"
+	end
+	local names = {}
+	for name in pairs(map) do
+		if type(name) == "string" then
+			names[#names + 1] = name
+		end
+	end
+	table.sort(names)
+	local parts = {}
+	for _, name in ipairs(names) do
+		parts[#parts + 1] = name .. ":" .. tostring(math.floor(tonumber(map[name]) or 0))
+	end
+	return table.concat(parts, ",")
+end
+
+local function ownSnapshot()
+	local me = ns.playerName and ns.playerName() or nil
+	if not me or not ns.facts then
+		return {}
+	end
+	return ns.facts.snapshot(me) or {}
+end
+
+function elig.recheckCoreUnknown(d)
+	if not d then
 		return false
 	end
-	if reportedFacts.ownedLevel == nil then
+	local snap = ownSnapshot()
+	local spec = type(snap.spec) == "table" and snap.spec or nil
+	return snap.class == nil or snap.professions == nil or spec == nil or spec.second == nil
+end
+
+local function recheckCompute(d)
+	local me = ns.playerName and ns.playerName() or nil
+	local snap = ownSnapshot()
+	local tiers, pending
+	if ns.votecard and ns.votecard.tierState then
+		local state = ns.votecard.tierState(d)
+		tiers = { N = state.N, G = state.G }
+		pending = state.N.pending == true or state.G.pending == true
+	else
+		local answers = me and ns.facts and ns.facts.answersFor(me, d) or nil
+		local t, _, _, p = elig.tiers(d.filter, snap, answers, false)
+		tiers = { N = { enabled = t.N, pending = p.N }, G = { enabled = t.G, pending = p.G } }
+		pending = p.N == true or p.G == true
+	end
+	local parts = {}
+	for _, key in ipairs({ "N", "G" }) do
+		local tier = tiers[key]
+		parts[#parts + 1] = (tier.enabled and "1" or "0") .. (tier.pending and "p" or "-")
+	end
+	local spec = type(snap.spec) == "table" and snap.spec or {}
+	parts[#parts + 1] = recheckFactText(snap.class)
+	parts[#parts + 1] = recheckFactText(spec.active)
+	parts[#parts + 1] = recheckFactText(spec.second)
+	parts[#parts + 1] = recheckProfessionsText(snap.professions)
+	parts[#parts + 1] = tostring(snap.level or "?")
+	local coreUnknown = snap.class == nil or snap.professions == nil or snap.spec == nil or spec.second == nil
+	return table.concat(parts, ","), pending or coreUnknown
+end
+
+function elig.recheckPending(d)
+	if not d or d.phase ~= "open" or d.myTier or d.pendingTier then
 		return false
 	end
-	local rosterClass, rosterLevel, contradiction, inspectedSpec, hasInspect = rosterCheck(voter, reportedFacts)
-	if contradiction then
+	local _, pending = recheckCompute(d)
+	return pending
+end
+
+local function recheckReevaluate()
+	local d = ns.draw and ns.draw.current or nil
+	if not d then
 		return false
 	end
-	if needsRosterClass(filter) and not rosterClass then
+	if d.myTier ~= nil or d.pendingTier ~= nil then
 		return false
 	end
-	local rebuilt = rebuildReported(reportedFacts, rosterClass, rosterLevel, inspectedSpec, hasInspect)
-	local result = elig.evaluate(filter, rebuilt, itemId, "N")
-	return result.pass == true
+	if d.phase == "open" and ns.gate and ns.gate.ensureDrawQuestions then
+		ns.gate.ensureDrawQuestions(d)
+	end
+	local now, pending = recheckCompute(d)
+	recheckState.pending = pending
+	if now == recheckState.signature then
+		return false
+	end
+	recheckState.signature = now
+	if elig.onRecheckChange then
+		elig.onRecheckChange()
+	end
+	return true
+end
+
+function elig.recheckBegin(d)
+	if not d or recheckState.key == d.id then
+		return
+	end
+	recheckState.key, recheckState.wait, recheckState.interval = d.id, 0, elig.RECHECK_FIRST
+	recheckState.signature, recheckState.pending = recheckCompute(d)
+	local items = _G.C_Item
+	if d.itemId and type(items) == "table" and type(items.RequestLoadItemDataByID) == "function" then
+		pcall(items.RequestLoadItemDataByID, d.itemId)
+	end
+end
+
+function elig.recheckOnItemInfo(itemId)
+	local d = ns.draw and ns.draw.current or nil
+	if d and d.phase == "open" and d.itemId == itemId then
+		recheckReevaluate()
+	end
+end
+
+function elig.recheckInterval()
+	return recheckState.interval
+end
+
+function elig.recheckStep(elapsed)
+	local d = ns.draw and ns.draw.current or nil
+	if d and recheckState.key ~= d.id then
+		elig.recheckBegin(d)
+	end
+	local waiting = recheckState.pending == true
+	if not d or d.phase ~= "open" or d.myTier or d.pendingTier or not waiting then
+		recheckState.wait, recheckState.interval = 0, elig.RECHECK_FIRST
+		return false
+	end
+	recheckState.wait = recheckState.wait + elapsed
+	if recheckState.wait < recheckState.interval then
+		return false
+	end
+	recheckState.wait = 0
+	recheckState.interval = math.min(elig.RECHECK_CAP, recheckState.interval * elig.RECHECK_GROWTH)
+	return recheckReevaluate()
+end
+
+local function onRecheckFactsEvent()
+	local d = ns.draw and ns.draw.current or nil
+	if not d then
+		return
+	end
+	if d.myTier ~= nil or d.pendingTier ~= nil then
+		return
+	end
+	if recheckState.key == d.id then
+		recheckReevaluate()
+	end
+end
+
+if ns.on then
+	ns.on("GET_ITEM_INFO_RECEIVED", elig.recheckOnItemInfo)
+	ns.on("SKILL_LINES_CHANGED", onRecheckFactsEvent)
+	ns.on("ACTIVE_TALENT_GROUP_CHANGED", onRecheckFactsEvent)
+	ns.on("PLAYER_TALENT_UPDATE", onRecheckFactsEvent)
+	ns.on("TRAIT_CONFIG_UPDATED", onRecheckFactsEvent)
+	ns.on("TRAIT_TREE_CURRENCY_INFO_UPDATED", onRecheckFactsEvent)
+	ns.on("DRAW_STARTED", elig.recheckBegin)
+	ns.on("DRAW_SYNCED", elig.recheckBegin)
 end

@@ -16,6 +16,7 @@ local tool = {
 		{ key = "create", label = "Create", host = true, icon = "Interface\\ICONS\\INV_SideTab_GroupFinder_c60" },
 		{ key = "config", label = "Config", host = true, icon = "Interface\\ICONS\\INV_SideTab_Bank_c60" },
 		{ key = "standings", label = "Standings", icon = "Interface\\ICONS\\INV_SideTab_Currency_c60" },
+		{ key = "history", label = "History", icon = "Interface\\ICONS\\INV_SideTab_QuestLog_c60" },
 		{ key = "logs", label = "Logs", icon = "Interface\\ICONS\\INV_SideTab_Stats_c60" },
 		{ key = "settings", label = "Settings", icon = "Interface\\ICONS\\INV_SideTab_Professions_c60" },
 	},
@@ -31,6 +32,7 @@ local tool = {
 			label = "Ledger",
 			items = {
 				{ key = "standings", label = "Standings", icon = "Interface\\ICONS\\INV_SideTab_Currency_c60" },
+				{ key = "history", label = "History", icon = "Interface\\ICONS\\INV_SideTab_QuestLog_c60" },
 				{ key = "logs", label = "Logs", icon = "Interface\\ICONS\\INV_SideTab_Stats_c60" },
 			},
 		},
@@ -41,7 +43,7 @@ local tool = {
 			},
 		},
 	},
-	SUBPAGES = { envelope = true },
+	SUBPAGES = {},
 	views = {},
 	active = nil,
 	activeTab = nil,
@@ -180,6 +182,7 @@ function tool.build()
 	if tool.window then
 		return tool.window
 	end
+	local ownVersion = (ns.ilvl and ns.ilvl.ownVersion()) or ""
 	local window = UIStyle.CreateWindow(
 		"HoardmarkTool",
 		tool.WIDTH,
@@ -193,7 +196,7 @@ function tool.build()
 			rightWidth = 0,
 			bareMiddle = true,
 			logo = "Interface\\AddOns\\Hoardmark\\media\\icon.tga",
-			version = "v0.3.1",
+			version = ownVersion ~= "" and ("v" .. ownVersion) or "",
 			resizable = true,
 			minWidth = tool.MIN_WIDTH,
 			minHeight = tool.MIN_HEIGHT,
@@ -223,9 +226,6 @@ function tool.build()
 
 	for _, tab in ipairs(tool.TABS) do
 		buildPage(window, tab.key)
-	end
-	for _, key in ipairs({ "envelope" }) do
-		buildPage(window, key)
 	end
 	if ns.settings and ns.settings.view and not tool.views.settings then
 		tool.register("settings", ns.settings.view)

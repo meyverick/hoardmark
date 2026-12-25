@@ -1,5 +1,5 @@
 -- templates.lua -- per-item config overrides (the item filter and a note). Master
--- Looter local: they live in saved storage and travel only inside the archive export.
+-- Looter local: they live in saved storage on this client only.
 
 local ns = _G.Hoardmark
 
@@ -13,8 +13,9 @@ local function store()
 end
 
 -- An override is an item filter (specs, professions, recipe, collect) plus a note. Specs are
--- `Class:Spec` keys, so a tag without a colon is refused; older templates without recipe or
--- collect stay valid.
+-- `Class:Spec` keys, so a tag without a colon is refused; secondary professions are accepted
+-- only together with a recipe rule (filter.normalize); older templates without recipe or
+-- collect stay valid. Saved overrides are the top filter layer (filter_defaults.resolve).
 function templates.validate(template)
 	local clean, reason = ns.filter.normalize(template)
 	if not clean then
@@ -72,18 +73,4 @@ end
 
 function templates.all()
 	return store()
-end
-
--- Archive restore swaps the whole set; each template is validated, a bad one fails the lot.
-function templates.replaceAll(incoming)
-	local fresh = {}
-	for itemId, template in pairs(incoming or {}) do
-		local clean, reason = templates.validate(template)
-		if type(itemId) ~= "number" or not clean then
-			return nil, reason or "template item id must be a number"
-		end
-		fresh[itemId] = clean
-	end
-	ns.session.state.templates = fresh
-	return true
 end

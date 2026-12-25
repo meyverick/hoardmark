@@ -86,7 +86,7 @@ name = "Host"
 class = "SHAMAN"
 kind = "user"
 controller = true
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
 
 [[clients]]
 name = "JorhelzalXxx"

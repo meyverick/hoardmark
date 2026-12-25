@@ -1,4 +1,4 @@
--- test_votecard_logic.lua -- pure vote strip logic: status, time, tier state, declaration and result lines.
+-- test_votecard_logic.lua -- pure live-card logic: status, time, tier state, declaration and result lines.
 local S = assert(loadfile("tests/stub.lua"))()
 local W = assert(loadfile("tests/world.lua"))()(S)
 
@@ -25,9 +25,19 @@ check(
 		and card.itemTitle(nil) == ""
 )
 
+S.setFacts("Me", {
+	class = "MAGE",
+	level = 60,
+	spec = { active = "Fire", second = false },
+	professions = {},
+})
+S.facts["Me-Realm"] = S.facts["Me"]
+S.setFactAnswer("Me", "canuse", 19019, true)
+S.factAnswers["Me-Realm"] = S.factAnswers["Me"]
 local d = ns.draw.open({
 	id = "1:1",
 	epoch = 1,
+	itemId = 19019,
 	link = "[X]",
 	cost = 40,
 	filter = { specs = {}, professions = {} },
@@ -70,6 +80,9 @@ check("pass declaration names Pass", card.statusText(d) == "You voted Pass")
 d.myTier = nil
 d.phase, d.winner, d.winnerTier = "locked", "Bob-Realm", "G"
 check("sealed names the winner and tier", card.statusText(d) == "Bob wins Greed")
+d.winnerTier = "N"
+check("sealed Need names the winner and tier with no price text", card.statusText(d) == "Bob wins Need")
+d.winnerTier = "G"
 d.winner = nil
 check("winnerless seal names no votes", card.statusText(d) == "No votes.")
 -- The name inset's second line follows the draw: note, declaration, result, freeze, empty.
@@ -96,7 +109,7 @@ ns.draw.setFrozen(false)
 check("no draw gives an empty line", card.detailLine(nil) == "")
 
 check(
-	"TIERS cover all four strip actions with labels",
+	"TIERS cover all four card actions with labels",
 	#card.TIERS == 4
 		and card.TIERS[1].key == "N"
 		and card.TIERS[2].key == "G"

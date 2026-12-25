@@ -16,7 +16,8 @@ function session.applyHistoricalOp(op, seq)
 	local touched = 0
 	for _, row in pairs(session.state.rows) do
 		if row.seq < seq then
-			row.ip = 0
+			row.need = 0
+			row.ip = nil
 			row.seq = seq
 			touched = touched + 1
 		end
@@ -47,29 +48,10 @@ function session.applyWatermarks(watermarks)
 	session.state.watermarks = stored
 end
 
--- Replay missed SESSION log entries after a sequence jump; entries before the import epoch
--- belong to the replaced database and never replay.
-function wire.replayLogs(entries)
-	local importEpoch = session.state.importEpoch
-	local ops = {}
-	for _, entry in ipairs(entries) do
-		if entry.category == "session" and entry.epoch >= importEpoch then
-			ops[#ops + 1] = entry
-		end
-	end
-	table.sort(ops, function(a, b)
-		return a.epoch < b.epoch or (a.epoch == b.epoch and a.seq < b.seq)
-	end)
-	for _, entry in ipairs(ops) do
-		session.applyHistoricalOp("SESSION", entry.seq)
-	end
-	return #ops
-end
-
 local function rowFields(rows)
 	local out = {}
 	for _, row in ipairs(rows) do
-		out[#out + 1] = ns.escapeField(row.name) .. "~" .. row.ip
+		out[#out + 1] = ns.escapeField(row.name) .. "~" .. (row.need or 0)
 	end
 	return out
 end
@@ -80,21 +62,34 @@ function wire.adjustFields(result)
 	for _, text in ipairs(rowFields(result.rows)) do
 		fields[#fields + 1] = text
 	end
+	-- Trailing host log time, so peer entries converge identically.
+	fields[#fields + 1] = entry.time or 0
 	return fields
 end
 
 function wire.opFields(result)
 	local entry = result.entry
-	return {
+	local fields = {
 		result.epoch,
 		result.seq,
 		result.op,
-		result.importEpoch,
 		entry.actor,
 		entry.reason,
 		entry.delta,
 		result.sessionStart or 0,
+		result.gen or 0,
 	}
+	if result.op == "RESTORE" then
+		fields[#fields + 1] = result.newest or 0
+		fields[#fields + 1] = table.concat(result.voided or {}, ",")
+		for _, row in ipairs(result.rows or {}) do
+			fields[#fields + 1] = ns.escapeField(row.name) .. "~" .. (row.need or 0)
+		end
+	end
+	-- Trailing host log time (field 9 on SESSION, after the rows on RESTORE),
+	-- so peer entries converge identically with the host's.
+	fields[#fields + 1] = entry.time or 0
+	return fields
 end
 
 function wire.validateFields(result, drawId, link)
@@ -105,8 +100,8 @@ function wire.validateFields(result, drawId, link)
 		result.seq,
 		entry.target,
 		result.tier,
-		result.price,
-		result.row.ip,
+		result.charged,
+		result.row.need,
 		entry.time,
 		entry.actor,
 		link or "",
@@ -129,12 +124,12 @@ local function gapHook(status)
 	end
 end
 
-local function parseRows(fields, first)
+local function parseRows(fields, first, last)
 	local rows = {}
-	for index = first, #fields do
-		local name, ip = fields[index]:match("^(.-)~(%d+)$")
+	for index = first, last or #fields do
+		local name, need = fields[index]:match("^(.-)~(%d+)$")
 		if name then
-			rows[#rows + 1] = { name = ns.unescapeField(name), ip = tonumber(ip) }
+			rows[#rows + 1] = { name = ns.unescapeField(name), need = tonumber(need) }
 		end
 	end
 	return rows
@@ -145,8 +140,7 @@ function wire.onValidate(_, fields)
 	if not epoch or not seq then
 		return
 	end
-	local price, tier = tonumber(fields[6]), fields[5]
-	local charged = (tier == ns.TIER.NEED and price and price > 0) and price or 0
+	local charged, tier = tonumber(fields[6]), fields[5]
 	local delta = ns.mut.deltaText(tier, charged)
 	local entry = {
 		epoch = epoch,
@@ -157,9 +151,9 @@ function wire.onValidate(_, fields)
 		target = fields[4],
 		delta = delta,
 		reason = fields[10] or "",
-		ipAfter = tonumber(fields[7]) or 0,
+		needAfter = tonumber(fields[7]) or 0,
 	}
-	gapHook(session.applyValidate(epoch, seq, fields[4], entry.ipAfter, entry))
+	gapHook(session.applyValidate(epoch, seq, fields[4], entry.needAfter, entry))
 end
 
 function wire.onAdjust(_, fields)
@@ -171,37 +165,31 @@ function wire.onAdjust(_, fields)
 	if status == "stale" then
 		return
 	end
-	local rows = parseRows(fields, 7)
+	-- The last field is always the trailing host log time; rows sit before it.
+	local time = tonumber(fields[#fields]) or 0
+	local rows = parseRows(fields, 7, #fields - 1)
 	for _, entry in ipairs(rows) do
 		local row = session.row(entry.name, true)
-		row.ip, row.seq = entry.ip, seq
+		row.need, row.seq = entry.need, seq
 	end
-	local single = rows[1] or { ip = 0 }
+	local single = rows[1] or { need = 0 }
 	ns.logs.append({
 		epoch = epoch,
 		seq = seq,
-		time = 0,
+		time = time,
 		category = "adjust",
 		actor = fields[3],
 		target = fields[4],
 		delta = fields[5],
 		reason = fields[6],
-		ipAfter = single.ip,
+		needAfter = single.need,
 	})
 	gapHook(status)
 end
 
-local function presentNames()
-	local present = { [ns.playerName() or ""] = true }
-	for _, member in ipairs(ns.roster()) do
-		present[member.name] = true
-	end
-	return present
-end
-
 function wire.onOp(_, fields)
 	local epoch, seq, op = tonumber(fields[1]), tonumber(fields[2]), fields[3]
-	if not epoch or not seq then
+	if not epoch or not seq or (op ~= "SESSION" and op ~= "RESTORE") then
 		return
 	end
 	local status = session.advance(epoch, seq)
@@ -209,46 +197,81 @@ function wire.onOp(_, fields)
 		return
 	end
 	local state = session.state
-	local category = "session"
-	local stamped = tonumber(fields[8]) or 0
-	if op == "IMPORT" then
-		category = "import"
-		state.importEpoch = tonumber(fields[4]) or epoch
-		state.logs, state.watermarks = {}, {}
-		if stamped > 0 then
-			state.sessionStart = stamped
-		end
-		local present = presentNames()
-		for name in pairs(state.rows) do
-			if not present[name] then
-				state.rows[name] = nil
-			end
-		end
-		state.partial = true
-		status = "ok" -- a fresh chain has no gap to replay
-	elseif op == "SESSION" then
-		category = "session"
+	local stamped = tonumber(fields[7]) or 0
+	local time = op == "SESSION" and (tonumber(fields[9]) or 0) or 0
+	if op == "SESSION" then
+		state.partial = false
 		for _, row in pairs(state.rows) do
-			row.ip = 0
+			row.need = 0
+			row.ip = nil
 			row.seq = seq
 		end
 		session.stampSessionStart(stamped > 0 and stamped or nil)
 		state.watermarks = state.watermarks or {}
 		state.watermarks.SESSION = { epoch = epoch, seq = seq }
+		-- History cleared everywhere into the host's new generation (field 8,
+		-- always carried by the host's OP wire).
+		if ns.history and ns.history.applyGen then
+			local gen = tonumber(fields[8])
+			if gen and gen >= 1 then
+				ns.history.applyGen(gen)
+			end
+		end
+		ns.logs.append({
+			epoch = epoch,
+			seq = seq,
+			time = time,
+			category = "session",
+			actor = fields[4] or "",
+			target = "All",
+			delta = fields[6] or "",
+			reason = fields[5] or "",
+			needAfter = 0,
+		})
 	else
-		return
+		-- RESTORE: the wire rows are the authoritative counters (replace, never
+		-- merge); templates and logs stay local to each client. The history
+		-- generation moves to the host's restored generation and the restored
+		-- rolls are then pulled from the Master Looter through the normal pull.
+		-- The last field is always the trailing host log time; rows sit before it.
+		time = tonumber(fields[#fields]) or 0
+		local rows = parseRows(fields, 11, #fields - 1)
+		local restored = {}
+		for _, row in ipairs(rows) do
+			restored[row.name] = { need = row.need, seq = seq }
+		end
+		state.rows = restored
+		session.stampSessionStart(stamped > 0 and stamped or nil)
+		if ns.history then
+			local gen = tonumber(fields[8])
+			if gen and gen >= 1 then
+				if ns.history.applyGen then
+					ns.history.applyGen(gen)
+				end
+				local voided = {}
+				for roll in tostring(fields[10] or ""):gmatch("%d+") do
+					voided[#voided + 1] = tonumber(roll)
+				end
+				if ns.history.noteHead then
+					ns.history.noteHead(gen, tonumber(fields[9]) or 0, voided)
+				end
+				if ns.history.fetchMissing then
+					ns.history.fetchMissing()
+				end
+			end
+		end
+		ns.logs.append({
+			epoch = epoch,
+			seq = seq,
+			time = time,
+			category = "restore",
+			actor = fields[4] or "",
+			target = "All",
+			delta = fields[6] or "",
+			reason = fields[5] or "",
+			needAfter = 0,
+		})
 	end
-	ns.logs.append({
-		epoch = epoch,
-		seq = seq,
-		time = 0,
-		category = category,
-		actor = fields[5] or "",
-		target = "All",
-		delta = fields[7] or "",
-		reason = fields[6] or "",
-		ipAfter = 0,
-	})
 	gapHook(status)
 end
 

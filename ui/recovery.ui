@@ -5,7 +5,8 @@
   </Frame>
   <Frame id="well" width="356" height="88" template="plain" layout="column" padding="6" gap="4">
     <FontString id="line1" text="You are now the Master Looter." font-size="12" text-align="left" width="344" height="20" />
-    <FontString id="line2" text="Recover night standings before first draw?" font-size="12" text-align="left" width="344" height="20" />
+    <FontString id="line2" text="Recover the night's standings from the group" font-size="12" text-align="left" width="344" height="20" />
+    <FontString id="line3" text="before the first draw?" font-size="12" text-align="left" width="344" height="20" />
   </Frame>
   <Frame id="actions" width="356" height="32" layout="row" justify="end" gap="8">
     <Button id="later" text="Not Now" width="96" height="24" template="button" />

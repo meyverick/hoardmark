@@ -13,7 +13,7 @@
 ### Architecture & Reference
 
 * [Internals](Internals)
-* [HDM1 Schema](HDM1-Schema)
+* [HDM2 Schema](HDM2-Schema)
 * [Protocol Whitepaper](Protocol-Whitepaper)
 * [Interface Brief](Hoardmark)
 * [Verification](Verification)

@@ -11,6 +11,126 @@ return function(S)
 	function W.new(names, hostName)
 		local world = { names = names, host = hostName, clients = {}, byName = {}, classes = {}, cursor = 1 }
 
+		-- Seed this client's LibCharacterFacts facts and canuse answers from its
+		-- existing fixtures (task 3.1: own reads go through the library). Facts are
+		-- keyed by the bare member name (the stub's member set) and aliased under
+		-- the canonical Name-Realm the addon asks for. Level defaults to 60 (the
+		-- library id fact requires one); professions are a definite empty list
+		-- unless skill lines are unloaded; spec comes from a traits fixture.
+		local seededSig = {}
+		local function specFromTraits(fixture)
+			if type(fixture) ~= "table" or type(fixture.spent) ~= "table" then
+				return nil
+			end
+			local trees = fixture.trees or {}
+			local function bestFor(group)
+				local spent = fixture.spent[group] or {}
+				local best, tied = 0, {}
+				for index, name in ipairs(trees) do
+					local points = spent[index] or 0
+					if points > best then
+						best, tied = points, { name }
+					elseif points == best and points > 0 then
+						tied[#tied + 1] = name
+					end
+				end
+				return best > 0 and table.concat(tied, "/") or false
+			end
+			local activeGroup = fixture.activeGroup or 1
+			local spec = { active = bestFor(activeGroup) }
+			local numGroups = fixture.numGroups or #fixture.spent
+			if numGroups >= 2 then
+				spec.second = bestFor(activeGroup == 1 and 2 or 1)
+			elseif numGroups == 1 then
+				spec.second = false
+			end
+			return spec
+		end
+		function seedClientFacts(client)
+			local snap = {}
+			local classToken = world.classes[client.name] or S.classes.player
+			local level = 60
+			if type(_G.UnitLevel) == "function" then
+				local ok, value = pcall(_G.UnitLevel, "player")
+				if ok and type(value) == "number" and value >= 1 and value <= 100 then
+					level = value
+				end
+			end
+			if classToken then
+				snap.class, snap.level = classToken, level
+			end
+			if client.traits then
+				snap.spec = specFromTraits(client.traits)
+			end
+			local profs = {}
+			for slot = 1, 2 do
+				local name = S.professions[slot]
+				if name then
+					profs[#profs + 1] = { name = name, rank = (S.professionRanks and S.professionRanks[name]) or 0 }
+				end
+			end
+			if #profs > 0 or S.numSkillLines ~= 0 then
+				snap.professions = profs
+			end
+			if type(S.avgIlvl) == "number" and S.avgIlvl > 0 then
+				snap.ilvl = S.avgIlvl
+			end
+			local parts = {
+				tostring(snap.class),
+				tostring(snap.level),
+				snap.spec and tostring(snap.spec.active) .. "/" .. tostring(snap.spec.second) or "?",
+				#profs,
+				tostring(snap.ilvl),
+				tostring(S.canUse),
+			}
+			local sig = table.concat(parts, "|")
+			if seededSig[client.name] ~= sig then
+				seededSig[client.name] = sig
+				S.setFacts(client.name, snap)
+			end
+			-- Canonical alias: the addon asks the library by Name-Realm.
+			S.facts[client.name .. "-Realm"] = S.facts[client.name]
+			local itemIds = {}
+			for key in pairs(S.items) do
+				if type(key) == "number" then
+					itemIds[key] = true
+				elseif type(key) == "string" then
+					local id = tonumber(key:match("item:(%d+)"))
+					if id then
+						itemIds[id] = true
+					end
+				end
+			end
+			for _, other in ipairs(world.clients) do
+				local otherDraw = other.ns.draw and other.ns.draw.current
+				if otherDraw and otherDraw.itemId then
+					itemIds[otherDraw.itemId] = true
+				end
+				if other.ns.queue and other.ns.queue.list then
+					for _, entry in ipairs(other.ns.queue.list()) do
+						if entry.itemId then
+							itemIds[entry.itemId] = true
+						end
+					end
+				end
+			end
+			for itemId in pairs(itemIds) do
+				if type(itemId) == "number" then
+					local answer
+					if S.unusable[itemId] == true or S.canUse == false then
+						answer = false
+					elseif S.canUse ~= "unknown" then
+						answer = true
+					end
+					if answer ~= nil then
+						S.setFactAnswer(client.name, "canuse", itemId, answer)
+					end
+				end
+			end
+			-- Canonical alias for answers too (Asks use Name-Realm; seeding is bare).
+			S.factAnswers[client.name .. "-Realm"] = S.factAnswers[client.name]
+		end
+
 		function world.use(client)
 			world.current = client
 			S.frames = client.frames
@@ -93,6 +213,7 @@ return function(S)
 			if client.tradePartner ~= nil then
 				S.members.NPC = client.tradePartner
 			end
+			seedClientFacts(client)
 		end
 
 		for _, name in ipairs(names) do

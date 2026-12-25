@@ -4,20 +4,20 @@
 #   A honest swap: Bob flips to Protection after START on a Protection draw; his Need
 #     declare contradicts the stale cache, is held for one bounded re-inspect, and is
 #     acked VERIFIED (events.json).
-#   B forged DECLARE: a Need DECLARE claiming Arms (real active: Protection) is held
-#     once, re-inspected, and rejected naming the spec contradiction.
-#   C forged PROFILE + DECLARE: a forged PROFILE claiming Arms invalidates the cache;
-#     the re-inspect lands on Protection, and the forged Arms DECLARE is rejected after
-#     exactly one further re-inspect.
+#   B forged DECLARE: a tier-only Need DECLARE on an Arms draw (real active: Protection)
+#     is judged from Bob's held library facts and rejected (HDM2 DECLARE carries no spec
+#     claim to forge; PROFILE traffic was removed in design D7).
+#   C forged DECLARE again: the same tier-only forgery on the persisted Arms tag is
+#     rejected the same way, with no cache invalidation available to a forged message.
 #   D hold expiry: Bob (cached in range) flips spec, set_inspect_range takes him out
 #     before his Need declare can be re-inspected; the claim is held, a repeat DECLARE
 #     during the hold does not extend it, and at the 4.0s deadline it is accepted
-#     UNVERIFIED and the draw seals.
+#     UNVERIFIED (held facts caught up during the hold) and the draw seals.
 #   E out of range: Cat (inspect_range=false, never cached) flips to Arms and declares
 #     Greed with a real click; accepted unverified with no hold and no deadlock.
-#   F post-declare freeze: Bob declares Need, then flips spec; no further FACTS leave his
-#     client for the in-flight draw (seal uses the frozen facts) while his session PROFILE
-#     updates Standings Specs for the next view.
+#   F post-declare freeze: Bob declares Need, then flips spec; the in-flight draw seals on
+#     the facts frozen at his declare while library facts update Standings Specs for the
+#     next view.
 format_version = 1
 seed = 20261214
 start_epoch = 1794918600
@@ -36,7 +36,7 @@ master_looter = "Host"
 name = "Host"
 class = "WARRIOR"
 kind = "user"
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
 spec = "Fury"
 second_spec = "Protection"
 
@@ -51,7 +51,7 @@ tooltip = ["Binds when picked up", "One-Hand Sword"]
 name = "Bob"
 class = "WARRIOR"
 kind = "user"
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
 spec = "Fury"
 second_spec = "Protection"
 professions = [{ name = "Mining", skill = 200, max = 300 }]
@@ -67,7 +67,7 @@ tooltip = ["Binds when picked up", "One-Hand Sword"]
 name = "Cat"
 class = "WARRIOR"
 kind = "user"
-addons = ["SimShim", "Hoardmark"]
+addons = ["SimShim", "LibAddonComm", "LibPeerData", "LibCharacterFacts", "Hoardmark"]
 spec = "Protection"
 second_spec = "Arms"
 unusable_items = [19019]
@@ -141,6 +141,14 @@ frame = "HoardmarkTool.create.rightPane"
 zoom = 2
 annotate = true
 
+
+[[steps]]
+action = "advance"
+seconds = 1.8
+
+[[steps]]
+action = "advance"
+seconds = 9.0
 [[steps]]
 action = "click"
 client = "Host"
@@ -150,7 +158,9 @@ path = "HoardmarkTool.create.validate"
 action = "advance"
 seconds = 0.3
 
-# Bob flips Fury -> Protection after START, then declares Need.
+# Bob flips Fury -> Protection after START and declares Need at once: the host's held facts
+# still read Fury, so the declaration is held for one bounded re-inspect (E8) rather than
+# rejected, and the fresh Protection reading resolves it VERIFIED.
 [[steps]]
 action = "swap_spec"
 client = "Bob"
@@ -277,6 +287,14 @@ frame = "HoardmarkTool.create.rightPane"
 zoom = 2
 annotate = true
 
+
+[[steps]]
+action = "advance"
+seconds = 1.8
+
+[[steps]]
+action = "advance"
+seconds = 9.0
 [[steps]]
 action = "click"
 client = "Host"
@@ -290,7 +308,7 @@ seconds = 1.0
 action = "addon_message"
 client = "Bob"
 prefix = "Hoardmark"
-text = "HDM1|DECLARE|1:2|N|WARRIOR|Arms|60|?|?|?|1|-|?|Fury"
+text = "HDM2|DECLARE|1:2|N"
 channel = "WHISPER"
 target = "Host"
 
@@ -354,7 +372,8 @@ annotate = true
 action = "advance"
 seconds = 10.0
 
-# Draw C (forged PROFILE then DECLARE): tags persist (Arms) from Draw B.
+# Draw C (forged DECLARE): tags persist (Arms) from Draw B; PROFILE forgery no longer
+# exists on the wire (design D7), so only the tier-only DECLARE is sent.
 [[steps]]
 action = "slash"
 client = "Host"
@@ -382,6 +401,16 @@ frame = "HoardmarkTool.create.rightPane"
 zoom = 2
 annotate = true
 
+
+[[steps]]
+action = "advance"
+seconds = 2.5
+
+# Longer wait: the gate's per-member ask budget (2/minute) was spent by Draws A/B
+# re-asks after the between-draw answer prune; the oldest ask must age out first.
+[[steps]]
+action = "advance"
+seconds = 30.0
 [[steps]]
 action = "click"
 client = "Host"
@@ -395,18 +424,7 @@ seconds = 1.0
 action = "addon_message"
 client = "Bob"
 prefix = "Hoardmark"
-text = "HDM1|PROFILE|Arms|Fury|Mining:200"
-channel = "RAID"
-
-[[steps]]
-action = "advance"
-seconds = 3.0
-
-[[steps]]
-action = "addon_message"
-client = "Bob"
-prefix = "Hoardmark"
-text = "HDM1|DECLARE|1:3|N|WARRIOR|Arms|60|?|?|?|1|-|?|Fury"
+text = "HDM2|DECLARE|1:3|N"
 channel = "WHISPER"
 target = "Host"
 
@@ -471,9 +489,10 @@ seconds = 1.95
 
 # Draw D (hold expiry): retag to Fury. Bob is cached in range as Protection; he flips to
 # Fury and goes out of inspect range (set_inspect_range, delivery-time evaluated) before
-# his Need declare on the Fury draw. The contradicting claim is held; no re-inspect can
-# land, so after the 4.0s REINSPECT_HOLD it is accepted UNVERIFIED and the draw seals.
-# A repeat DECLARE during the hold must not extend the deadline.
+# his Need declare on the Fury draw. The claim is held; no re-inspect can land, so at the
+# 4.0s REINSPECT_HOLD deadline it resolves on the held facts - which caught up to Fury
+# during the hold - and is accepted UNVERIFIED. A repeat DECLARE during the hold must
+# not extend the deadline.
 [[steps]]
 action = "slash"
 client = "Host"
@@ -534,6 +553,14 @@ frame = "HoardmarkTool.create.rightPane"
 zoom = 2
 annotate = true
 
+
+[[steps]]
+action = "advance"
+seconds = 1.8
+
+[[steps]]
+action = "advance"
+seconds = 9.0
 [[steps]]
 action = "click"
 client = "Host"
@@ -581,7 +608,7 @@ seconds = 1.5
 action = "addon_message"
 client = "Bob"
 prefix = "Hoardmark"
-text = "HDM1|DECLARE|1:4|N|WARRIOR|Fury|60|Mining:200|?|?|1|-|?|Protection"
+text = "HDM2|DECLARE|1:4|N"
 channel = "WHISPER"
 target = "Host"
 
@@ -607,6 +634,8 @@ name = "swap-d-unverified"
 frame = "HoardmarkVoteCard"
 zoom = 2
 
+# At the deadline the held facts have caught up (Fury published during the hold), so the
+# declaration is accepted UNVERIFIED (no fresh reading: out of inspect range).
 [[steps]]
 action = "set_inspect_range"
 client = "Bob"
@@ -708,6 +737,16 @@ annotate = true
 action = "swap_spec"
 client = "Cat"
 
+
+[[steps]]
+action = "advance"
+seconds = 1.8
+
+# Longer wait: the host's own usable answer is the last gate fact to land after the
+# between-draw answer prune (own watched-grace + fallback ask).
+[[steps]]
+action = "advance"
+seconds = 30.0
 [[steps]]
 action = "click"
 client = "Host"
@@ -825,6 +864,16 @@ zoom = 2
 annotate = true
 
 # Bob is Fury-active after Draw D's flip, so the Fury draw opens Need as-is.
+
+[[steps]]
+action = "advance"
+seconds = 1.8
+
+# Longer wait: the host's own usable answer is the last gate fact to land after the
+# between-draw answer prune (own watched-grace + fallback ask).
+[[steps]]
+action = "advance"
+seconds = 30.0
 [[steps]]
 action = "click"
 client = "Host"

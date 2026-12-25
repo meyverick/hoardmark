@@ -1,29 +1,29 @@
 **[Home](Home)** / **Player Guides** / **How Hoardmark Works**
 
-A plain-English guide to Hoardmark's raid loot flow, private voting, **Item Points (`IP`)**, **Need tickets**, and **seal-time cost** — with a step-by-step boss drop example.
+A plain-English guide to Hoardmark's raid loot flow, the **Need counter**, and the four voting tiers — with a step-by-step boss drop example.
 
 > [!TIP]
-> Want the full formal specification, exact rounding equations, and wire protocol? Read the [Protocol Whitepaper](Protocol-Whitepaper).
+> Want the full formal specification and wire protocol? Read the [Protocol Whitepaper](Protocol-Whitepaper). Who may vote for which tier on each kind of item is covered in [Playing a Draw](Playing-a-Draw).
 
 ## Contents
 
 * [The Core Idea](#the-core-idea)
 * [The Raid Loot Flow](#the-raid-loot-flow)
 * [The Four Voting Tiers](#the-four-voting-tiers)
-* [How Tickets Work](#how-tickets-work)
-* [How Cost Works](#how-cost-works)
+* [How the Need Counter Works](#how-the-need-counter-works)
 * [Full Boss Drop Example](#full-boss-drop-example)
 * [Quick FAQ](#quick-faq)
 
 ## The Core Idea
 
-Hoardmark keeps raid loot fair across a raid night without spreadsheets or bidding wars:
+Hoardmark keeps raid loot fair across a raid night without spreadsheets or bidding wars. There is exactly one number per player: the **Need counter**, the count of Need items that player has won this session.
 
-* Everyone starts the session at **`0 IP`** (Item Points) with **`100` Need tickets**.
-* When you win a **contested Need** item, you gain **`IP`** (from `0` up to `100`).
-* More `IP` means **fewer Need tickets** in the next draw — so players who have not won yet automatically get better odds.
-* You **never** drop below `1` ticket, so nobody is ever locked out.
-* **Uncontested Need**, **empty gear slots**, **Greed**, and **Roll** are always **free (`0 IP`)**.
+* Everyone starts at **`0`** — a first-seen player holds `0` automatically.
+* When you win a **Need** item, your counter goes up by exactly **`1`** the moment the draw seals — contested or not.
+* On the next Need draw, the player with the **lowest counter** among the Need voters wins. Ties are broken by a published random pick that every client can replay and verify, so nobody has to take the Master Looter's word for the result.
+* **Greed** and **Roll** wins are picked at random among that tier's voters and never change anyone's counter. **Pass** never wins.
+* Your counter never decays, never caps, and never resets itself. Only winning Need raises it; the Master Looter can correct it by hand (see [Standings and Logs](Standings-and-Logs)); a `Void` on a Need award refunds the single point that win charged.
+* Hoardmark never compares an item with anything you wear or carry. There is no upgrade check of any kind: if the tier rules let you press Need, a weaker-looking drop is still a legal Need.
 
 ## The Raid Loot Flow
 
@@ -31,124 +31,76 @@ Hoardmark keeps raid loot fair across a raid night without spreadsheets or biddi
 flowchart LR
     Boss([1. Boss Dies]) --> Open[2. ML Opens Corpse -> Drops Auto-List]
     Open --> Check[3. ML Reviews & Presses Validate & Roll]
-    Check --> Vote[4. Raid Votes Privately for 60s]
-    Vote --> Draw[5. Ticket Draw Picks Winner & Charges IP]
+    Check --> Vote[4. Raid Votes on the Live Card for 60s]
+    Vote --> Draw[5. Lowest Counter Wins Need & Gains 1]
     Draw --> Next{More Items?}
     Next -->|Yes| Vote
     Next -->|No| Done([6. ML Hands Out Loot: 1-Click Assign or Trade])
 ```
 
-1. **Boss drops line up automatically**: When the Master Looter opens the corpse, eligible loot auto-populates the **Roll List** in Hoardmark's **Create** tab. Nothing starts rolling until the Master Looter verifies the list.
+1. **Boss drops line up automatically**: When the Master Looter opens the corpse, eligible loot auto-populates the **Roll List** in Hoardmark's **Create** tab. Nothing starts rolling until the Master Looter checks the list and presses **Validate & Roll**. Before the chain can start, the start gate confirms every raider is present with the addon and that the facts each queued item needs are known; it names anyone blocking the start.
 2. **Quick review**: The Master Looter can reorder items, remove unwanted drops, drag in forgotten bag items, or tweak who can roll on an item, then press **Validate & Roll**.
-3. **Private 60-second vote**: A compact vote card appears for every raider. Votes go privately to the Master Looter — nobody can see what anyone else picked until the draw locks.
-4. **Automatic lock & draw**: The draw ends when the 60-second timer finishes or once everyone online has voted (after a short 3-second settle window). Offline raiders do not stall the roll, and if combat starts mid-vote, Hoardmark pauses and restarts that item at a fresh 60 seconds once combat clears.
-5. **Winner & instant IP update**: Hoardmark announces the winner in chat, updates their `IP` immediately (so their tickets update *before* the next item in the queue opens), and starts the next queued item.
+3. **Public 60-second vote**: A live vote card appears for every raider showing the item, the timer, and the voters table — who is present, which tiers they may pick, and each vote as it arrives. Votes are public while the roll runs and a cast vote is final. Buttons you may not pick are greyed out with the reason on hover or controller focus.
+4. **Lock and seal**: The draw locks when the 60-second timer finishes, or a few seconds after everyone who can still vote has voted. Someone who disconnects mid-draw keeps their row and is waited for until the timer; someone who leaves the group keeps the row too, marked **Leaver**, and their vote counts for nothing. If combat starts mid-vote, the draw pauses and restarts that item at a fresh 60 seconds once combat clears. No winner is shown before the lock.
+5. **Winner and instant counter update**: The moment the draw locks it seals itself: Hoardmark announces the winner in chat, adds the Need point if the winner pressed Need, and opens the next queued item — so each draw in the queue sees the counters the previous seal left behind.
 6. **1-click handoff**: Won items sit on the Master Looter's compact **Pending Handoffs** card. While the corpse is open, one click on **Assign** hands the item straight to the winner; if the Master Looter already looted items to bags, trading the winner enables one-click **Slot** and clears the row automatically when the trade completes.
 
 ## The Four Voting Tiers
 
-Higher tiers always beat lower tiers, no matter how many tickets anyone holds:
+The best tier with at least one vote wins: Need, then Greed, then Roll. Pass abstains.
 
-| Priority | Tier | Who Can Pick It | How Winner Is Picked | IP Cost |
+| Priority | Tier | Who Can Pick It | How Winner Is Picked | Counter Effect |
 | :--- | :--- | :--- | :--- | :--- |
-| **1st (highest)** | **Need** | Players who can actually use the item right now (or everyone if no filter is set) | Weighted draw using each voter's **Need tickets** | `0` to `100 IP` (priced at seal) |
-| **2nd** | **Greed** | Players who pass the item's class/profession filter (hidden if item is unrestricted) | Flat equal roll (`1` ticket each) | **Free (`0 IP`)** |
-| **3rd** | **Roll** | Everyone | Flat equal roll (`1` ticket each) | **Free (`0 IP`)** |
-| **—** | **Pass** | Everyone | Never wins | **Free (`0 IP`)** |
+| **1st (highest)** | **Need** | Players the item's rules let Need it (class and active spec where the item lists specs, usable now where the rules require it, profession and skill for recipes, not already collected for mounts, toys and heirlooms) | **Lowest Need counter** wins; ties broken by the published random pick | Winner **`+1`** at the seal |
+| **2nd** | **Greed** | Players the item's rules let Greed it (class and either spec where listed; many gates Need has do not apply to Greed) | Random pick among Greed voters | **Free** |
+| **3rd** | **Roll** | Everyone | Random pick among Roll voters | **Free** |
+| **—** | **Pass** | Everyone | Never wins | **Free** |
 
 > [!NOTE]
-> If a tier button is greyed out, hover over it (or focus it with your controller) to see the exact requirement you missed — such as class, profession, recipe skill, or already owning the collectible.
+> If a tier button is greyed out, hover over it (or focus it with your controller) to see the exact requirement you missed — such as class, profession, recipe skill, or already owning the collectible. An item with no restriction at all offers Need (to players who can use it) and Roll; Greed stays closed with a reason naming Roll.
 
-## How Tickets Work
+## How the Need Counter Works
 
-Only **Need** uses tickets. Your ticket count comes from your current `IP` balance before the draw starts:
+Your counter is simply the number of Need items you have won since the last reset. Nothing derives from gear, item level, or how many people wanted the item.
 
-$$\text{Tickets} = \max\left(1,\ \left\lfloor \frac{5000}{\text{IP} + 50} \right\rfloor\right)$$
+| Your Counter | What It Means |
+| :--- | :--- |
+| `0` | You have not won a Need item yet this session — best possible position |
+| `1` | One Need win banked |
+| `2` | Two Need wins banked |
+| Any number | No cap, no decay, no automatic reset — it only ever goes up by winning Need, down by a Master Looter adjustment or a `Void` refund, or back to `0` when the Master Looter resets the session |
 
-The easy rule of thumb: **every `50 IP` you earn roughly halves your Need tickets.**
+**How a pick is verified:** when the draw locks, Hoardmark publishes the counters from before the roll, the votes, and a draw number. Every client replays the same rule — best tier, then lowest counter, then the published pick among the tied voters — and gets the same winner. If your addon disagrees with the published result, it warns you locally while still applying the host's result. Greed and Roll picks use the same published draw number over that tier's voters.
 
-| Your Current `IP` | Your Need Tickets | Relative Share vs a `0 IP` Raider |
-| :--- | :--- | :--- |
-| `0 IP` | **100** | `1.00x` (fresh start) |
-| `25 IP` | **66** | `0.66x` |
-| `50 IP` | **50** | `0.50x` (half) |
-| `100 IP` | **33** | `0.33x` (one third) |
-| `150 IP` | **25** | `0.25x` (one quarter) |
-| `300 IP` | **14** | `0.14x` |
-| `5000+ IP` | **1** | Floor of `1` ticket (never zero) |
-
-**How the ticket draw picks a winner:** Imagine putting every Need voter's tickets into one raffle hat and drawing a single ticket number at random. Someone with `100` tickets has twice as many slips in the hat as someone with `50` tickets. After the draw, Hoardmark publishes the winning ticket number and everyone's ticket counts so every player's addon automatically verifies the result.
-
-## How Cost Works
-
-No item has a fixed price beforehand. When someone wins a **Need** draw, Hoardmark calculates the cost (`0` to `100 IP`) from two common-sense questions:
-
-1. **How contested was it?** (Competition)
-   * If **only you** pressed Need, nobody else wanted it -> **`0 IP` (free)**.
-   * If **everyone** who could use it pressed Need -> **100% competition**.
-   * In between -> scales linearly by how many eligible players pressed Need.
-2. **How big an upgrade is it for the winner?** (Replacement)
-   * Hoardmark checks the best usable piece you already own (equipped or in your bags, not bank) for that gear slot.
-   * **Empty slot** (or fewer than 2 items for paired slots like Rings, Trinkets, or Dual-Wield 1H weapons) -> **`0 IP` (free)**.
-   * **Big upgrade** (e.g., replacing an ilvl `40` piece with an ilvl `80` drop) -> you only pay **half** (`40 / 80 = 50%`) of the competition price.
-   * **Sidegrade** (replacing an ilvl `80` piece with another ilvl `80` piece) -> you pay **100%** of the competition price.
-   * **Non-gear items** (mounts, tokens, recipes) -> no gear slot to replace, so replacement is `100%` (price depends purely on competition).
-
-In one line:
-
-$$\text{Cost} \approx 100 \times \underbrace{\frac{\text{Need voters} - 1}{\text{Eligible raiders} - 1}}_{\text{Competition}} \times \underbrace{\frac{\text{Your current slot ilvl}}{\text{Drop ilvl}}}_{\text{Replacement}}$$
-
-| Situation | Example Numbers | Cost Charged |
-| :--- | :--- | :--- |
-| Uncontested Need | Only `1` player pressed Need | **`0 IP`** (`free need`) |
-| Empty slot / 1st ring or trinket | `4` of `4` pressed Need, winner owns `0` in slot | **`0 IP`** (`free need`) |
-| Contested big upgrade | `4` of `4` pressed Need, winner upgrades ilvl `40` -> `80` | **`50 IP`** |
-| Contested sidegrade | `4` of `4` pressed Need, winner swaps ilvl `80` -> `80` | **`100 IP`** |
-| Non-gear drop (mount / token) | `3` of `20` eligible pressed Need | **`11 IP`** |
-| Any Greed or Roll win | Any competition or gear | **`0 IP`** (`free greed` / `free roll`) |
+**Across a queue:** seals happen in order, so a win on the first item is already counted when the second item rolls. Winning three Need items in a row is possible only if nobody with a lower counter also presses Need on each one.
 
 ## Full Boss Drop Example
 
-A boss drops **two ilvl `80` epics** for a group of four fresh raiders (`Alice`, `Bob`, `Cara`, and `Dan`, all starting at `0 IP` = `100` tickets).
+A boss drops **two epics** for a group of four raiders (`Alice`, `Bob`, `Cara`, and `Dan`), all starting at counter `0`.
 
-### Drop 1: Epic Chest (`ilvl 80`)
+### Drop 1: Epic Chest
 
-* **Eligible**: all `4` raiders.
-* **Votes**: `Alice` (wears ilvl `60` chest), `Bob` (wears ilvl `76` chest), and `Cara` (wears ilvl `40` chest) press **Need**. `Dan` presses **Pass**.
-* **Ticket hat (`300` total tickets)**:
-  * `Alice`: tickets `1..100` (`33.3%` chance)
-  * `Bob`: tickets `101..200` (`33.3%` chance)
-  * `Cara`: tickets `201..300` (`33.3%` chance)
-* **Draw**: Hoardmark rolls ticket `#142` -> **`Bob` wins!**
-* **Cost for Bob**:
-  * Competition: `(3 - 1) / (4 - 1) = 2 / 3` (`66.7%`).
-  * Replacement: Bob already wears an ilvl `76` chest (`76 / 80 = 95%` — small upgrade).
-  * `100 × (2 / 3) × (76 / 80)` -> **`63 IP`** charged to Bob immediately.
-  * *(Notice: if `Cara` had won instead with her ilvl `40` chest, she would only have paid **`33 IP`** because it was a much bigger upgrade!)*
+* **Votes**: `Alice`, `Bob`, and `Cara` press **Need** (all at counter `0`). `Dan` presses **Pass**.
+* **Pick**: Need is the best tier with votes, and all three Need voters are tied at `0`. The published draw number picks one of the three tied voters — say it lands on **`Bob`**.
+* **Counter**: Bob's win seals immediately, so Bob goes **`0` → `1`** before the next item opens. Alice and Cara stay at `0`.
 * **Handoff**: `[Epic Chest] -> Bob` appears on the Master Looter's **Pending Handoffs** card. One click on **Assign** hands it straight from the corpse to Bob.
 
-### Drop 2: Epic Ring (`ilvl 80`, opens right after Drop 1)
+### Drop 2: Epic Ring (opens right after Drop 1)
 
-Because Bob's `+63 IP` charged the moment Drop 1 sealed, his ticket weight is **already updated**:
+* **Counters now**: Alice `0`, Bob `1`, Cara `0`, Dan `0`.
+* **Votes**: `Alice` and `Cara` press **Need**; `Bob` presses **Greed** (he already has his chest and will take the ring as a spare); `Dan` passes.
+* **Pick**: Need beats Greed, so Bob's Greed vote cannot win this one. Alice and Cara tie at `0`; the published pick chooses **`Alice`**.
+* **Counter**: Alice goes **`0` → `1`**. Cara is still at `0` — she is first in line for the next Need item anyone there can take, whatever its item level.
 
-* **Updated tickets**:
-  * `Alice` (`0 IP`): **`100` tickets**
-  * `Bob` (`63 IP`): `floor(5000 / (63 + 50))` = **`44` tickets**
-  * `Cara` (`0 IP`): **`100` tickets**
-* **Votes**: `Alice`, `Bob`, and `Cara` all press **Need** (`3` of `3` eligible).
-* **Ticket hat (`244` total tickets)**:
-  * `Alice`: tickets `1..100` (**`41.0%`** chance)
-  * `Bob`: tickets `101..144` (**`18.0%`** chance)
-  * `Cara`: tickets `145..244` (**`41.0%`** chance)
-* **Draw**: Hoardmark rolls ticket `#58` -> **`Alice` wins!**
-* **Cost for Alice**: Rings are a paired slot, and Alice only owns one ring so far (empty second ring slot -> owned level `0`).
-  * Cost = **`0 IP`** (`free need`)! Alice gets her ring, keeps `100` tickets, and the Master Looter clicks **Assign** to deliver it.
+If Drop 2 had been a mount nobody else wanted, Alice pressing Need alone would still have won it and still paid the single point: an uncontested Need win costs the same `1` as a contested one. And if the Master Looter then handed the ring to the wrong person by mistake, **Void** on that handoff would refund Alice's point (`1` → `0`) exactly once.
 
 ## Quick FAQ
 
-* **Can I game the price by banking my gear before a boss?** No — Hoardmark scans your equipped slots *and* your bags (and skips the bank), and freezes your owned level at draw start. If your gear cannot be read, Hoardmark prices it as a full sidegrade (never free).
-* **What if the Master Looter makes a mistake or the item cannot be traded?** In **Pending Handoffs**, clicking **Void** removes the handoff and refunds the winner's `IP` with an audit log entry.
-* **Do `IP` balances reset?** Balances stay across `/reload` and relogs until the Master Looter starts a **New session** in **Standings** (which resets everyone to `0 IP` and saves a local backup first).
+* **Can I improve my odds by banking gear or staying undergeared?** No — Hoardmark never looks at worn or carried gear. Only your counter matters, and every Need win raises it by the same `1`, whether the item was a huge upgrade, a sidegrade, or your first piece in the slot.
+* **What if the Master Looter makes a mistake or the item cannot be traded?** In **Pending Handoffs**, clicking **Void** removes the handoff and refunds the winner's Need point, with an audit log entry. Voiding twice does nothing the second time.
+* **A raider disconnected mid-draw. Did we lose their vote?** Their row stays on the card with its last known cells and the draw waits for them until the timer. If they reconnect while voting is still open, they get the current table with the votes cast so far and may still declare. Someone who actually leaves the group is marked **Leaver** and their vote is void.
+* **Do counters reset?** They stay across `/reload` and relogs until the Master Looter runs **Reset** in Standings, which zeroes every tracked player's counter, clears the roll history, and saves a local backup first. A brand-new player always starts at `0`.
+* **Where do standings live?** In the addon, on every client, kept in step by the Master Looter's broadcasts. There is no import or export: nothing to copy, paste, or lose.
 
 ---
 
