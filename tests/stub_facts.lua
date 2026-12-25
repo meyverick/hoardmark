@@ -1,7 +1,7 @@
 -- stub_facts.lua -- LibCharacterFacts doubles for tests/stub.lua (loaded by it).
--- Mirrors modules/LibCharacterFacts/read.lua: see the header comment inside.
+-- Mirrors addons/LibCharacterFacts/read.lua: see the header comment inside.
 return function(S)
-	-- LibCharacterFacts doubles: mirror modules/LibCharacterFacts/read.lua faithfully,
+	-- LibCharacterFacts doubles: mirror addons/LibCharacterFacts/read.lua faithfully,
 	-- including the parts that are kinder nowhere else. Tests drive the store through
 	-- S.setFacts / S.setFact / S.clearFact (ambient facts, Get snapshot shape) and
 	-- S.setFactAnswer / S.setFactAnswerReason / S.clearFactAnswer (item questions).

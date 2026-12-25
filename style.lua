@@ -180,7 +180,7 @@ function UIStyle.Size(key)
 	return UIStyle.SIZE[key]
 end
 
--- Shipped Blizzard font objects only (Slot 2 ban: zero literal file paths in SetFont).
+-- Shipped Blizzard font objects only (design-contract ban: zero literal file paths in SetFont).
 UIStyle.ROLES = {
 	small = "GameFontHighlightSmall",
 	body = "GameFontHighlight",
@@ -309,7 +309,7 @@ local function noSnap(tex)
 end
 UIStyle.NoSnap = noSnap
 
--- Sole SetColorTexture callers in the addon (enforced by Slot 2 gate scan).
+-- Sole SetColorTexture callers in the addon (enforced by the design-contract gate scan).
 ---@param parent table
 ---@param layer? string
 ---@param key string

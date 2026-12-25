@@ -1,7 +1,7 @@
 -- test_stub_facts.lua -- stub self-check for the LibCharacterFacts doubles:
 -- Get, Watch, WatchGroup, Ask and WatchAsk mirror the real library's return
 -- shapes, nil-plus-reason refusals, detached values, the 24-handle limit and
--- Settled/Cancel semantics (modules/LibCharacterFacts/read.lua).
+-- Settled/Cancel semantics (addons/LibCharacterFacts/read.lua).
 local S = assert(loadfile("tests/stub.lua"))()
 
 local function check(label, ok)

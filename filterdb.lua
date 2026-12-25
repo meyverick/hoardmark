@@ -1,5 +1,5 @@
 -- filterdb.lua -- read-only lookups over the shipped default filter data (data/filters_N.lua, written by
--- modules/scripts/gen-hoardmark-filters.rs from ForeverDB). The data files call `feed` while the addon
+-- addons/Hoardmark/scripts/gen-hoardmark-filters.rs from ForeverDB). The data files call `feed` while the addon
 -- loads; the first lookup decodes them and seals the store, so nothing can write to it afterwards.
 -- Only accessor functions leave this file: the decoded tables are private.
 

@@ -63,9 +63,9 @@ The generated defaults include per-item class restrictions (Uncommon quality and
 
 ## The curated database and its collector
 
-`modules/Hoardmark/data/curated.lua` is a hand-maintained table of item filters, one entry per item id in ascending order, shaped exactly like a saved template (`specs`, `professions`, an optional `recipe`, an optional `collect`, and a `note`). It sits between saved overrides and generated defaults, so it can carry what game data cannot give — above all, which specs an item suits. The filters generator never writes it.
+`addons/Hoardmark/data/curated.lua` is a hand-maintained table of item filters, one entry per item id in ascending order, shaped exactly like a saved template (`specs`, `professions`, an optional `recipe`, an optional `collect`, and a `note`). It sits between saved overrides and generated defaults, so it can carry what game data cannot give — above all, which specs an item suits. The filters generator never writes it.
 
-Because a saved override lives only on the Master Looter's client, a maintainer script collects them: `modules/scripts/collect-hoardmark-filters.rs` reads the `HoardmarkDB` saved-variables file without executing it, copies only the saved item filters into `data/curated.lua`, and reports any entry that differs from the curated entry already there instead of overwriting it. Running it twice over the same saved file changes nothing on the second run. A Master Looter who wants a filter curated can contribute by sending their saved-variables file to the maintainer.
+Because a saved override lives only on the Master Looter's client, a maintainer script collects them: `addons/Hoardmark/scripts/collect-hoardmark-filters.rs` reads the `HoardmarkDB` saved-variables file without executing it, copies only the saved item filters into `data/curated.lua`, and reports any entry that differs from the curated entry already there instead of overwriting it. Running it twice over the same saved file changes nothing on the second run. A Master Looter who wants a filter curated can contribute by sending their saved-variables file to the maintainer.
 
 ## During a draw
 
